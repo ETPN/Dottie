@@ -1,0 +1,61 @@
+#pragma once
+
+#include <cstdint>
+
+enum class DisplayMode : uint8_t {
+    Companion = 0,
+    Speedometer = 1
+};
+
+enum class DimMode : uint8_t {
+    Manual = 0,
+    AutoGps = 1
+};
+
+enum class ThemeId : uint8_t {
+    CyberCyan = 0,
+    JdmRed = 1,
+    SakuraPink = 2,
+    MatrixGreen = 3,
+    Amber = 4
+};
+
+enum class SpeedUnit : uint8_t {
+    Mph = 0,
+    Kmh = 1
+};
+
+struct DottieConfig {
+    char apSsid[33];
+    char apPass[65];
+    char staSsid[33];
+    char staPass[65];
+    char otaCheckUrl[129];
+
+    DisplayMode mode;
+    DimMode dimMode;
+    bool manualNight;
+    uint8_t dayBrightness;
+    uint8_t nightBrightness;
+    ThemeId theme;
+    uint8_t rotation;
+
+    float brakeThresholdG;
+    float accelThresholdG;
+    float cornerThresholdG;
+    bool flipLon;
+    bool flipLat;
+    float calBaseX;
+    float calBaseY;
+    float calBaseZ;
+
+    bool danceEnabled;
+    float micSensitivity;
+
+    SpeedUnit speedUnit;
+    float highwayThresholdKmh;
+    bool buzzerEnabled;
+};
+
+DottieConfig makeDefaultConfig();
+void sanitizeConfig(DottieConfig& cfg);
