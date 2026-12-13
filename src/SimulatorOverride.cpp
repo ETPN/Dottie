@@ -1,0 +1,105 @@
+#include "SimulatorOverride.h"
+
+#include <cmath>
+
+namespace {
+
+bool isWindowActive(bool enabled, uint32_t startMs, uint32_t durationMs, uint32_t nowMs) {
+    return enabled && durationMs > 0u && static_cast<uint32_t>(nowMs - startMs) < durationMs;
+}
+
+}  // namespace
+
+void SimulatorOverride::triggerBrake(uint32_t nowMs, uint32_t durationMs) {
+    gMode_ = GMode::Brake;
+    gStartMs_ = nowMs;
+    gDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::triggerAccel(uint32_t nowMs, uint32_t durationMs) {
+    gMode_ = GMode::Accel;
+    gStartMs_ = nowMs;
+    gDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::triggerCorner(float latG, uint32_t nowMs, uint32_t durationMs) {
+    gMode_ = GMode::Corner;
+    cornerLatG_ = std::isfinite(latG) ? latG : 0.0f;
+    gStartMs_ = nowMs;
+    gDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::triggerDance(uint32_t nowMs, uint32_t durationMs) {
+    danceActive_ = true;
+    danceStartMs_ = nowMs;
+    danceDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs) {
+    speedActive_ = true;
+    speedKmh_ = (std::isfinite(kmh) && kmh >= 0.0f) ? kmh : 0.0f;
+    speedStartMs_ = nowMs;
+    speedDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::clear() {
+    gMode_ = GMode::None;
+    cornerLatG_ = 0.0f;
+    gStartMs_ = 0;
+    gDurationMs_ = 0;
+
+    danceActive_ = false;
+    danceStartMs_ = 0;
+    danceDurationMs_ = 0;
+
+    speedActive_ = false;
+    speedKmh_ = 0.0f;
+    speedStartMs_ = 0;
+    speedDurationMs_ = 0;
+}
+
+void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
+    bool anyActive = false;
+
+    if (isWindowActive(gMode_ != GMode::None, gStartMs_, gDurationMs_, nowMs)) {
+        switch (gMode_) {
+            case GMode::Brake:
+                snap.lonG = -0.8f;
+                snap.latG = 0.0f;
+                break;
+            case GMode::Accel:
+                snap.lonG = 0.7f;
+                snap.latG = 0.0f;
+                break;
+            case GMode::Corner:
+                snap.lonG = 0.0f;
+                snap.latG = cornerLatG_;
+                break;
+            case GMode::None:
+                break;
+        }
+        snap.imuPresent = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(danceActive_, danceStartMs_, danceDurationMs_, nowMs)) {
+        const uint32_t elapsed = static_cast<uint32_t>(nowMs - danceStartMs_);
+        snap.musicActive = true;
+        snap.beatDetected = (elapsed % 480u) < 120u;
+        snap.micLevel = snap.beatDetected ? 0.9f : 0.55f;
+        snap.micPresent = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(speedActive_, speedStartMs_, speedDurationMs_, nowMs)) {
+        snap.speedKmh = speedKmh_;
+        snap.gpsFix = true;
+        snap.gpsPresent = true;
+        if (snap.gpsSats < 8) {
+            snap.gpsSats = 8;
+        }
+        anyActive = true;
+    }
+
+    snap.simActive = anyActive;
+}

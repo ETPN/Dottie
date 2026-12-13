@@ -1,0 +1,38 @@
+#pragma once
+
+#include <cstdint>
+
+#include "SensorSnapshot.h"
+
+class SimulatorOverride {
+public:
+    void triggerBrake(uint32_t nowMs, uint32_t durationMs = 2000);
+    void triggerAccel(uint32_t nowMs, uint32_t durationMs = 2000);
+    void triggerCorner(float latG, uint32_t nowMs, uint32_t durationMs = 2000);
+    void triggerDance(uint32_t nowMs, uint32_t durationMs = 6000);
+    void setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs = 10000);
+    void clear();
+    void apply(SensorSnapshot& snap, uint32_t nowMs) const;
+
+private:
+    enum class GMode : uint8_t {
+        None = 0,
+        Brake,
+        Accel,
+        Corner
+    };
+
+    GMode gMode_ = GMode::None;
+    float cornerLatG_ = 0.0f;
+    uint32_t gStartMs_ = 0;
+    uint32_t gDurationMs_ = 0;
+
+    bool danceActive_ = false;
+    uint32_t danceStartMs_ = 0;
+    uint32_t danceDurationMs_ = 0;
+
+    bool speedActive_ = false;
+    float speedKmh_ = 0.0f;
+    uint32_t speedStartMs_ = 0;
+    uint32_t speedDurationMs_ = 0;
+};
