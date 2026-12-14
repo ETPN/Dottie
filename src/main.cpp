@@ -32,10 +32,11 @@ DisplayMode gLastMode = DisplayMode::Companion;
 FaceStyle gLastFaceStyle = FaceStyle::Buddy;
 AutoSleepTracker gSleep;
 bool gScreenOff = false;
-uint32_t gLastFrameMs = 0;
+uint32_t gLastFrameUs = 0;
 uint32_t gFpsWindowStartMs = 0;
 uint32_t gFrameCount = 0;
-uint32_t gCurrentFps = 50;
+uint32_t gCurrentFps = 60;
+constexpr uint32_t kFramePeriodUs = 16667u;
 
 bool resolveIsNight(const DottieConfig& cfg, const SensorSnapshot& snap) {
     if (cfg.manualNight) {
@@ -96,9 +97,10 @@ void setup() {
     gLastMode = gCfg.mode;
     gLastFaceStyle = gCfg.faceStyle;
 
-    gLastFrameMs = millis();
-    gFpsWindowStartMs = gLastFrameMs;
-    gSleep.reset(gLastFrameMs);
+    const uint32_t startMs = millis();
+    gLastFrameUs = micros();
+    gFpsWindowStartMs = startMs;
+    gSleep.reset(startMs);
 }
 
 void loop() {
@@ -152,6 +154,9 @@ void loop() {
         gScreenOff = screenOff;
         gDisplay.setScreenOff(screenOff, targetBri);
         gLastBrightness = screenOff ? 0 : targetBri;
+        if (!screenOff) {
+            gRenderer.invalidateCache();
+        }
     } else if (!screenOff && targetBri != gLastBrightness) {
         gDisplay.setBrightness(targetBri);
         gLastBrightness = targetBri;
@@ -159,6 +164,7 @@ void loop() {
     if (gCfg.rotation != gLastRotation) {
         gDisplay.setRotation(gCfg.rotation);
         gLastRotation = gCfg.rotation;
+        gRenderer.invalidateCache();
     }
     if (gCfg.mode != gLastMode || gCfg.faceStyle != gLastFaceStyle) {
         gGifPlayer.closeActive();
@@ -172,8 +178,10 @@ void loop() {
     }
     gBuzzer.update(nowMs, gCfg.buzzerEnabled);
 
-    if ((nowMs - gLastFrameMs) >= 20u) {
-        gLastFrameMs = nowMs;
+    const uint32_t nowUs = micros();
+    const uint32_t elapsedUs = static_cast<uint32_t>(nowUs - gLastFrameUs);
+    if (elapsedUs >= kFramePeriodUs) {
+        gLastFrameUs = (elapsedUs > (kFramePeriodUs * 2u)) ? nowUs : (gLastFrameUs + kFramePeriodUs);
         ++gFrameCount;
 
         const uint32_t fpsElapsed = nowMs - gFpsWindowStartMs;
@@ -185,12 +193,16 @@ void loop() {
 
         gPortal.setRuntimeState(p, isNight, gCurrentFps, screenOff);
         if (!screenOff) {
-            gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
-            gDisplay.pushFrame();
+            const DirtyRect dirty = gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
+            if (dirty.fullScreen) {
+                gDisplay.pushFrame();
+            } else {
+                gDisplay.pushRegion(dirty.x, dirty.y, dirty.w, dirty.h);
+            }
         }
     }
 
-    delay(1);
+    yield();
 }
 
 #endif

@@ -1056,11 +1056,56 @@ void Renderer::drawBootSplash(DottieCanvas& spr, float progress, const DottieCon
             lidTop, 0.12f, 0.0f, false, pal.eye, pal.bg, scale);
 
     spr.drawCenteredText("DOTTIE", cx, cy + sc(38.0f, scale), 4, (scale >= 1.35f) ? 2 : 1, pal.text, pal.bg);
+    hudCacheValid_ = false;
 }
 
-void Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
-                           const DottieConfig& cfg, bool isNight, uint32_t nowMs,
-                           GifPlayer* gifPlayer) {
+void Renderer::invalidateCache() {
+    hudCacheValid_ = false;
+}
+
+namespace {
+
+uint32_t fnvHash(uint32_t h, uint32_t val) {
+    h ^= val;
+    h *= 16777619u;
+    return h;
+}
+
+uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& snap,
+                             const DottieConfig& cfg, bool isNight) {
+    uint32_t h = 2166136261u;
+    h = fnvHash(h, static_cast<uint32_t>(cfg.mode));
+    h = fnvHash(h, static_cast<uint32_t>(cfg.theme));
+    h = fnvHash(h, cfg.customAccentRgb);
+    h = fnvHash(h, cfg.customEyeRgb);
+    h = fnvHash(h, isNight ? 1u : 0u);
+    h = fnvHash(h, static_cast<uint32_t>(cfg.faceStyle));
+    h = fnvHash(h, static_cast<uint32_t>(cfg.speedUnit));
+    h = fnvHash(h, static_cast<uint32_t>(p.state));
+    h = fnvHash(h, snap.gpsFix ? 1u : 0u);
+    h = fnvHash(h, snap.simActive ? 1u : 0u);
+
+    const bool useMph = (cfg.speedUnit == SpeedUnit::Mph);
+    const float displaySpeed = std::max(0.0f, useMph ? (snap.speedKmh * 0.621371f) : snap.speedKmh);
+    h = fnvHash(h, static_cast<uint32_t>(std::lround(displaySpeed)));
+
+    if (cfg.mode == DisplayMode::Speedometer) {
+        h = fnvHash(h, (snap.speedKmh >= cfg.highwayThresholdKmh) ? 1u : 0u);
+        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 40.0f)));
+        h = fnvHash(h, (snap.lonG < -0.25f) ? 1u : 0u);
+    } else {
+        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(p.pose.hudIntensity, 0.0f, 1.0f) * 20.0f)));
+        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.lonG, -1.0f, 1.0f) * 20.0f)));
+        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 20.0f)));
+    }
+    return h;
+}
+
+}  // namespace
+
+DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
+                                const DottieConfig& cfg, bool isNight, uint32_t nowMs,
+                                GifPlayer* gifPlayer) {
     const int16_t w = spr.width();
     const int16_t h = spr.height();
     const int16_t cx = w / 2;
@@ -1069,6 +1114,38 @@ void Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const 
     const float scale = static_cast<float>(w) / 240.0f;
 
     const ThemePalette pal = paletteFor(cfg, isNight);
+    const uint32_t hudSig = computeHudSignature(p, snap, cfg, isNight);
+
+    const bool animatedRing = (cfg.mode == DisplayMode::Companion) &&
+                              (p.state == ReactionState::Dancing ||
+                               p.state == ReactionState::Scared ||
+                               p.state == ReactionState::ChimeDriving ||
+                               p.state == ReactionState::ChimeParked);
+    const bool usingGif = (cfg.mode == DisplayMode::Companion && cfg.faceStyle == FaceStyle::CustomGif);
+    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing || usingGif;
+
+    if (!needFull) {
+        if (cfg.mode == DisplayMode::Speedometer) {
+            const int16_t rx = sc(76.0f, scale);
+            const int16_t ry = sc(48.0f, scale);
+            const int16_t rw = sc(88.0f, scale);
+            const int16_t rh = sc(50.0f, scale);
+            spr.fillRect(rx, ry, rw, rh, pal.bg);
+            const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+            drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
+                           cfg.theme == ThemeId::Custom);
+            return {rx, ry, rw, rh, false};
+        } else {
+            const int16_t rx = sc(40.0f, scale);
+            const int16_t ry = sc(50.0f, scale);
+            const int16_t rw = sc(160.0f, scale);
+            const int16_t rh = sc(123.0f, scale);
+            spr.fillRect(rx, ry, rw, rh, pal.bg);
+            drawDottieFace(spr, cx, cy, scale, p, pal, cfg.faceStyle, nowMs, true,
+                           cfg.theme == ThemeId::Custom);
+            return {rx, ry, rw, rh, false};
+        }
+    }
 
     if (cfg.mode == DisplayMode::Speedometer) {
         spr.fillSprite(pal.bg);
@@ -1076,4 +1153,8 @@ void Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const 
     } else {
         renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, gifPlayer);
     }
+
+    hudCacheValid_ = true;
+    lastHudSig_ = hudSig;
+    return {0, 0, w, h, true};
 }

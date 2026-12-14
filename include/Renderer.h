@@ -9,10 +9,23 @@
 
 class GifPlayer;
 
+struct DirtyRect {
+    int16_t x;
+    int16_t y;
+    int16_t w;
+    int16_t h;
+    bool fullScreen;
+};
+
 class Renderer {
 public:
     void drawBootSplash(DottieCanvas& spr, float progress, const DottieConfig& cfg);
-    void renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
-                     const DottieConfig& cfg, bool isNight, uint32_t nowMs,
-                     GifPlayer* gifPlayer = nullptr);
+    void invalidateCache();
+    DirtyRect renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
+                          const DottieConfig& cfg, bool isNight, uint32_t nowMs,
+                          GifPlayer* gifPlayer = nullptr);
+
+private:
+    bool hudCacheValid_ = false;
+    uint32_t lastHudSig_ = 0;
 };

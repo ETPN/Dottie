@@ -42,6 +42,12 @@ void DisplayManager::pushFrame() {
     }
 }
 
+void DisplayManager::pushRegion(int16_t x, int16_t y, int16_t w, int16_t h) {
+    if (spriteCreated_) {
+        sprite_.pushSprite(x, y, x, y, w, h);
+    }
+}
+
 void DisplayManager::setBrightness(uint8_t level) {
     if (backlightReady_) {
         ledcWrite(kBacklightChannel, level);
@@ -89,7 +95,7 @@ bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
     panel_ = new Arduino_ST77916(bus_, -1, static_cast<uint8_t>(rotation & 0x03u), true, 360, 360);
     fb_ = new Arduino_Canvas(360, 360, panel_);
 
-    if (!fb_->begin()) {
+    if (!fb_->begin(60000000)) {
         spriteCreated_ = false;
         return false;
     }
@@ -109,6 +115,14 @@ void DisplayManager::pushFrame() {
     if (spriteCreated_ && fb_ != nullptr) {
         fb_->flush();
     }
+}
+
+void DisplayManager::pushRegion(int16_t x, int16_t y, int16_t w, int16_t h) {
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    pushFrame();
 }
 
 void DisplayManager::setBrightness(uint8_t level) {

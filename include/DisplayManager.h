@@ -9,6 +9,7 @@ public:
     bool begin(uint8_t rotation, uint8_t brightness);
     DottieCanvas& canvas();
     void pushFrame();
+    void pushRegion(int16_t x, int16_t y, int16_t w, int16_t h);
     void setBrightness(uint8_t level);
     void setRotation(uint8_t rotation);
     void setScreenOff(bool off, uint8_t restoreBrightness);
