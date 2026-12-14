@@ -73,8 +73,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 <div class="tabs">
   <div class="tab active" onclick="showTab('dash',this)">Live</div>
   <div class="tab" onclick="showTab('sim',this)">Simulate</div>
-  <div class="tab" onclick="showTab('gifs',this);loadGifs()">GIFs</div>
   <div class="tab" onclick="showTab('cfg',this)">Settings</div>
+  <div class="tab" onclick="showTab('gifs',this);loadGifs()">GIFs</div>
   <div class="tab" onclick="showTab('ota',this)">OTA</div>
 </div>
 
@@ -154,8 +154,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <select id="cFace">
         <option value="0">Classic (Dottie)</option>
         <option value="1">Anime (Sparkle)</option>
-        <option value="2">Custom GIF (Upload)</option>
         <option value="3">Buddy (Minimal)</option>
+        <option value="2">Custom GIF (Upload)</option>
       </select>
     </div>
     <div class="field">
@@ -436,7 +436,10 @@ function toggleNight() {
 }
 
 function toggleFace() {
-  const next = (Number(curCfg.faceStyle || 0) + 1) % 4;
+  const order = [0, 1, 3, 2];
+  const cur = Number(curCfg.faceStyle || 0);
+  const idx = order.indexOf(cur);
+  const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
   const names = ['Classic Face', 'Anime Face', 'Custom GIF Face', 'Buddy Face'];
   patchConfig({faceStyle: next}, names[next]);
 }
