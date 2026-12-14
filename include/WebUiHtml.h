@@ -18,7 +18,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 h1{font-size:1.1rem;font-weight:700;letter-spacing:.3px}
 .sub{font-size:.75rem;color:var(--muted)}
 .pill{font-size:.72rem;font-weight:600;padding:4px 9px;border-radius:999px;background:#1d2636;border:1px solid var(--border);color:var(--accent)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
 .tab{background:var(--card);border:1px solid var(--border);color:var(--muted);padding:9px 4px;border-radius:10px;font-size:.8rem;font-weight:600;cursor:pointer;text-align:center}
 .tab.active{background:rgba(0,229,255,.12);border-color:var(--accent);color:var(--accent)}
 .panel{display:none;flex-direction:column;gap:10px}
