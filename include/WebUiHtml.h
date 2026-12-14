@@ -1,0 +1,476 @@
+#pragma once
+
+#include <pgmspace.h>
+
+static const char kWebUiHtml[] PROGMEM = R"rawliteral(<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Dottie Gauge</title>
+<style>
+:root{--bg:#0b0e14;--card:#141a24;--border:#232c3d;--text:#e6edf7;--muted:#8896ab;--accent:#00e5ff;--warn:#ffd166;--danger:#ff4d6d;--ok:#2ce69b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:12px;max-width:540px;margin:0 auto;padding-bottom:36px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.brand{display:flex;align-items:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+h1{font-size:1.1rem;font-weight:700;letter-spacing:.3px}
+.sub{font-size:.75rem;color:var(--muted)}
+.pill{font-size:.72rem;font-weight:600;padding:4px 9px;border-radius:999px;background:#1d2636;border:1px solid var(--border);color:var(--accent)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.tab{background:var(--card);border:1px solid var(--border);color:var(--muted);padding:9px 4px;border-radius:10px;font-size:.8rem;font-weight:600;cursor:pointer;text-align:center}
+.tab.active{background:rgba(0,229,255,.12);border-color:var(--accent);color:var(--accent)}
+.panel{display:none;flex-direction:column;gap:10px}
+.panel.active{display:flex}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:13px}
+.card h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.row:last-child{margin-bottom:0}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{background:#1c2536;border:1px solid var(--border);color:var(--text);padding:11px 12px;border-radius:10px;font-size:.85rem;font-weight:600;cursor:pointer;transition:.15s}
+button:active{transform:scale(.98)}
+button.primary{background:var(--accent);color:#061018;border-color:var(--accent)}
+button.danger{background:rgba(255,77,109,.15);border-color:var(--danger);color:#ff8fa3}
+button.warn{background:rgba(255,209,102,.15);border-color:var(--warn);color:var(--warn)}
+button.active-btn{background:rgba(0,229,255,.18);border-color:var(--accent);color:var(--accent)}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.badge{font-size:.72rem;padding:4px 8px;border-radius:8px;background:#1a2230;border:1px solid var(--border);color:var(--muted)}
+.badge.on{border-color:var(--ok);color:var(--ok);background:rgba(44,230,155,.1)}
+.bar-wrap{margin-bottom:9px}
+.bar-wrap:last-child{margin-bottom:0}
+.bar-lbl{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:4px;color:var(--muted)}
+.bar-lbl span:last-child{color:var(--text);font-variant-numeric:tabular-nums}
+.bar-bg{height:8px;background:#0e131c;border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+.bar-fill{height:100%;width:0%;background:var(--accent);transition:width .12s linear}
+label{font-size:.82rem;color:var(--text)}
+.hint{font-size:.74rem;color:var(--muted);margin-top:4px;line-height:1.35}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:#0e131c;border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:.85rem}
+.field{margin-bottom:10px}
+.field:last-child{margin-bottom:0}
+.field-head{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px;color:var(--muted)}
+.field-head b{color:var(--text)}
+.chk{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.prog-bg{height:10px;background:#0e131c;border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0}
+.prog-fill{height:100%;width:0%;background:var(--ok);transition:width .15s}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>Dottie</h1>
+      <div class="sub" id="hdrMood">Idle • Happy</div>
+    </div>
+  </div>
+  <div class="pill" id="hdrState">DAY • 50 FPS</div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('dash',this)">Live</div>
+  <div class="tab" onclick="showTab('sim',this)">Simulate</div>
+  <div class="tab" onclick="showTab('cfg',this)">Settings</div>
+  <div class="tab" onclick="showTab('ota',this)">OTA</div>
+</div>
+
+<div id="dash" class="panel active">
+  <div class="card">
+    <h2>Quick Controls</h2>
+    <div class="btn-grid">
+      <button id="btnMode" onclick="toggleMode()">Mode: Companion</button>
+      <button id="btnNight" onclick="toggleNight()">Theme: Day</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live Telemetry</h2>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Longitudinal G</span><span id="valLon">0.00 G</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barLon"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Lateral G</span><span id="valLat">0.00 G</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barLat"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Speed</span><span id="valSpd">0 MPH</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barSpd"></div></div>
+    </div>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Mic Level</span><span id="valMic">0%</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barMic"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Hardware &amp; System</h2>
+    <div class="badges" style="margin-bottom:10px">
+      <span class="badge" id="bImu">IMU</span>
+      <span class="badge" id="bMic">MIC</span>
+      <span class="badge" id="bGps">GPS</span>
+      <span class="badge" id="bSim">SIM</span>
+    </div>
+    <div class="row"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
+    <div class="row"><span class="sub">Wi-Fi STA</span><span id="staInfo" style="font-size:.82rem">AP Only (192.168.4.1)</span></div>
+  </div>
+</div>
+
+<div id="sim" class="panel">
+  <div class="card">
+    <h2>Desk Simulator</h2>
+    <div class="btn-grid">
+      <button class="danger" onclick="sim('brake')">Hard Brake</button>
+      <button class="warn" onclick="sim('accel')">Hard Accel</button>
+      <button onclick="sim('left')">Left Turn</button>
+      <button onclick="sim('right')">Right Turn</button>
+      <button class="primary" onclick="sim('dance')">Music Dance</button>
+      <button onclick="sim('clear')">Clear</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Simulated Speed</h2>
+    <div class="field">
+      <div class="field-head"><span>Target Speed</span><b id="simSpdLbl">0 MPH</b></div>
+      <input type="range" id="simSpd" min="0" max="120" value="0" oninput="onSimSpeed(this.value)">
+    </div>
+    <div class="hint">Simulates GPS speed for testing Speedometer mode and High-Speed eyes at your desk.</div>
+  </div>
+</div>
+
+<div id="cfg" class="panel">
+  <div class="card">
+    <h2>Display &amp; Theme</h2>
+    <div class="field">
+      <div class="field-head"><span>Color Theme</span></div>
+      <select id="cTheme">
+        <option value="0">Cyber Cyan</option>
+        <option value="1">JDM Red</option>
+        <option value="2">Sakura Pink</option>
+        <option value="3">Matrix Green</option>
+        <option value="4">Amber</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Night Dimming</span></div>
+      <select id="cDimMode">
+        <option value="0">Manual</option>
+        <option value="1">Auto-GPS Sunset</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Day Brightness</span><b id="lblDayBri">220</b></div>
+      <input type="range" id="cDayBri" min="15" max="255" value="220" oninput="lblDayBri.textContent=this.value">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Night Brightness</span><b id="lblNightBri">60</b></div>
+      <input type="range" id="cNightBri" min="5" max="255" value="60" oninput="lblNightBri.textContent=this.value">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Screen Rotation</span></div>
+      <select id="cRot">
+        <option value="0">0° (Default)</option>
+        <option value="1">90°</option>
+        <option value="2">180°</option>
+        <option value="3">270°</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>IMU &amp; Calibration</h2>
+    <div class="field">
+      <div class="field-head"><span>Brake Threshold (G)</span><b id="lblBrk">0.45</b></div>
+      <input type="range" id="cBrk" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblBrk.textContent=Number(this.value).toFixed(2)">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Accel Threshold (G)</span><b id="lblAcc">0.40</b></div>
+      <input type="range" id="cAcc" min="0.15" max="2.50" step="0.05" value="0.40" oninput="lblAcc.textContent=Number(this.value).toFixed(2)">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Corner Threshold (G)</span><b id="lblCrn">0.45</b></div>
+      <input type="range" id="cCrn" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblCrn.textContent=Number(this.value).toFixed(2)">
+    </div>
+    <div class="chk"><label for="cFlipLon">Flip Longitudinal Axis</label><input type="checkbox" id="cFlipLon"></div>
+    <div class="chk"><label for="cFlipLat">Flip Lateral Axis</label><input type="checkbox" id="cFlipLat"></div>
+    <button style="width:100%;margin-top:8px" onclick="calibrateImu()">Zero / Calibrate IMU Now</button>
+  </div>
+
+  <div class="card">
+    <h2>Audio, Mic &amp; GPS</h2>
+    <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance"></div>
+    <div class="field">
+      <div class="field-head"><span>Mic Sensitivity</span><b id="lblMic">1.0</b></div>
+      <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1)">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Speed Unit</span></div>
+      <select id="cUnit">
+        <option value="0">MPH</option>
+        <option value="1">KM/H</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Highway Threshold (KM/H)</span><b id="lblHwy">96.5</b></div>
+      <input type="range" id="cHwy" min="30" max="250" step="1" value="96.5" oninput="lblHwy.textContent=this.value">
+    </div>
+    <div class="chk"><label for="cBuz">Buzzer Sound Effects</label><input type="checkbox" id="cBuz"></div>
+  </div>
+
+  <div class="card">
+    <h2>Wi-Fi STA &amp; Remote OTA (Optional)</h2>
+    <div class="field">
+      <div class="field-head"><span>Hotspot / Router SSID</span></div>
+      <input type="text" id="cStaSsid" maxlength="32" placeholder="Leave blank for AP-only">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Hotspot / Router Password</span></div>
+      <input type="password" id="cStaPass" maxlength="64" placeholder="Leave blank to keep unchanged">
+    </div>
+    <div class="field">
+      <div class="field-head"><span>OTA Check URL</span></div>
+      <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://example.com/dottie.json">
+    </div>
+  </div>
+
+  <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Settings</button>
+</div>
+
+<div id="ota" class="panel">
+  <div class="card">
+    <h2>Local Firmware Update (.bin)</h2>
+    <div class="field">
+      <input type="file" id="otaFile" accept=".bin" style="width:100%;color:var(--muted)">
+    </div>
+    <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
+    <div class="row">
+      <span class="sub" id="otaStatus">Select firmware.bin from PlatformIO build</span>
+      <button class="primary" onclick="uploadOta()">Upload</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Remote Update Check</h2>
+    <button style="width:100%" onclick="checkOta()">Check OTA URL</button>
+    <div class="hint" id="otaCheckMsg">Requires STA Wi-Fi connection and an OTA Check URL configured in Settings.</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let curCfg = {};
+let spdTimer = null;
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => { t.style.display = 'none'; }, 2400);
+}
+
+function showTab(id, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  el.classList.add('active');
+}
+
+function setBadge(id, on) {
+  const el = document.getElementById(id);
+  el.classList.toggle('on', !!on);
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch('/api/status');
+    if (!r.ok) return;
+    const s = await r.json();
+    document.getElementById('hdrMood').textContent = s.stateName + ' • ' + s.moodName;
+    document.getElementById('hdrState').textContent = (s.isNight ? 'NIGHT' : 'DAY') + ' • ' + s.fps + ' FPS';
+
+    const btnMode = document.getElementById('btnMode');
+    btnMode.textContent = 'Mode: ' + (s.mode === 1 ? 'Speedometer' : 'Companion');
+    btnMode.classList.toggle('active-btn', s.mode === 1);
+
+    const btnNight = document.getElementById('btnNight');
+    btnNight.textContent = 'Theme: ' + (s.isNight ? 'Night' : 'Day');
+    btnNight.classList.toggle('active-btn', !!s.isNight);
+
+    document.getElementById('valLon').textContent = s.lonG.toFixed(2) + ' G';
+    document.getElementById('barLon').style.width = Math.min(100, Math.abs(s.lonG) / 1.5 * 100) + '%';
+
+    document.getElementById('valLat').textContent = s.latG.toFixed(2) + ' G';
+    document.getElementById('barLat').style.width = Math.min(100, Math.abs(s.latG) / 1.5 * 100) + '%';
+
+    const isKmh = (curCfg.speedUnit === 1);
+    const spdVal = isKmh ? s.speedKmh : (s.speedKmh * 0.621371);
+    document.getElementById('valSpd').textContent = Math.round(spdVal) + (isKmh ? ' KM/H' : ' MPH');
+    document.getElementById('barSpd').style.width = Math.min(100, s.speedKmh / 200 * 100) + '%';
+
+    document.getElementById('valMic').textContent = Math.round(s.micLevel * 100) + '%';
+    document.getElementById('barMic').style.width = Math.min(100, s.micLevel * 100) + '%';
+
+    setBadge('bImu', s.imuPresent);
+    setBadge('bMic', s.micPresent);
+    setBadge('bGps', s.gpsPresent);
+    setBadge('bSim', s.simActive);
+
+    document.getElementById('sysInfo').textContent = s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB free';
+    document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'AP Only (192.168.4.1)';
+  } catch (e) {}
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    if (!r.ok) return;
+    curCfg = await r.json();
+    cTheme.value = curCfg.theme;
+    cDimMode.value = curCfg.dimMode;
+    cDayBri.value = curCfg.dayBrightness; lblDayBri.textContent = curCfg.dayBrightness;
+    cNightBri.value = curCfg.nightBrightness; lblNightBri.textContent = curCfg.nightBrightness;
+    cRot.value = curCfg.rotation;
+    cBrk.value = curCfg.brakeThresholdG; lblBrk.textContent = Number(curCfg.brakeThresholdG).toFixed(2);
+    cAcc.value = curCfg.accelThresholdG; lblAcc.textContent = Number(curCfg.accelThresholdG).toFixed(2);
+    cCrn.value = curCfg.cornerThresholdG; lblCrn.textContent = Number(curCfg.cornerThresholdG).toFixed(2);
+    cFlipLon.checked = !!curCfg.flipLon;
+    cFlipLat.checked = !!curCfg.flipLat;
+    cDance.checked = !!curCfg.danceEnabled;
+    cMicSens.value = curCfg.micSensitivity; lblMic.textContent = Number(curCfg.micSensitivity).toFixed(1);
+    cUnit.value = curCfg.speedUnit;
+    cHwy.value = curCfg.highwayThresholdKmh; lblHwy.textContent = curCfg.highwayThresholdKmh;
+    cBuz.checked = !!curCfg.buzzerEnabled;
+    cStaSsid.value = curCfg.staSsid || '';
+    cOtaUrl.value = curCfg.otaCheckUrl || '';
+  } catch (e) {}
+}
+
+async function patchConfig(obj, msg) {
+  const r = await fetch('/api/config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(obj)
+  });
+  const j = await r.json();
+  if (j.ok) {
+    await loadConfig();
+    if (msg) toast(msg);
+  } else {
+    toast(j.error || 'Save failed');
+  }
+}
+
+function toggleMode() {
+  const next = (curCfg.mode === 1) ? 0 : 1;
+  patchConfig({mode: next}, next === 1 ? 'Speedometer Mode' : 'Companion Mode');
+}
+
+function toggleNight() {
+  const next = !curCfg.manualNight;
+  patchConfig({manualNight: next, dimMode: 0}, next ? 'Night Theme' : 'Day Theme');
+}
+
+function saveConfig() {
+  const payload = {
+    theme: Number(cTheme.value),
+    dimMode: Number(cDimMode.value),
+    dayBrightness: Number(cDayBri.value),
+    nightBrightness: Number(cNightBri.value),
+    rotation: Number(cRot.value),
+    brakeThresholdG: Number(cBrk.value),
+    accelThresholdG: Number(cAcc.value),
+    cornerThresholdG: Number(cCrn.value),
+    flipLon: cFlipLon.checked,
+    flipLat: cFlipLat.checked,
+    danceEnabled: cDance.checked,
+    micSensitivity: Number(cMicSens.value),
+    speedUnit: Number(cUnit.value),
+    highwayThresholdKmh: Number(cHwy.value),
+    buzzerEnabled: cBuz.checked,
+    staSsid: cStaSsid.value.trim(),
+    otaCheckUrl: cOtaUrl.value.trim()
+  };
+  if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
+  patchConfig(payload, 'Settings saved');
+}
+
+async function calibrateImu() {
+  const r = await fetch('/api/calibrate', {method: 'POST'});
+  const j = await r.json();
+  toast(j.ok ? 'IMU calibrated!' : (j.error || 'Calibration failed'));
+}
+
+async function sim(action, extra) {
+  const body = Object.assign({action}, extra || {});
+  await fetch('/api/simulate', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  });
+  if (action === 'clear') {
+    simSpd.value = 0;
+    simSpdLbl.textContent = '0 MPH';
+  }
+  toast('Sim: ' + action);
+}
+
+function onSimSpeed(val) {
+  simSpdLbl.textContent = val + ' MPH';
+  clearTimeout(spdTimer);
+  spdTimer = setTimeout(() => sim('speed', {speedMph: Number(val)}), 120);
+}
+
+function uploadOta() {
+  const f = document.getElementById('otaFile').files[0];
+  if (!f) { toast('Choose a .bin file first'); return; }
+  const fd = new FormData();
+  fd.append('firmware', f, f.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/ota', true);
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      const pct = Math.round(e.loaded / e.total * 100);
+      document.getElementById('otaProg').style.width = pct + '%';
+      document.getElementById('otaStatus').textContent = 'Uploading ' + pct + '%';
+    }
+  };
+  xhr.onload = () => {
+    try {
+      const j = JSON.parse(xhr.responseText);
+      if (xhr.status === 200 && j.ok) {
+        document.getElementById('otaStatus').textContent = 'Success! Rebooting Dottie...';
+        toast('OTA complete, rebooting...');
+        setTimeout(() => location.reload(), 6000);
+      } else {
+        document.getElementById('otaStatus').textContent = 'Error: ' + (j.error || 'Upload rejected');
+      }
+    } catch (e) {
+      document.getElementById('otaStatus').textContent = 'Upload failed';
+    }
+  };
+  xhr.onerror = () => { document.getElementById('otaStatus').textContent = 'Network error during upload'; };
+  xhr.send(fd);
+}
+
+async function checkOta() {
+  const msg = document.getElementById('otaCheckMsg');
+  msg.textContent = 'Checking...';
+  try {
+    const r = await fetch('/api/ota/check', {method: 'POST'});
+    const j = await r.json();
+    msg.textContent = j.message || JSON.stringify(j);
+  } catch (e) {
+    msg.textContent = 'Check failed';
+  }
+}
+
+loadConfig().then(pollStatus);
+setInterval(pollStatus, 400);
+</script>
+</body>
+</html>
+)rawliteral";

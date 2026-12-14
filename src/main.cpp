@@ -1,10 +1,156 @@
 #ifndef DOTTIE_NATIVE_TEST
+
 #include <Arduino.h>
 
+#include "BuzzerAudio.h"
+#include "ConfigModel.h"
+#include "ConfigStore.h"
+#include "DisplayManager.h"
+#include "PersonalityEngine.h"
+#include "Renderer.h"
+#include "SensorHub.h"
+#include "SolarCalc.h"
+#include "WebPortal.h"
+
+namespace {
+
+DottieConfig gCfg;
+ConfigStore gStore;
+DisplayManager gDisplay;
+Renderer gRenderer;
+SensorHub gSensors;
+PersonalityEngine gPersonality;
+BuzzerAudio gBuzzer;
+WebPortal gPortal;
+
+uint8_t gLastBrightness = 255;
+uint8_t gLastRotation = 255;
+uint32_t gLastFrameMs = 0;
+uint32_t gFpsWindowStartMs = 0;
+uint32_t gFrameCount = 0;
+uint32_t gCurrentFps = 50;
+
+bool resolveIsNight(const DottieConfig& cfg, const SensorSnapshot& snap) {
+    if (cfg.manualNight) {
+        return true;
+    }
+    if (cfg.dimMode == DimMode::AutoGps) {
+        return SolarCalc::isNightUtc(
+            snap.utcYear,
+            snap.utcMonth,
+            snap.utcDay,
+            snap.utcHour,
+            snap.utcMinute,
+            snap.latDeg,
+            snap.lonDeg,
+            snap.gpsFix);
+    }
+    return false;
+}
+
+}  // namespace
+
 void setup() {
+    Serial.begin(115200);
+
+    gStore.load(gCfg);
+
+    const uint8_t initBri = gCfg.manualNight ? gCfg.nightBrightness : gCfg.dayBrightness;
+    gDisplay.begin(gCfg.rotation, initBri);
+    gLastBrightness = initBri;
+    gLastRotation = gCfg.rotation;
+
+    gBuzzer.begin();
+    gBuzzer.play(SoundEvent::Boot);
+
+    // 1.2s animated boot splash
+    const uint32_t splashStartMs = millis();
+    constexpr uint32_t kSplashDurationMs = 1200u;
+    while (true) {
+        const uint32_t nowMs = millis();
+        const uint32_t elapsed = nowMs - splashStartMs;
+        const float progress = (elapsed >= kSplashDurationMs)
+                                   ? 1.0f
+                                   : static_cast<float>(elapsed) / static_cast<float>(kSplashDurationMs);
+
+        gRenderer.drawBootSplash(gDisplay.canvas(), progress, gCfg.theme);
+        gDisplay.pushFrame();
+        gBuzzer.update(nowMs, gCfg.buzzerEnabled);
+
+        if (elapsed >= kSplashDurationMs) {
+            break;
+        }
+        delay(16);
+    }
+
+    gSensors.begin(gCfg);
+    gPortal.begin(gCfg, gStore, gSensors, gBuzzer);
+
+    gLastFrameMs = millis();
+    gFpsWindowStartMs = gLastFrameMs;
 }
 
 void loop() {
-    delay(10);
+    const uint32_t nowMs = millis();
+
+    gPortal.handleClient();
+    gSensors.update(gCfg, nowMs);
+
+    const ButtonAction btn = gSensors.pollButton(nowMs);
+    if (btn == ButtonAction::ShortPress) {
+        gCfg.mode = (gCfg.mode == DisplayMode::Companion)
+                        ? DisplayMode::Speedometer
+                        : DisplayMode::Companion;
+        gStore.save(gCfg);
+        gBuzzer.play(SoundEvent::ModeClick);
+    } else if (btn == ButtonAction::LongPress) {
+        gCfg.manualNight = !gCfg.manualNight;
+        gStore.save(gCfg);
+        gBuzzer.play(SoundEvent::ModeClick);
+    } else if (btn == ButtonAction::DoublePress) {
+        gCfg.buzzerEnabled = !gCfg.buzzerEnabled;
+        gStore.save(gCfg);
+        if (gCfg.buzzerEnabled) {
+            gBuzzer.play(SoundEvent::ModeClick);
+        }
+    }
+
+    const SensorSnapshot& snap = gSensors.snapshot();
+    const bool isNight = resolveIsNight(gCfg, snap);
+
+    const uint8_t targetBri = isNight ? gCfg.nightBrightness : gCfg.dayBrightness;
+    if (targetBri != gLastBrightness) {
+        gDisplay.setBrightness(targetBri);
+        gLastBrightness = targetBri;
+    }
+    if (gCfg.rotation != gLastRotation) {
+        gDisplay.setRotation(gCfg.rotation);
+        gLastRotation = gCfg.rotation;
+    }
+
+    const PersonalityOutput p = gPersonality.update(snap, gCfg, nowMs);
+    if (p.sound != SoundEvent::None) {
+        gBuzzer.play(p.sound);
+    }
+    gBuzzer.update(nowMs, gCfg.buzzerEnabled);
+
+    if ((nowMs - gLastFrameMs) >= 20u) {
+        gLastFrameMs = nowMs;
+        ++gFrameCount;
+
+        const uint32_t fpsElapsed = nowMs - gFpsWindowStartMs;
+        if (fpsElapsed >= 1000u) {
+            gCurrentFps = (gFrameCount * 1000u) / fpsElapsed;
+            gFrameCount = 0;
+            gFpsWindowStartMs = nowMs;
+        }
+
+        gPortal.setRuntimeState(p, isNight, gCurrentFps);
+        gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs);
+        gDisplay.pushFrame();
+    }
+
+    delay(1);
 }
+
 #endif
