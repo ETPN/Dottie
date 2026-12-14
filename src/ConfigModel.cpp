@@ -89,7 +89,7 @@ void sanitizeConfig(DottieConfig& cfg) {
     if (static_cast<uint8_t>(cfg.theme) > static_cast<uint8_t>(ThemeId::Amber)) {
         cfg.theme = ThemeId::CyberCyan;
     }
-    if (static_cast<uint8_t>(cfg.faceStyle) > static_cast<uint8_t>(FaceStyle::Anime)) {
+    if (static_cast<uint8_t>(cfg.faceStyle) > static_cast<uint8_t>(FaceStyle::CustomGif)) {
         cfg.faceStyle = FaceStyle::Mochi;
     }
     if (static_cast<uint8_t>(cfg.speedUnit) > static_cast<uint8_t>(SpeedUnit::Kmh)) {

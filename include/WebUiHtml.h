@@ -73,6 +73,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 <div class="tabs">
   <div class="tab active" onclick="showTab('dash',this)">Live</div>
   <div class="tab" onclick="showTab('sim',this)">Simulate</div>
+  <div class="tab" onclick="showTab('gifs',this);loadGifs()">GIFs</div>
   <div class="tab" onclick="showTab('cfg',this)">Settings</div>
   <div class="tab" onclick="showTab('ota',this)">OTA</div>
 </div>
@@ -150,6 +151,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <select id="cFace">
         <option value="0">Mochi (Classic)</option>
         <option value="1">Anime (Sparkle)</option>
+        <option value="2">Custom GIF (Upload)</option>
       </select>
     </div>
     <div class="field">
@@ -247,6 +249,43 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Settings</button>
 </div>
 
+<div id="gifs" class="panel">
+  <div class="card">
+    <h2>Custom Anime GIFs (LittleFS)</h2>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / -- KB</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
+    </div>
+    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
+  </div>
+  <div class="card">
+    <h2>Upload GIF to Reaction Slot</h2>
+    <div class="field">
+      <div class="field-head"><span>Reaction Slot</span></div>
+      <select id="gifSlot">
+        <option value="idle">idle (Default / Fallback)</option>
+        <option value="happy">happy (Happy Mood)</option>
+        <option value="brake">brake (Hard Brake)</option>
+        <option value="accel">accel (Hard Accel / Highway)</option>
+        <option value="corner">corner (Hard Cornering)</option>
+        <option value="dance">dance (Music Beat)</option>
+      </select>
+    </div>
+    <div class="field">
+      <input type="file" id="gifFile" accept=".gif" style="width:100%;color:var(--muted)">
+    </div>
+    <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
+    <div class="row">
+      <span class="sub" id="gifStatus">Select a .gif file to upload</span>
+      <button class="primary" onclick="uploadGif()">Upload GIF</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Installed Slots</h2>
+    <div id="gifSlotList" class="sub">Loading...</div>
+  </div>
+</div>
+
 <div id="ota" class="panel">
   <div class="card">
     <h2>Local Firmware Update (.bin)</h2>
@@ -309,8 +348,10 @@ async function pollStatus() {
     btnNight.classList.toggle('active-btn', !!s.isNight);
 
     const btnFace = document.getElementById('btnFace');
-    btnFace.textContent = 'Face: ' + (s.faceStyle === 1 ? 'Anime' : 'Mochi');
-    btnFace.classList.toggle('active-btn', s.faceStyle === 1);
+    const faceNames = ['Mochi', 'Anime', 'Custom GIF'];
+    const fs = Number(s.faceStyle || 0);
+    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Mochi');
+    btnFace.classList.toggle('active-btn', fs > 0);
 
     document.getElementById('valLon').textContent = s.lonG.toFixed(2) + ' G';
     document.getElementById('barLon').style.width = Math.min(100, Math.abs(s.lonG) / 1.5 * 100) + '%';
@@ -388,8 +429,9 @@ function toggleNight() {
 }
 
 function toggleFace() {
-  const next = (curCfg.faceStyle === 1) ? 0 : 1;
-  patchConfig({faceStyle: next}, next === 1 ? 'Anime Face' : 'Mochi Face');
+  const next = (Number(curCfg.faceStyle || 0) + 1) % 3;
+  const names = ['Mochi Face', 'Anime Face', 'Custom GIF Face'];
+  patchConfig({faceStyle: next}, names[next]);
 }
 
 function saveConfig() {
@@ -484,6 +526,71 @@ async function checkOta() {
     msg.textContent = j.message || JSON.stringify(j);
   } catch (e) {
     msg.textContent = 'Check failed';
+  }
+}
+
+async function loadGifs() {
+  try {
+    const r = await fetch('/api/gifs');
+    if (!r.ok) return;
+    const g = await r.json();
+    const usedKb = Math.round((g.usedBytes || 0) / 1024);
+    const totKb = Math.max(1, Math.round((g.totalBytes || 1) / 1024));
+    document.getElementById('gifSpace').textContent = usedKb + ' / ' + totKb + ' KB';
+    document.getElementById('barGifSpace').style.width = Math.min(100, Math.round(usedKb / totKb * 100)) + '%';
+
+    const list = document.getElementById('gifSlotList');
+    list.innerHTML = (g.slots || []).map(s => {
+      const info = s.exists ? (Math.round(s.size / 1024) + ' KB') : 'Empty (fallback)';
+      const delBtn = s.exists ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${s.name}')">Delete</button>` : '';
+      return `<div class="row"><span><b>${s.name}</b> <span class="sub">(${info})</span></span>${delBtn}</div>`;
+    }).join('');
+  } catch (e) {}
+}
+
+function uploadGif() {
+  const f = document.getElementById('gifFile').files[0];
+  if (!f) { toast('Choose a .gif file first'); return; }
+  const slot = document.getElementById('gifSlot').value;
+  const fd = new FormData();
+  fd.append('gif', f, f.name);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/gifs/upload?slot=' + encodeURIComponent(slot), true);
+  xhr.upload.onprogress = e => {
+    if (e.lengthComputable) {
+      const pct = Math.round(e.loaded / e.total * 100);
+      document.getElementById('gifProg').style.width = pct + '%';
+      document.getElementById('gifStatus').textContent = 'Uploading ' + pct + '%';
+    }
+  };
+  xhr.onload = () => {
+    try {
+      const j = JSON.parse(xhr.responseText);
+      if (xhr.status === 200 && j.ok) {
+        document.getElementById('gifStatus').textContent = 'Saved to slot: ' + j.slot;
+        toast('Uploaded ' + j.slot + '.gif');
+        loadGifs();
+      } else {
+        document.getElementById('gifStatus').textContent = 'Error: ' + (j.error || 'Upload failed');
+      }
+    } catch (e) {
+      document.getElementById('gifStatus').textContent = 'Upload failed';
+    }
+  };
+  xhr.onerror = () => { document.getElementById('gifStatus').textContent = 'Network error'; };
+  xhr.send(fd);
+}
+
+async function deleteGif(slot) {
+  const r = await fetch('/api/gifs/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({slot})
+  });
+  const j = await r.json();
+  if (j.ok) {
+    toast('Deleted ' + slot + '.gif');
+    loadGifs();
   }
 }
 

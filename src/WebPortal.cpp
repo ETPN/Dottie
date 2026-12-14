@@ -4,10 +4,12 @@
 #include <ArduinoJson.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
+#include <LittleFS.h>
 #include <Update.h>
 #include <WiFi.h>
 #include <cstring>
 
+#include "GifSlot.h"
 #include "WebUiHtml.h"
 
 namespace {
@@ -26,11 +28,13 @@ void copyJsonString(JsonVariantConst src, char* dst, size_t dstSize) {
 
 }  // namespace
 
-void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer) {
+void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
+                      GifPlayer& gifPlayer) {
     cfg_ = &cfg;
     store_ = &store;
     sensors_ = &sensors;
     buzzer_ = &buzzer;
+    gifPlayer_ = &gifPlayer;
 
     const bool hasSta = (cfg_->staSsid[0] != '\0');
     WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP);
@@ -54,6 +58,9 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/simulate", HTTP_POST, [this]() { handleSimulate(); });
     server_.on("/api/ota", HTTP_POST, [this]() { handleOtaFinish(); }, [this]() { handleOtaUpload(); });
     server_.on("/api/ota/check", HTTP_POST, [this]() { handleOtaCheck(); });
+    server_.on("/api/gifs", HTTP_GET, [this]() { handleGetGifs(); });
+    server_.on("/api/gifs/upload", HTTP_POST, [this]() { handleGifUploadFinish(); }, [this]() { handleGifUpload(); });
+    server_.on("/api/gifs/delete", HTTP_POST, [this]() { handleGifDelete(); });
 
     server_.begin();
 }
@@ -438,6 +445,182 @@ void WebPortal::handleOtaCheck() {
     String out;
     serializeJson(doc, out);
     server_.send(200, "application/json", out);
+}
+
+void WebPortal::handleGetGifs() {
+    JsonDocument doc;
+    doc["totalBytes"] = static_cast<uint32_t>(LittleFS.totalBytes());
+    doc["usedBytes"] = static_cast<uint32_t>(LittleFS.usedBytes());
+    JsonArray arr = doc["slots"].to<JsonArray>();
+
+    char path[32];
+    for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
+        const char* name = GifSlot::slotName(i);
+        GifSlot::formatGifPath(name, path, sizeof(path));
+        JsonObject obj = arr.add<JsonObject>();
+        obj["name"] = name;
+        const bool exists = (path[0] != '\0') && LittleFS.exists(path);
+        obj["exists"] = exists;
+        if (exists) {
+            File f = LittleFS.open(path, "r");
+            obj["size"] = f ? static_cast<uint32_t>(f.size()) : 0u;
+            if (f) {
+                f.close();
+            }
+        } else {
+            obj["size"] = 0u;
+        }
+    }
+
+    String out;
+    serializeJson(doc, out);
+    server_.send(200, "application/json", out);
+}
+
+void WebPortal::handleGifUpload() {
+    HTTPUpload& upload = server_.upload();
+
+    if (upload.status == UPLOAD_FILE_START) {
+        gifUploadSlot_[0] = '\0';
+        gifUploadValid_ = false;
+        gifUploadSuccess_ = false;
+        gifUploadError_.clear();
+        if (gifUploadFile_) {
+            gifUploadFile_.close();
+        }
+
+        const String slotArg = server_.arg("slot");
+        if (!GifSlot::isValidSlotName(slotArg.c_str())) {
+            gifUploadError_ = "Invalid GIF slot name";
+            return;
+        }
+        std::strncpy(gifUploadSlot_, slotArg.c_str(), sizeof(gifUploadSlot_) - 1);
+        gifUploadSlot_[sizeof(gifUploadSlot_) - 1] = '\0';
+
+        if (!LittleFS.exists("/gifs")) {
+            LittleFS.mkdir("/gifs");
+        }
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+        if (!gifUploadError_.empty() || upload.currentSize == 0) {
+            return;
+        }
+
+        if (!gifUploadValid_) {
+            if (!GifSlot::isValidGifHeader(upload.buf, upload.currentSize)) {
+                gifUploadError_ = "Invalid GIF file (expected GIF87a/GIF89a header)";
+                return;
+            }
+            const size_t freeBytes = LittleFS.totalBytes() - LittleFS.usedBytes();
+            if (freeBytes < 16384u) {
+                gifUploadError_ = "LittleFS storage full";
+                return;
+            }
+            char tmpPath[40];
+            std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+            gifUploadFile_ = LittleFS.open(tmpPath, "w");
+            if (!gifUploadFile_) {
+                gifUploadError_ = "Failed to open LittleFS file";
+                return;
+            }
+            gifUploadValid_ = true;
+        }
+
+        if (gifUploadFile_) {
+            const size_t written = gifUploadFile_.write(upload.buf, upload.currentSize);
+            if (written != upload.currentSize) {
+                gifUploadError_ = "LittleFS write failed (storage full?)";
+                gifUploadFile_.close();
+                char tmpPath[40];
+                std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+                LittleFS.remove(tmpPath);
+            }
+        }
+    } else if (upload.status == UPLOAD_FILE_END) {
+        if (gifUploadFile_) {
+            gifUploadFile_.close();
+        }
+        if (gifUploadError_.empty() && gifUploadValid_) {
+            if (gifPlayer_ != nullptr) {
+                gifPlayer_->closeActive();
+            }
+            char tmpPath[40];
+            char dstPath[32];
+            std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+            GifSlot::formatGifPath(gifUploadSlot_, dstPath, sizeof(dstPath));
+            if (LittleFS.exists(dstPath)) {
+                LittleFS.remove(dstPath);
+            }
+            if (LittleFS.rename(tmpPath, dstPath)) {
+                gifUploadSuccess_ = true;
+            } else {
+                LittleFS.remove(tmpPath);
+                gifUploadError_ = "Failed to finalize GIF file";
+            }
+        } else if (gifUploadSlot_[0] != '\0') {
+            char tmpPath[40];
+            std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+            if (LittleFS.exists(tmpPath)) {
+                LittleFS.remove(tmpPath);
+            }
+        }
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        if (gifUploadFile_) {
+            gifUploadFile_.close();
+        }
+        if (gifUploadSlot_[0] != '\0') {
+            char tmpPath[40];
+            std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+            if (LittleFS.exists(tmpPath)) {
+                LittleFS.remove(tmpPath);
+            }
+        }
+        if (gifUploadError_.empty()) {
+            gifUploadError_ = "GIF upload aborted";
+        }
+    }
+}
+
+void WebPortal::handleGifUploadFinish() {
+    JsonDocument doc;
+    if (gifUploadSuccess_) {
+        doc["ok"] = true;
+        doc["slot"] = gifUploadSlot_;
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+    } else {
+        doc["ok"] = false;
+        doc["error"] = gifUploadError_.empty() ? "GIF upload failed" : gifUploadError_.c_str();
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+    }
+}
+
+void WebPortal::handleGifDelete() {
+    if (!server_.hasArg("plain")) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, server_.arg("plain"))) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        return;
+    }
+    const char* slot = doc["slot"] | "";
+    if (!GifSlot::isValidSlotName(slot)) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid slot\"}");
+        return;
+    }
+    if (gifPlayer_ != nullptr) {
+        gifPlayer_->closeActive();
+    }
+    char path[32];
+    GifSlot::formatGifPath(slot, path, sizeof(path));
+    if (LittleFS.exists(path)) {
+        LittleFS.remove(path);
+    }
+    server_.send(200, "application/json", "{\"ok\":true}");
 }
 
 const char* WebPortal::moodName(IdleMood mood) {

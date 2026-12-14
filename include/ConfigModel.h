@@ -22,7 +22,8 @@ enum class ThemeId : uint8_t {
 
 enum class FaceStyle : uint8_t {
     Mochi = 0,
-    Anime = 1
+    Anime = 1,
+    CustomGif = 2
 };
 
 enum class SpeedUnit : uint8_t {

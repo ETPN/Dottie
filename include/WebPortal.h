@@ -1,5 +1,6 @@
 #pragma once
 
+#include <FS.h>
 #include <WebServer.h>
 #include <cstdint>
 #include <string>
@@ -7,12 +8,14 @@
 #include "BuzzerAudio.h"
 #include "ConfigModel.h"
 #include "ConfigStore.h"
+#include "GifPlayer.h"
 #include "PersonalityEngine.h"
 #include "SensorHub.h"
 
 class WebPortal {
 public:
-    void begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer);
+    void begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
+               GifPlayer& gifPlayer);
     void handleClient();
     void setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps);
 
@@ -26,6 +29,10 @@ private:
     void handleOtaFinish();
     void handleOtaUpload();
     void handleOtaCheck();
+    void handleGetGifs();
+    void handleGifUploadFinish();
+    void handleGifUpload();
+    void handleGifDelete();
     void applyStaConnection();
 
     static const char* moodName(IdleMood mood);
@@ -36,6 +43,7 @@ private:
     ConfigStore* store_ = nullptr;
     SensorHub* sensors_ = nullptr;
     BuzzerAudio* buzzer_ = nullptr;
+    GifPlayer* gifPlayer_ = nullptr;
 
     PersonalityOutput runtimePersonality_{};
     bool runtimeIsNight_ = false;
@@ -48,4 +56,10 @@ private:
 
     bool pendingReboot_ = false;
     uint32_t rebootAtMs_ = 0;
+
+    fs::File gifUploadFile_;
+    char gifUploadSlot_[16]{};
+    bool gifUploadValid_ = false;
+    bool gifUploadSuccess_ = false;
+    std::string gifUploadError_;
 };

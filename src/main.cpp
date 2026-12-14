@@ -6,6 +6,7 @@
 #include "ConfigModel.h"
 #include "ConfigStore.h"
 #include "DisplayManager.h"
+#include "GifPlayer.h"
 #include "PersonalityEngine.h"
 #include "Renderer.h"
 #include "SensorHub.h"
@@ -21,10 +22,13 @@ Renderer gRenderer;
 SensorHub gSensors;
 PersonalityEngine gPersonality;
 BuzzerAudio gBuzzer;
+GifPlayer gGifPlayer;
 WebPortal gPortal;
 
 uint8_t gLastBrightness = 255;
 uint8_t gLastRotation = 255;
+DisplayMode gLastMode = DisplayMode::Companion;
+FaceStyle gLastFaceStyle = FaceStyle::Mochi;
 uint32_t gLastFrameMs = 0;
 uint32_t gFpsWindowStartMs = 0;
 uint32_t gFrameCount = 0;
@@ -84,7 +88,10 @@ void setup() {
     }
 
     gSensors.begin(gCfg);
-    gPortal.begin(gCfg, gStore, gSensors, gBuzzer);
+    gGifPlayer.begin();
+    gPortal.begin(gCfg, gStore, gSensors, gBuzzer, gGifPlayer);
+    gLastMode = gCfg.mode;
+    gLastFaceStyle = gCfg.faceStyle;
 
     gLastFrameMs = millis();
     gFpsWindowStartMs = gLastFrameMs;
@@ -127,6 +134,11 @@ void loop() {
         gDisplay.setRotation(gCfg.rotation);
         gLastRotation = gCfg.rotation;
     }
+    if (gCfg.mode != gLastMode || gCfg.faceStyle != gLastFaceStyle) {
+        gGifPlayer.closeActive();
+        gLastMode = gCfg.mode;
+        gLastFaceStyle = gCfg.faceStyle;
+    }
 
     const PersonalityOutput p = gPersonality.update(snap, gCfg, nowMs);
     if (p.sound != SoundEvent::None) {
@@ -146,7 +158,7 @@ void loop() {
         }
 
         gPortal.setRuntimeState(p, isNight, gCurrentFps);
-        gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs);
+        gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
         gDisplay.pushFrame();
     }
 

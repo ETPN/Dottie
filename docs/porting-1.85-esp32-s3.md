@@ -14,6 +14,8 @@ The following modules have **zero** ESP-WROOM-32 pin or 240×240 hardcoded assum
 - `PersonalityEngine` (`include/PersonalityEngine.h`, `src/PersonalityEngine.cpp`) — state machine, G-force priority, mood rotation, and pose smoothing
 - `BuzzerSequencer` (`include/BuzzerSequencer.h`, `src/BuzzerSequencer.cpp`) — non-blocking tone sequence state machine
 - `Renderer` (`include/Renderer.h`, `src/Renderer.cpp`) — resolution-independent vector/sprite renderer (automatically scales from `spr.width()` / `spr.height()`)
+- `GifSlot` (`include/GifSlot.h`, `src/GifSlot.cpp`) — GIF reaction slot validation and mapping
+- `GifPlayer` (`include/GifPlayer.h`, `src/GifPlayer.cpp`) — `AnimatedGIF` decoder (swap `LittleFS` for `SD_MMC` to store massive SD-card anime GIF packs on the 1.85" board)
 - `ConfigStore` (`include/ConfigStore.h`, `src/ConfigStore.cpp`) — ESP32 NVS (`Preferences`) persistence
 - `WebPortal` (`include/WebPortal.h`, `src/WebPortal.cpp`) — Wi-Fi AP/STA, mDNS, REST API, and OTA update server
 - `WebUiHtml` (`include/WebUiHtml.h`) — embedded mobile web dashboard

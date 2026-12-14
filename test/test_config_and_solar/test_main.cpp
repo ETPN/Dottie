@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "ConfigModel.h"
+#include "GifSlot.h"
 #include "SolarCalc.h"
 
 void setUp() {}
@@ -79,6 +80,10 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Mochi), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
+
+    cfg.faceStyle = FaceStyle::CustomGif;
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::CustomGif), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DimMode::Manual), static_cast<uint8_t>(cfg.dimMode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.0f, cfg.micSensitivity);
@@ -103,6 +108,34 @@ void test_solar_unfixed_or_invalid_date_defaults_to_day() {
     TEST_ASSERT_FALSE(SolarCalc::isNightUtc(2026, 13, 21, 4, 0, 40.71, -74.00, true));
 }
 
+void test_gif_slot_validation_and_mapping() {
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("idle"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance"));
+    TEST_ASSERT_FALSE(GifSlot::isValidSlotName(nullptr));
+    TEST_ASSERT_FALSE(GifSlot::isValidSlotName("../etc"));
+    TEST_ASSERT_FALSE(GifSlot::isValidSlotName("unknown"));
+
+    const uint8_t gif89[] = {'G', 'I', 'F', '8', '9', 'a', 1, 0};
+    const uint8_t gif87[] = {'G', 'I', 'F', '8', '7', 'a'};
+    const uint8_t png[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A};
+    TEST_ASSERT_TRUE(GifSlot::isValidGifHeader(gif89, sizeof(gif89)));
+    TEST_ASSERT_TRUE(GifSlot::isValidGifHeader(gif87, sizeof(gif87)));
+    TEST_ASSERT_FALSE(GifSlot::isValidGifHeader(png, sizeof(png)));
+    TEST_ASSERT_FALSE(GifSlot::isValidGifHeader(gif89, 5));
+
+    TEST_ASSERT_EQUAL_STRING("brake", GifSlot::primarySlotFor(ReactionState::HardBrake, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HardAccel, IdleMood::Chill));
+    TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HighSpeed, IdleMood::Chill));
+    TEST_ASSERT_EQUAL_STRING("corner", GifSlot::primarySlotFor(ReactionState::HardCornerLeft, IdleMood::Chill));
+    TEST_ASSERT_EQUAL_STRING("dance", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill));
+    TEST_ASSERT_EQUAL_STRING("happy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("idle", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Curious));
+
+    char path[32];
+    GifSlot::formatGifPath("brake", path, sizeof(path));
+    TEST_ASSERT_EQUAL_STRING("/gifs/brake.gif", path);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -111,5 +144,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_sanitize_clamps_unsafe_values);
     RUN_TEST(test_solar_noon_is_day_and_midnight_is_night);
     RUN_TEST(test_solar_unfixed_or_invalid_date_defaults_to_day);
+    RUN_TEST(test_gif_slot_validation_and_mapping);
     return UNITY_END();
 }

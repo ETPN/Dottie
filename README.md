@@ -58,7 +58,7 @@ Dottie is a plug-and-play **ESP-WROOM-32** + **1.28" 240×240 round GC9A01** aut
 python -m platformio test -e native
 ```
 
-### Build Firmware (`esp32dev`, `min_spiffs.csv` dual-OTA)
+### Build Firmware (`esp32dev`, `partitions.csv` dual-OTA + 1.125 MB LittleFS)
 ```powershell
 python -m platformio run -e esp32dev
 ```
@@ -75,7 +75,8 @@ python -m platformio run -e esp32dev -t upload
 1. Power on Dottie. Within 2 seconds, Dottie creates a Wi-Fi Access Point named **`Dottie`** (open by default).
 2. Connect your phone to **`Dottie`** and open **`http://192.168.4.1`** (or **`http://dottie.local`**).
 3. Use the mobile dashboard to:
-   - Toggle **Companion / Speedometer** mode and **Day / Night** theme.
+   - Toggle **Companion / Speedometer** mode, **Day / Night** theme, and **Face Style** (*Mochi* / *Anime* / *Custom GIF*).
+   - Upload custom animated anime GIFs (up to ~1.1 MB total across 6 slots: `idle`, `happy`, `brake`, `accel`, `corner`, `dance`) via the **GIFs** tab.
    - Test reactions at your desk via the **Simulate** tab (*Hard Brake*, *Hard Accel*, *Left/Right Turn*, *Music Dance*, *Speed* slider).
    - Calibrate the IMU, tune G-force thresholds, pick color themes, and adjust screen rotation (`0°/90°/180°/270°`).
 4. **Wireless OTA Update:**

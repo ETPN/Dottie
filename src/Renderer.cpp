@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include "GifPlayer.h"
+#include "GifSlot.h"
 #include "PixelIcons.h"
 
 namespace {
@@ -614,9 +616,20 @@ void drawSpeedPill(TFT_eSprite& spr, int16_t cx, int16_t cy, float scale,
 
 void renderCompanion(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                      const PersonalityOutput& p, const SensorSnapshot& snap,
-                     const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
+                     const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs,
+                     GifPlayer* gifPlayer) {
+    bool gifRendered = false;
+    if (cfg.faceStyle == FaceStyle::CustomGif && gifPlayer != nullptr) {
+        gifRendered = gifPlayer->renderToSprite(spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs);
+    }
+
+    if (!gifRendered) {
+        spr.fillSprite(pal.bg);
+        const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+        drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true);
+    }
+
     drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
-    drawDottieFace(spr, cx, cy, scale, p, pal, cfg.faceStyle, nowMs, true);
     drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
 }
 
@@ -662,7 +675,8 @@ void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, floa
     }
 
     // Mini reactive Dottie face in upper-center dial
-    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, cfg.faceStyle, nowMs, false);
+    const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false);
 
     // Large crisp digital speed readout
     char speedBuf[12];
@@ -752,7 +766,8 @@ void Renderer::drawBootSplash(TFT_eSprite& spr, float progress, ThemeId theme) {
 }
 
 void Renderer::renderFrame(TFT_eSprite& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
-                           const DottieConfig& cfg, bool isNight, uint32_t nowMs) {
+                           const DottieConfig& cfg, bool isNight, uint32_t nowMs,
+                           GifPlayer* gifPlayer) {
     const int16_t w = spr.width();
     const int16_t h = spr.height();
     const int16_t cx = w / 2;
@@ -761,11 +776,11 @@ void Renderer::renderFrame(TFT_eSprite& spr, const PersonalityOutput& p, const S
     const float scale = static_cast<float>(w) / 240.0f;
 
     const ThemePalette pal = paletteFor(cfg.theme, isNight);
-    spr.fillSprite(pal.bg);
 
     if (cfg.mode == DisplayMode::Speedometer) {
+        spr.fillSprite(pal.bg);
         renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
     } else {
-        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
+        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, gifPlayer);
     }
 }
