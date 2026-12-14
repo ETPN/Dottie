@@ -11,7 +11,7 @@ public:
     void update(uint32_t nowMs, bool enabled);
 
 private:
-    static constexpr uint8_t kBuzzerChannel = 1;
+    static constexpr uint8_t kBuzzerChannel = 2;
     static constexpr uint32_t kDefaultFreqHz = 2000;
     static constexpr uint8_t kResolutionBits = 8;
 

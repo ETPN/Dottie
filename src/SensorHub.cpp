@@ -210,9 +210,16 @@ bool SensorHub::readRawImu(float& xG, float& yG, float& zG) {
         return false;
     }
 
-    const int16_t rawX = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
-    const int16_t rawY = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
-    const int16_t rawZ = static_cast<int16_t>((Wire.read() << 8) | Wire.read());
+    const uint8_t axHi = static_cast<uint8_t>(Wire.read());
+    const uint8_t axLo = static_cast<uint8_t>(Wire.read());
+    const uint8_t ayHi = static_cast<uint8_t>(Wire.read());
+    const uint8_t ayLo = static_cast<uint8_t>(Wire.read());
+    const uint8_t azHi = static_cast<uint8_t>(Wire.read());
+    const uint8_t azLo = static_cast<uint8_t>(Wire.read());
+
+    const int16_t rawX = static_cast<int16_t>((static_cast<uint16_t>(axHi) << 8) | axLo);
+    const int16_t rawY = static_cast<int16_t>((static_cast<uint16_t>(ayHi) << 8) | ayLo);
+    const int16_t rawZ = static_cast<int16_t>((static_cast<uint16_t>(azHi) << 8) | azLo);
 
     xG = static_cast<float>(rawX) / kMpuLsbPerG4g;
     yG = static_cast<float>(rawY) / kMpuLsbPerG4g;
@@ -266,11 +273,25 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
     const uint32_t avg = sum / static_cast<uint32_t>(kMicSampleCount);
     const uint16_t span = (maxVal > minVal) ? (maxVal - minVal) : 0;
 
-    // Detect valid mid-rail bias or non-rail signal activity; ignore floating/railed pins near 0 or 4095
+    // Detect valid mid-rail bias or non-rail signal activity with hysteresis; ignore floating/railed pins near 0 or 4095
     const bool validBias = (avg >= 200 && avg <= 3895);
     const bool nonRailActivity = (span >= 40 && avg > 50 && avg < 4045);
     if (validBias || nonRailActivity) {
-        baseSnap_.micPresent = true;
+        micInvalidCount_ = 0;
+        if (micValidCount_ < 4) {
+            ++micValidCount_;
+        }
+        if (micValidCount_ >= 4) {
+            baseSnap_.micPresent = true;
+        }
+    } else {
+        micValidCount_ = 0;
+        if (micInvalidCount_ < 20) {
+            ++micInvalidCount_;
+        }
+        if (micInvalidCount_ >= 20) {
+            baseSnap_.micPresent = false;
+        }
     }
 
     const BeatResult beat = beatDetector_.processBlock(samples, kMicSampleCount, cfg.micSensitivity, nowMs);

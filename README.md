@@ -38,7 +38,7 @@ Dottie is a plug-and-play **ESP-WROOM-32** + **1.28" 240×240 round GC9A01** aut
 | **GPS (UART2)** | `TX` | `GPIO 16` | ESP32 `RX2` (9600 baud) |
 | | `RX` | `GPIO 17` | ESP32 `TX2` |
 | **Analog Mic** | `OUT` | `GPIO 34` | `ADC1` input-only (Wi-Fi safe) |
-| **Passive Buzzer** | `+` / `-` | `GPIO 25` / `GND` | LEDC PWM ch 1 |
+| **Passive Buzzer** | `+` / `-` | `GPIO 25` / `GND` | LEDC PWM ch 2 |
 | **Mode Button** | Pin 1 / Pin 2 | `GPIO 14` / `GND` | Internal `INPUT_PULLUP` |
 
 ---

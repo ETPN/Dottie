@@ -44,6 +44,8 @@ private:
     uint8_t imuAddr_ = 0;
     uint8_t imuFailCount_ = 0;
     uint32_t lastMicMs_ = 0;
+    uint8_t micValidCount_ = 0;
+    uint8_t micInvalidCount_ = 0;
 
     // Button debounce & multi-action state
     bool lastRawPressed_ = false;

@@ -37,10 +37,10 @@ For a **Waveshare ESP32-S3-Touch-LCD-1.85** (360×360 round ST77916, 8 MB PSRAM,
 ### 3. `SensorHub` Mic → Onboard I2S Microphone
 - **Current:** Analog MAX4466 / MAX9814 on `ADC1` (`GPIO 34`).
 - **1.85" ESP32-S3 Swap:** Replace `analogRead(Pins::MIC_ADC)` in `SensorHub::updateMic()` with an ESP-IDF / Arduino `I2S` DMA read from the onboard PDM/I2S microphone, computing peak-to-peak or RMS amplitude in `[0.0, 1.0]`.
-- Feed that normalized sample into the exact same `BeatDetector::update()`.
+- Feed that normalized sample into the exact same `BeatDetector::processBlock()`.
 
 ### 4. `BuzzerAudio` → Onboard I2S Audio Codec + Speaker (+ External GPS)
-- **Current:** Passive piezo buzzer driven by LEDC PWM ch 1 on `GPIO 25`.
+- **Current:** Passive piezo buzzer driven by LEDC PWM ch 2 on `GPIO 25`.
 - **1.85" ESP32-S3 Swap:** Keep `BuzzerSequencer` unchanged, and in `BuzzerAudio::update()` synthesize a simple sine/square wave buffer at `sequencer_.tick(nowMs, !enabled)` Hz to the onboard I2S DAC/codec (`PCM5101` / `ES8311` + speaker).
 - **GPS:** Wire an external UART GPS module (e.g., NEO-6M / NEO-M8N) to two free pins on the Waveshare expansion header and point `Serial2` in `SensorHub` to those pins.
 
