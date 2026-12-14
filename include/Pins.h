@@ -27,4 +27,10 @@ constexpr uint8_t BUZZER_PWM = 25;
 
 // Mode / Calibration Button (INPUT_PULLUP)
 constexpr uint8_t MODE_BTN = 14;
+
+// MicroSD Card Module (dedicated HSPI; wire VCC to 5V/VIN on 5V-regulated modules like WWZMDiB)
+constexpr uint8_t SD_SCK  = 33;
+constexpr uint8_t SD_MISO = 19;
+constexpr uint8_t SD_MOSI = 13;
+constexpr uint8_t SD_CS   = 4;
 }  // namespace Pins

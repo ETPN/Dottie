@@ -109,6 +109,8 @@ void WebPortal::handleGetStatus() {
     doc["imuPresent"] = snap.imuPresent;
     doc["gpsPresent"] = snap.gpsPresent;
     doc["micPresent"] = snap.micPresent;
+    doc["sdPresent"] = (gifPlayer_ != nullptr) && gifPlayer_->isSdActive();
+    doc["gifStorage"] = (gifPlayer_ != nullptr) ? gifPlayer_->storageName() : "LittleFS";
     doc["simActive"] = snap.simActive;
     doc["gpsFix"] = snap.gpsFix;
     doc["gpsSats"] = snap.gpsSats;
@@ -449,8 +451,11 @@ void WebPortal::handleOtaCheck() {
 
 void WebPortal::handleGetGifs() {
     JsonDocument doc;
-    doc["totalBytes"] = static_cast<uint32_t>(LittleFS.totalBytes());
-    doc["usedBytes"] = static_cast<uint32_t>(LittleFS.usedBytes());
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+    doc["storage"] = (gifPlayer_ != nullptr) ? gifPlayer_->storageName() : "LittleFS";
+    doc["sdPresent"] = (gifPlayer_ != nullptr) && gifPlayer_->isSdActive();
+    doc["totalBytes"] = (gifPlayer_ != nullptr) ? gifPlayer_->totalBytes() : 0ull;
+    doc["usedBytes"] = (gifPlayer_ != nullptr) ? gifPlayer_->usedBytes() : 0ull;
     JsonArray arr = doc["slots"].to<JsonArray>();
 
     char path[32];
@@ -459,10 +464,10 @@ void WebPortal::handleGetGifs() {
         GifSlot::formatGifPath(name, path, sizeof(path));
         JsonObject obj = arr.add<JsonObject>();
         obj["name"] = name;
-        const bool exists = (path[0] != '\0') && LittleFS.exists(path);
+        const bool exists = (fs != nullptr) && (path[0] != '\0') && fs->exists(path);
         obj["exists"] = exists;
         if (exists) {
-            File f = LittleFS.open(path, "r");
+            fs::File f = fs->open(path, "r");
             obj["size"] = f ? static_cast<uint32_t>(f.size()) : 0u;
             if (f) {
                 f.close();
@@ -479,6 +484,7 @@ void WebPortal::handleGetGifs() {
 
 void WebPortal::handleGifUpload() {
     HTTPUpload& upload = server_.upload();
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
 
     if (upload.status == UPLOAD_FILE_START) {
         gifUploadSlot_[0] = '\0';
@@ -489,6 +495,11 @@ void WebPortal::handleGifUpload() {
             gifUploadFile_.close();
         }
 
+        if (fs == nullptr) {
+            gifUploadError_ = "GIF storage not mounted";
+            return;
+        }
+
         const String slotArg = server_.arg("slot");
         if (!GifSlot::isValidSlotName(slotArg.c_str())) {
             gifUploadError_ = "Invalid GIF slot name";
@@ -497,11 +508,11 @@ void WebPortal::handleGifUpload() {
         std::strncpy(gifUploadSlot_, slotArg.c_str(), sizeof(gifUploadSlot_) - 1);
         gifUploadSlot_[sizeof(gifUploadSlot_) - 1] = '\0';
 
-        if (!LittleFS.exists("/gifs")) {
-            LittleFS.mkdir("/gifs");
+        if (!fs->exists("/gifs")) {
+            fs->mkdir("/gifs");
         }
     } else if (upload.status == UPLOAD_FILE_WRITE) {
-        if (!gifUploadError_.empty() || upload.currentSize == 0) {
+        if (!gifUploadError_.empty() || upload.currentSize == 0 || fs == nullptr) {
             return;
         }
 
@@ -510,16 +521,18 @@ void WebPortal::handleGifUpload() {
                 gifUploadError_ = "Invalid GIF file (expected GIF87a/GIF89a header)";
                 return;
             }
-            const size_t freeBytes = LittleFS.totalBytes() - LittleFS.usedBytes();
-            if (freeBytes < 16384u) {
-                gifUploadError_ = "LittleFS storage full";
+            const uint64_t tot = gifPlayer_->totalBytes();
+            const uint64_t used = gifPlayer_->usedBytes();
+            const uint64_t freeBytes = (tot > used) ? (tot - used) : 0ull;
+            if (freeBytes < 16384ull) {
+                gifUploadError_ = "Storage full";
                 return;
             }
             char tmpPath[40];
             std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
-            gifUploadFile_ = LittleFS.open(tmpPath, "w");
+            gifUploadFile_ = fs->open(tmpPath, "w");
             if (!gifUploadFile_) {
-                gifUploadError_ = "Failed to open LittleFS file";
+                gifUploadError_ = "Failed to open destination file";
                 return;
             }
             gifUploadValid_ = true;
@@ -528,18 +541,18 @@ void WebPortal::handleGifUpload() {
         if (gifUploadFile_) {
             const size_t written = gifUploadFile_.write(upload.buf, upload.currentSize);
             if (written != upload.currentSize) {
-                gifUploadError_ = "LittleFS write failed (storage full?)";
+                gifUploadError_ = "Write failed (storage full?)";
                 gifUploadFile_.close();
                 char tmpPath[40];
                 std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
-                LittleFS.remove(tmpPath);
+                fs->remove(tmpPath);
             }
         }
     } else if (upload.status == UPLOAD_FILE_END) {
         if (gifUploadFile_) {
             gifUploadFile_.close();
         }
-        if (gifUploadError_.empty() && gifUploadValid_) {
+        if (fs != nullptr && gifUploadError_.empty() && gifUploadValid_) {
             if (gifPlayer_ != nullptr) {
                 gifPlayer_->closeActive();
             }
@@ -547,31 +560,31 @@ void WebPortal::handleGifUpload() {
             char dstPath[32];
             std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
             GifSlot::formatGifPath(gifUploadSlot_, dstPath, sizeof(dstPath));
-            if (LittleFS.exists(dstPath)) {
-                LittleFS.remove(dstPath);
+            if (fs->exists(dstPath)) {
+                fs->remove(dstPath);
             }
-            if (LittleFS.rename(tmpPath, dstPath)) {
+            if (fs->rename(tmpPath, dstPath)) {
                 gifUploadSuccess_ = true;
             } else {
-                LittleFS.remove(tmpPath);
+                fs->remove(tmpPath);
                 gifUploadError_ = "Failed to finalize GIF file";
             }
-        } else if (gifUploadSlot_[0] != '\0') {
+        } else if (fs != nullptr && gifUploadSlot_[0] != '\0') {
             char tmpPath[40];
             std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
-            if (LittleFS.exists(tmpPath)) {
-                LittleFS.remove(tmpPath);
+            if (fs->exists(tmpPath)) {
+                fs->remove(tmpPath);
             }
         }
     } else if (upload.status == UPLOAD_FILE_ABORTED) {
         if (gifUploadFile_) {
             gifUploadFile_.close();
         }
-        if (gifUploadSlot_[0] != '\0') {
+        if (fs != nullptr && gifUploadSlot_[0] != '\0') {
             char tmpPath[40];
             std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
-            if (LittleFS.exists(tmpPath)) {
-                LittleFS.remove(tmpPath);
+            if (fs->exists(tmpPath)) {
+                fs->remove(tmpPath);
             }
         }
         if (gifUploadError_.empty()) {
@@ -612,13 +625,14 @@ void WebPortal::handleGifDelete() {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid slot\"}");
         return;
     }
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
     if (gifPlayer_ != nullptr) {
         gifPlayer_->closeActive();
     }
     char path[32];
     GifSlot::formatGifPath(slot, path, sizeof(path));
-    if (LittleFS.exists(path)) {
-        LittleFS.remove(path);
+    if (fs != nullptr && fs->exists(path)) {
+        fs->remove(path);
     }
     server_.send(200, "application/json", "{\"ok\":true}");
 }

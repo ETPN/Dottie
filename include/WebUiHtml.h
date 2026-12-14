@@ -114,6 +114,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <span class="badge" id="bImu">IMU</span>
       <span class="badge" id="bMic">MIC</span>
       <span class="badge" id="bGps">GPS</span>
+      <span class="badge" id="bSd">SD</span>
       <span class="badge" id="bSim">SIM</span>
     </div>
     <div class="row"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
@@ -251,12 +252,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 
 <div id="gifs" class="panel">
   <div class="card">
-    <h2>Custom Anime GIFs (LittleFS)</h2>
+    <h2 id="gifHdr">Custom Anime GIFs</h2>
     <div class="bar-wrap">
-      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / -- KB</span></div>
+      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
       <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
     </div>
-    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
+    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them (on an SD card you can also copy GIFs into <code>/gifs/</code> from your PC).</div>
   </div>
   <div class="card">
     <h2>Upload GIF to Reaction Slot</h2>
@@ -370,6 +371,7 @@ async function pollStatus() {
     setBadge('bImu', s.imuPresent);
     setBadge('bMic', s.micPresent);
     setBadge('bGps', s.gpsPresent);
+    setBadge('bSd', s.sdPresent);
     setBadge('bSim', s.simActive);
 
     document.getElementById('sysInfo').textContent = s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB free';
@@ -529,15 +531,22 @@ async function checkOta() {
   }
 }
 
+function fmtBytes(b) {
+  if (b >= 1073741824) return (b / 1073741824).toFixed(1) + ' GB';
+  if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+  return Math.round(b / 1024) + ' KB';
+}
+
 async function loadGifs() {
   try {
     const r = await fetch('/api/gifs');
     if (!r.ok) return;
     const g = await r.json();
-    const usedKb = Math.round((g.usedBytes || 0) / 1024);
-    const totKb = Math.max(1, Math.round((g.totalBytes || 1) / 1024));
-    document.getElementById('gifSpace').textContent = usedKb + ' / ' + totKb + ' KB';
-    document.getElementById('barGifSpace').style.width = Math.min(100, Math.round(usedKb / totKb * 100)) + '%';
+    document.getElementById('gifHdr').textContent = 'Custom Anime GIFs (' + (g.storage || 'LittleFS') + ')';
+    const used = Number(g.usedBytes || 0);
+    const tot = Math.max(1, Number(g.totalBytes || 1));
+    document.getElementById('gifSpace').textContent = fmtBytes(used) + ' / ' + fmtBytes(tot);
+    document.getElementById('barGifSpace').style.width = Math.min(100, Math.round(used / tot * 100)) + '%';
 
     const list = document.getElementById('gifSlotList');
     list.innerHTML = (g.slots || []).map(s => {

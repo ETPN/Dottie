@@ -3,10 +3,28 @@
 #include "GifPlayer.h"
 
 #include <LittleFS.h>
+#include <SD.h>
 #include <algorithm>
 #include <cstring>
 
+#ifdef TFT_SCLK
+#undef TFT_SCLK
+#endif
+#ifdef TFT_MOSI
+#undef TFT_MOSI
+#endif
+#ifdef TFT_CS
+#undef TFT_CS
+#endif
+#ifdef TFT_DC
+#undef TFT_DC
+#endif
+#ifdef TFT_RST
+#undef TFT_RST
+#endif
+
 #include "GifSlot.h"
+#include "Pins.h"
 
 namespace {
 
@@ -17,13 +35,14 @@ struct GifDrawContext {
 };
 
 fs::File* gActiveFile = nullptr;
+fs::FS* gActiveFs = nullptr;
 GifDrawContext gDrawCtx{nullptr, 0, 240};
 
 void* gifOpenFile(const char* filename, int32_t* pFileSize) {
-    if (gActiveFile == nullptr) {
+    if (gActiveFile == nullptr || gActiveFs == nullptr) {
         return nullptr;
     }
-    *gActiveFile = LittleFS.open(filename, "r");
+    *gActiveFile = gActiveFs->open(filename, "r");
     if (!*gActiveFile) {
         return nullptr;
     }
@@ -119,17 +138,43 @@ void gifDrawCallback(GIFDRAW* pDraw) {
 }  // namespace
 
 bool GifPlayer::begin() {
-    if (!LittleFS.begin(true)) {
-        fsReady_ = false;
-        return false;
-    }
-    if (!LittleFS.exists("/gifs")) {
+    littleFsReady_ = LittleFS.begin(true);
+    if (littleFsReady_ && !LittleFS.exists("/gifs")) {
         LittleFS.mkdir("/gifs");
     }
+
+    sdSpi_.begin(Pins::SD_SCK, Pins::SD_MISO, Pins::SD_MOSI, Pins::SD_CS);
+    if (SD.begin(Pins::SD_CS, sdSpi_, 16000000) && SD.cardType() != CARD_NONE) {
+        if (!SD.exists("/gifs")) {
+            SD.mkdir("/gifs");
+        }
+        sdPresent_ = true;
+        activeFs_ = &SD;
+    } else {
+        SD.end();
+        sdPresent_ = false;
+        activeFs_ = littleFsReady_ ? static_cast<fs::FS*>(&LittleFS) : nullptr;
+    }
+
     gif_.begin(LITTLE_ENDIAN_PIXELS);
     gActiveFile = &file_;
-    fsReady_ = true;
-    return true;
+    gActiveFs = activeFs_;
+    fsReady_ = (activeFs_ != nullptr);
+    return fsReady_;
+}
+
+uint64_t GifPlayer::totalBytes() const {
+    if (sdPresent_) {
+        return SD.totalBytes();
+    }
+    return littleFsReady_ ? static_cast<uint64_t>(LittleFS.totalBytes()) : 0ull;
+}
+
+uint64_t GifPlayer::usedBytes() const {
+    if (sdPresent_) {
+        return SD.usedBytes();
+    }
+    return littleFsReady_ ? static_cast<uint64_t>(LittleFS.usedBytes()) : 0ull;
 }
 
 void GifPlayer::closeActive() {
@@ -146,7 +191,8 @@ void GifPlayer::closeActive() {
 bool GifPlayer::openPath(const char* path) {
     closeActive();
     gActiveFile = &file_;
-    if (!gif_.open(path, gifOpenFile, gifCloseFile, gifReadFile, gifSeekFile, gifDrawCallback)) {
+    gActiveFs = activeFs_;
+    if (gActiveFs == nullptr || !gif_.open(path, gifOpenFile, gifCloseFile, gifReadFile, gifSeekFile, gifDrawCallback)) {
         return false;
     }
     std::strncpy(activePath_, path, sizeof(activePath_) - 1);
@@ -156,16 +202,29 @@ bool GifPlayer::openPath(const char* path) {
 }
 
 bool GifPlayer::renderToSprite(TFT_eSprite& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs) {
-    if (!fsReady_) {
+    if (!fsReady_ || activeFs_ == nullptr) {
         return false;
     }
 
-    char targetPath[32];
-    GifSlot::formatGifPath(primarySlot, targetPath, sizeof(targetPath));
+    char targetPath[32]{};
+    char candidate[32];
+    GifSlot::formatGifPath(primarySlot, candidate, sizeof(candidate));
+    if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+        std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+    } else if (sdPresent_ && GifSlot::isValidSlotName(primarySlot)) {
+        std::snprintf(candidate, sizeof(candidate), "/%s.gif", primarySlot);
+        if (activeFs_->exists(candidate)) {
+            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+        }
+    }
 
-    if (targetPath[0] == '\0' || !LittleFS.exists(targetPath)) {
-        GifSlot::formatGifPath("idle", targetPath, sizeof(targetPath));
-        if (targetPath[0] == '\0' || !LittleFS.exists(targetPath)) {
+    if (targetPath[0] == '\0') {
+        GifSlot::formatGifPath("idle", candidate, sizeof(candidate));
+        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+        } else if (sdPresent_ && activeFs_->exists("/idle.gif")) {
+            std::strncpy(targetPath, "/idle.gif", sizeof(targetPath) - 1);
+        } else {
             closeActive();
             return false;
         }
