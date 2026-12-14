@@ -48,13 +48,13 @@ uint16_t dimColor565(uint16_t color, float factor) {
 ThemePalette paletteFor(ThemeId theme, bool isNight) {
     ThemePalette pal{};
     pal.bg = 0x0000;
-    pal.track = isNight ? 0x1082 : 0x2104;
+    pal.track = isNight ? 0x2108 : 0x4208;
     pal.warn = 0xFFE0;
     pal.alert = 0xF800;
     pal.blush = 0xFA9A;
     pal.text = isNight ? 0xCE79 : 0xFFFF;
     pal.muted = isNight ? 0x528A : 0x8410;
-    pal.pillBg = isNight ? 0x1082 : 0x18E3;
+    pal.pillBg = isNight ? 0x2108 : 0x4208;
 
     switch (theme) {
         case ThemeId::JdmRed:
