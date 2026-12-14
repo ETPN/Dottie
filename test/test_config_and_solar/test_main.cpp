@@ -46,6 +46,7 @@ void test_default_config_values() {
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, cfg.calBaseZ);
 
     TEST_ASSERT_TRUE(cfg.danceEnabled);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DanceStyle::Equalizer), static_cast<uint8_t>(cfg.danceStyle));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, cfg.micSensitivity);
     TEST_ASSERT_TRUE(cfg.chimeEnabled);
     TEST_ASSERT_EQUAL_UINT16(0, cfg.chimeFreqHz);
@@ -76,6 +77,7 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.dimMode = static_cast<DimMode>(99);
     cfg.speedUnit = static_cast<SpeedUnit>(99);
     cfg.micSensitivity = 10.0f;
+    cfg.danceStyle = static_cast<DanceStyle>(99);
     cfg.chimeFreqHz = 500;
     cfg.highwayThresholdKmh = 5.0f;
     cfg.calBaseZ = std::numeric_limits<float>::quiet_NaN();
@@ -96,14 +98,17 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_EQUAL_HEX32(0xABCDEFu, cfg.customEyeRgb);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DanceStyle::Equalizer), static_cast<uint8_t>(cfg.danceStyle));
 
     cfg.autoOffMinutes = 0;
     cfg.theme = ThemeId::Custom;
     cfg.faceStyle = FaceStyle::CustomGif;
+    cfg.danceStyle = DanceStyle::Random;
     sanitizeConfig(cfg);
     TEST_ASSERT_EQUAL_UINT16(0, cfg.autoOffMinutes);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::Custom), static_cast<uint8_t>(cfg.theme));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::CustomGif), static_cast<uint8_t>(cfg.faceStyle));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DanceStyle::Random), static_cast<uint8_t>(cfg.danceStyle));
 
     uint32_t parsed = 0;
     TEST_ASSERT_TRUE(parseHexRgb("#ff8800", parsed));

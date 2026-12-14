@@ -180,6 +180,24 @@ void drawDanceEqualizer(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
     }
 }
 
+void drawDanceRaveWave(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
+                       float intensity, uint32_t nowMs, uint16_t accCol, uint16_t warnCol, uint16_t bgColor) {
+    constexpr int kBars = 7;
+    const int16_t bw = scMin1(4.0f, scale);
+    const int16_t gap = scMin1(3.5f, scale);
+    const int16_t totalW = kBars * bw + (kBars - 1) * gap;
+    const int16_t startX = cx - totalW / 2;
+    const float energy = 0.55f + 0.45f * clampf(intensity, 0.0f, 1.0f);
+    const float tSec = static_cast<float>(nowMs) * 0.016f;
+    for (int i = 0; i < kBars; ++i) {
+        const float wave = std::fabs(std::sin(tSec + static_cast<float>(i) * 0.9f));
+        const int16_t bh = scMin1((5.0f + wave * 18.0f) * energy, scale);
+        const int16_t bx = startX + i * (bw + gap);
+        const uint16_t c = ((i + static_cast<int>(nowMs / 140u)) & 1) ? accCol : warnCol;
+        spr.fillSmoothRoundRect(bx, cy - bh / 2, bw, bh, std::max<int16_t>(1, bw / 2), c, bgColor);
+    }
+}
+
 void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                const ThemePalette& pal, uint32_t nowMs) {
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
@@ -213,7 +231,19 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
             break;
         }
         case ReactionState::Dancing:
-            drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
+            if (p.danceVariant == 1u) {
+                // Dance 2: Excited open smile 'D'
+                const int16_t mw = scMin1(22.0f, scale);
+                const int16_t mh = scMin1(11.0f + 4.0f * p.pose.hudIntensity, scale);
+                spr.fillSmoothRoundRect(mx - mw / 2, my - sc(2.0f, scale), mw, mh, mh / 2, col, pal.bg);
+                spr.fillRect(mx - mw / 2 - 1, my - sc(4.0f, scale), mw + 2, mh / 2, pal.bg);
+            } else if (p.danceVariant == 2u) {
+                // Dance 3: High-energy 7-bar rave wave
+                drawDanceRaveWave(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.warn, pal.bg);
+            } else {
+                // Dance 1: 5-bar symmetric equalizer
+                drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
+            }
             break;
         case ReactionState::HardAccel: {
             // Excited open smile 'D'
@@ -277,6 +307,11 @@ void drawFaceIcons(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
                                  PixelIcons::kIconMusicNote, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
                                  pal.accent, iconScale);
+        if (p.danceVariant >= 1u) {
+            PixelIcons::drawIcon1Bit(spr, faceCx - sc(68.0f, faceScale), faceCy - sc(54.0f, faceScale) - iconBob,
+                                     PixelIcons::kIconMusicNote, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                     p.danceVariant == 2u ? pal.warn : pal.accent, iconScale);
+        }
     } else if (p.state == ReactionState::HardAccel || p.state == ReactionState::HighSpeed) {
         PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
                                  PixelIcons::kIconFlame, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
@@ -500,8 +535,14 @@ void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, cons
     }
 
     if (p.state == ReactionState::Dancing) {
-        drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
-        return;
+        if (p.danceVariant == 0u) {
+            drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
+            return;
+        } else if (p.danceVariant == 2u) {
+            drawDanceRaveWave(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.warn, pal.bg);
+            return;
+        }
+        // Dance 2 (Groove) falls through to cute open D-shaped anime smile with teeth + tongue!
     }
 
     if (p.state == ReactionState::HardBrake) {
@@ -575,10 +616,12 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     drawAnimeBrow(spr, leftEyeX, browY, -1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
     drawAnimeBrow(spr, rightEyeX, browY, 1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
 
-    const bool happyCrescent = (p.state == ReactionState::Dancing) ||
+    const bool happyCrescent = (p.state == ReactionState::Dancing && p.danceVariant == 0u) ||
                                (p.state == ReactionState::Idle && p.mood == IdleMood::Happy &&
                                 !p.pose.blinking && p.pose.lidBottom > 0.15f) ||
                                (p.pose.lidTop >= 0.85f);
+    const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
+                             ((nowMs / 480u) % 4u == 2u));
 
     if (p.state == ReactionState::Sleepy) {
         const float thick = static_cast<float>(scMin1(3.0f, faceScale));
@@ -594,8 +637,12 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         const bool shocked = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared);
         drawAnimeOpenEye(spr, leftEyeX, eyeY, offX, offY, -1.0f, faceScale, pulse, shocked,
                          scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
-        drawAnimeOpenEye(spr, rightEyeX, eyeY, offX, offY, 1.0f, faceScale, pulse, shocked,
-                         scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
+        if (grooveWink) {
+            drawAnimeHappyEye(spr, rightEyeX, eyeY, 1.0f, faceScale, lashCol, pal.muted, pal.bg);
+        } else {
+            drawAnimeOpenEye(spr, rightEyeX, eyeY, offX, offY, 1.0f, faceScale, pulse, shocked,
+                             scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
+        }
     }
 
     // Diagonal pink blush hatch strokes on happy / dancing / curious / accel states
@@ -669,21 +716,26 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const int16_t pillRad = std::max<int16_t>(1, std::min(ew, eh) / 2);
     const int16_t haloRad = std::max<int16_t>(1, std::min<int16_t>(ew + pad * 2, eh + pad * 2) / 2);
 
+    const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
+                             ((nowMs / 480u) % 4u == 2u));
+    const bool raveStars = (p.state == ReactionState::Dancing && p.danceVariant == 2u);
+
     for (int i = 0; i < 2; ++i) {
         const int16_t ex = eyeXs[i];
         const bool isLeft = (i == 0);
         const int16_t left = ex - ew / 2;
         const int16_t top = eyeY - eh / 2;
 
-        if (p.pose.lidTop >= 0.85f) {
+        if (p.pose.lidTop >= 0.85f || (grooveWink && !isLeft)) {
             const int16_t barH = scMin1(4.0f, faceScale);
             spr.fillSmoothRoundRect(left, eyeY - barH / 2, ew, barH, std::max<int16_t>(1, barH / 2), coreCol, pal.bg);
             continue;
         }
 
         // Soft theme-colored glow halo + crisp core pill
-        spr.fillSmoothRoundRect(left - pad, top - pad, ew + pad * 2, eh + pad * 2, haloRad, haloCol, pal.bg);
-        spr.fillSmoothRoundRect(left, top, ew, eh, pillRad, coreCol, haloCol);
+        const uint16_t eyeHalo = (raveStars && ((nowMs / 180u) & 1u)) ? pal.warn : haloCol;
+        spr.fillSmoothRoundRect(left - pad, top - pad, ew + pad * 2, eh + pad * 2, haloRad, eyeHalo, pal.bg);
+        spr.fillSmoothRoundRect(left, top, ew, eh, pillRad, coreCol, eyeHalo);
 
         // Top eyelid cutout
         if (p.pose.lidTop > 0.05f) {
@@ -713,9 +765,12 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
                                     pillRad, pal.bg, pal.bg);
         }
 
-        // Dark trembling pupil dot when Scared
+        // Dark trembling pupil dot when Scared, or 4-point star glint during Rave dance
         if (p.state == ReactionState::Scared) {
             spr.fillSmoothCircle(ex, eyeY, scMin1(4.0f, faceScale), pal.bg, coreCol);
+        } else if (raveStars) {
+            const uint16_t starCol = ((nowMs / 160u) & 1u) ? pal.warn : pal.accent;
+            drawFourPointStar(spr, ex, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
         }
     }
 
@@ -725,7 +780,23 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const float stroke = static_cast<float>(scMin1(2.5f, faceScale));
 
     if (p.state == ReactionState::Dancing) {
-        drawDanceEqualizer(spr, mouthX, mouthY, faceScale, p.pose.hudIntensity, nowMs, accentCol, pal.bg);
+        if (p.danceVariant == 1u) {
+            // Dance 2: Groove U-smile + twin bobbing accent dots
+            const int16_t hw = scMin1(12.0f, faceScale);
+            const int16_t mw = scMin1(5.0f, faceScale);
+            const int16_t drop = scMin1(6.0f, faceScale);
+            spr.drawWideLine(mouthX - hw, mouthY - drop / 2, mouthX - mw, mouthY + drop / 2, stroke, accentCol, pal.bg);
+            spr.drawWideLine(mouthX - mw, mouthY + drop / 2, mouthX + mw, mouthY + drop / 2, stroke, accentCol, pal.bg);
+            spr.drawWideLine(mouthX + mw, mouthY + drop / 2, mouthX + hw, mouthY - drop / 2, stroke, accentCol, pal.bg);
+            const int16_t dotR = scMin1(3.0f, faceScale);
+            const int16_t dotBob = sc(std::sin(static_cast<float>(nowMs) * 0.013f) * 3.0f, faceScale);
+            spr.fillSmoothCircle(mouthX - sc(18.0f, faceScale), mouthY + dotBob, dotR, pal.warn, pal.bg);
+            spr.fillSmoothCircle(mouthX + sc(18.0f, faceScale), mouthY - dotBob, dotR, pal.warn, pal.bg);
+        } else if (p.danceVariant == 2u) {
+            drawDanceRaveWave(spr, mouthX, mouthY, faceScale, p.pose.hudIntensity, nowMs, accentCol, pal.warn, pal.bg);
+        } else {
+            drawDanceEqualizer(spr, mouthX, mouthY, faceScale, p.pose.hudIntensity, nowMs, accentCol, pal.bg);
+        }
     } else if (p.state == ReactionState::Idle && p.mood == IdleMood::Curious) {
         const int16_t spacing = scMin1(12.0f, faceScale);
         const int16_t dotR = scMin1(3.0f, faceScale);
@@ -821,16 +892,22 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
                                          ? pal.warn
                                          : pal.eye);
 
+    const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
+                             ((nowMs / 480u) % 4u == 2u));
     drawEye(spr, leftEyeX, eyeY, ew, eh, eyeRadius,
             p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
     drawEye(spr, rightEyeX, eyeY, ew, eh, eyeRadius,
-            p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
+            grooveWink ? 0.95f : p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
 
-    // Tiny trembling dark pupils inside wide eyes when Scared
+    // Tiny trembling dark pupils when Scared, or golden sparkle stars during Rave dance
     if (p.state == ReactionState::Scared) {
         const int16_t pr = scMin1(4.5f, faceScale);
         spr.fillSmoothCircle(leftEyeX, eyeY, pr, pal.bg, eyeColor);
         spr.fillSmoothCircle(rightEyeX, eyeY, pr, pal.bg, eyeColor);
+    } else if (p.state == ReactionState::Dancing && p.danceVariant == 2u) {
+        const uint16_t starCol = ((nowMs / 160u) & 1u) ? pal.warn : pal.bg;
+        drawFourPointStar(spr, leftEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
+        drawFourPointStar(spr, rightEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
     }
 
     // Blush cheeks on happy/dancing/curious states
@@ -891,13 +968,28 @@ void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, 
         const uint32_t halfSpan = static_cast<uint32_t>(std::lround(18.0f + 48.0f * mag));
         spr.drawSmoothArc(cx, cy, rOut, rIn, 270u - halfSpan, 270u + halfSpan, pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::Dancing) {
-        const uint32_t rot = (nowMs / 18u) % 360u;
-        const uint32_t span = static_cast<uint32_t>(std::lround(30.0f + 45.0f * intensity));
-        for (uint8_t seg = 0; seg < 3; ++seg) {
-            const uint32_t s = (rot + seg * 120u) % 360u;
-            const uint32_t e = (s + span) % 360u;
-            if (s != e) {
-                spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, pal.accent, pal.bg, true);
+        if (p.danceVariant == 1u) {
+            // Dance 2: Swinging top pendulum arc
+            const int32_t swing = static_cast<int32_t>(std::lround(std::sin(static_cast<float>(nowMs) / 240.0f) * 55.0f));
+            const uint32_t cDeg = static_cast<uint32_t>(180 + swing);
+            spr.drawSmoothArc(cx, cy, rOut, rIn, cDeg - 36u, cDeg + 36u, pal.accent, pal.bg, true);
+        } else if (p.danceVariant == 2u) {
+            // Dance 3: Fast dual-color strobe arcs
+            const uint32_t rot = (nowMs / 10u) % 360u;
+            for (uint8_t seg = 0; seg < 4; ++seg) {
+                const uint32_t s = (rot + seg * 90u) % 360u;
+                const uint32_t e = (s + 42u) % 360u;
+                spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, (seg & 1u) ? pal.warn : pal.accent, pal.bg, true);
+            }
+        } else {
+            const uint32_t rot = (nowMs / 18u) % 360u;
+            const uint32_t span = static_cast<uint32_t>(std::lround(30.0f + 45.0f * intensity));
+            for (uint8_t seg = 0; seg < 3; ++seg) {
+                const uint32_t s = (rot + seg * 120u) % 360u;
+                const uint32_t e = (s + span) % 360u;
+                if (s != e) {
+                    spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, pal.accent, pal.bg, true);
+                }
             }
         }
     } else if (p.state == ReactionState::HighSpeed) {
@@ -1097,6 +1189,7 @@ uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& s
     h = fnvHash(h, static_cast<uint32_t>(cfg.faceStyle));
     h = fnvHash(h, static_cast<uint32_t>(cfg.speedUnit));
     h = fnvHash(h, static_cast<uint32_t>(p.state));
+    h = fnvHash(h, static_cast<uint32_t>(p.danceVariant));
     h = fnvHash(h, snap.gpsFix ? 1u : 0u);
     h = fnvHash(h, snap.simActive ? 1u : 0u);
 

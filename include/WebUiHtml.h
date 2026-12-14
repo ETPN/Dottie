@@ -136,6 +136,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <button class="warn" onclick="sim('surprised')">Surprised</button>
       <button style="grid-column:1 / -1" onclick="sim('clear')">Clear</button>
     </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-head"><span>Dance Style</span><b id="lblDanceSel">Dance 1</b></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+        <button id="btnD0" class="active-btn" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(0)">Dance 1</button>
+        <button id="btnD1" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(1)">Dance 2</button>
+        <button id="btnD2" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(2)">Dance 3</button>
+        <button id="btnD3" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(3)">Random</button>
+      </div>
+    </div>
   </div>
   <div class="card">
     <h2>Simulated Speed</h2>
@@ -242,6 +251,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <div class="card">
     <h2>Audio, Mic &amp; GPS</h2>
     <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance"></div>
+    <div class="field">
+      <div class="field-head"><span>Dance Style</span></div>
+      <select id="cDanceStyle">
+        <option value="0">Dance 1 (5-Bar Equalizer)</option>
+        <option value="1">Dance 2 (Head-Bob Groove)</option>
+        <option value="2">Dance 3 (Beat-Pop Rave)</option>
+        <option value="3">Random (Auto-Pick)</option>
+      </select>
+    </div>
     <div class="chk"><label for="cChime">Car Chime Reactions</label><input type="checkbox" id="cChime"></div>
     <div class="field">
       <div class="field-head"><span>Car Chime Pitch</span><b id="lblChimeHz">Auto (Any Car)</b></div>
@@ -404,8 +422,10 @@ async function pollStatus() {
     lastStatus = s;
     curCfg.mode = s.mode;
     curCfg.faceStyle = s.faceStyle;
+    curCfg.danceStyle = s.danceStyle ?? curCfg.danceStyle ?? 0;
     curCfg.manualNight = !!s.manualNight;
     curCfg.dimMode = s.dimMode;
+    syncDanceButtons(curCfg.danceStyle);
     document.getElementById('hdrMood').textContent = s.stateName + ' • ' + s.moodName;
     document.getElementById('hdrState').textContent = (s.screenOff ? 'SLEEP' : (s.isNight ? 'NIGHT' : 'DAY')) + ' • ' + s.fps + ' FPS';
 
@@ -477,6 +497,8 @@ async function loadConfig() {
     cFlipLon.checked = !!curCfg.flipLon;
     cFlipLat.checked = !!curCfg.flipLat;
     cDance.checked = !!curCfg.danceEnabled;
+    cDanceStyle.value = curCfg.danceStyle ?? 0;
+    syncDanceButtons(cDanceStyle.value);
     cChime.checked = (curCfg.chimeEnabled !== false);
     const chz = Number(curCfg.chimeFreqHz || 0);
     lblChimeHz.textContent = chz > 0 ? (chz + ' Hz') : 'Auto (Any Car)';
@@ -558,6 +580,7 @@ function saveConfig() {
     flipLon: cFlipLon.checked,
     flipLat: cFlipLat.checked,
     danceEnabled: cDance.checked,
+    danceStyle: Number(cDanceStyle.value),
     chimeEnabled: cChime.checked,
     micSensitivity: Number(cMicSens.value),
     speedUnit: Number(cUnit.value),
@@ -587,6 +610,24 @@ async function learnChime() {
   const j = await r.json();
   toast(j.ok ? 'Ring your car chime now (4s)...' : 'Failed to start learn');
   setTimeout(loadConfig, 4300);
+}
+
+function syncDanceButtons(val) {
+  const ds = Number(val ?? 0);
+  const names = ['Dance 1 (EQ)', 'Dance 2 (Groove)', 'Dance 3 (Rave)', 'Random'];
+  for (let i = 0; i < 4; i++) {
+    const b = document.getElementById('btnD' + i);
+    if (b) b.classList.toggle('active-btn', ds === i);
+  }
+  const lbl = document.getElementById('lblDanceSel');
+  if (lbl) lbl.textContent = names[ds] || 'Dance 1 (EQ)';
+}
+
+function pickDance(ds) {
+  curCfg.danceStyle = ds;
+  cDanceStyle.value = ds;
+  syncDanceButtons(ds);
+  sim('dance', {danceStyle: ds});
 }
 
 function resetChimeAuto() {

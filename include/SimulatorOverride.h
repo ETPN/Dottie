@@ -34,6 +34,7 @@ private:
     bool danceActive_ = false;
     uint32_t danceStartMs_ = 0;
     uint32_t danceDurationMs_ = 0;
+    uint8_t danceSeq_ = 0;
 
     bool speedActive_ = false;
     float speedKmh_ = 0.0f;

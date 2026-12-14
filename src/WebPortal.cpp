@@ -140,6 +140,8 @@ void WebPortal::handleGetStatus() {
     doc["moodName"] = moodName(runtimePersonality_.mood);
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
+    doc["danceStyle"] = static_cast<uint8_t>(cfg_->danceStyle);
+    doc["danceVariant"] = runtimePersonality_.danceVariant;
     doc["gifPack"] = cfg_->gifPack;
     doc["fwVersion"] = AppVersion::kFirmwareVersion;
     doc["boardTarget"] = AppVersion::kBoardTarget;
@@ -211,6 +213,7 @@ void WebPortal::handleGetConfig() {
     doc["flipLon"] = cfg_->flipLon;
     doc["flipLat"] = cfg_->flipLat;
     doc["danceEnabled"] = cfg_->danceEnabled;
+    doc["danceStyle"] = static_cast<uint8_t>(cfg_->danceStyle);
     doc["micSensitivity"] = cfg_->micSensitivity;
     doc["chimeEnabled"] = cfg_->chimeEnabled;
     doc["chimeFreqHz"] = cfg_->chimeFreqHz;
@@ -333,6 +336,9 @@ void WebPortal::handlePostConfig() {
     if (!doc["danceEnabled"].isNull()) {
         cfg_->danceEnabled = doc["danceEnabled"].as<bool>();
     }
+    if (!doc["danceStyle"].isNull()) {
+        cfg_->danceStyle = static_cast<DanceStyle>(doc["danceStyle"].as<uint8_t>());
+    }
     if (!doc["micSensitivity"].isNull()) {
         cfg_->micSensitivity = doc["micSensitivity"].as<float>();
     }
@@ -424,6 +430,11 @@ void WebPortal::handleSimulate() {
     } else if (std::strcmp(action, "right") == 0) {
         sim.triggerCorner(0.95f, nowMs);
     } else if (std::strcmp(action, "dance") == 0) {
+        if (!doc["danceStyle"].isNull()) {
+            cfg_->danceStyle = static_cast<DanceStyle>(doc["danceStyle"].as<uint8_t>());
+            sanitizeConfig(*cfg_);
+            store_->save(*cfg_);
+        }
         sim.triggerDance(nowMs);
     } else if (std::strcmp(action, "speed") == 0) {
         float kmh = 0.0f;

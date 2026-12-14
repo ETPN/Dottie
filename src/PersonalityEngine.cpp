@@ -203,15 +203,41 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
                     beatPop = 1.0f - (static_cast<float>(sinceBeat) / 180.0f);
                 }
             }
-            target.eyeOffsetX = sway * 0.14f;
-            target.eyeOffsetY = -0.05f * beatPop;
-            target.eyeScaleX = 1.05f + 0.08f * beatPop;
-            target.eyeScaleY = 1.02f + 0.10f * beatPop;
-            target.lidTop = 0.0f;
-            target.lidBottom = 0.36f;
-            target.lidTilt = 0.08f * sway;
-            target.bounceY = -0.38f * beatPop - 0.18f * std::fabs(std::sin(phase * kTwoPi));
-            target.hudIntensity = 0.65f + 0.35f * beatPop;
+            if (activeDanceVariant_ == 1u) {
+                // Dance 2: Head-Bob Groove (wide sway, playful tilt, double-tempo bounce)
+                target.eyeOffsetX = sway * 0.52f;
+                target.eyeOffsetY = -0.04f * beatPop;
+                target.eyeScaleX = 1.02f + 0.06f * beatPop;
+                target.eyeScaleY = 1.04f + 0.08f * beatPop;
+                target.lidTop = 0.0f;
+                target.lidBottom = 0.24f;
+                target.lidTilt = 0.24f * sway;
+                target.bounceY = -0.28f * beatPop + 0.16f * std::cos(phase * kTwoPi * 2.0f);
+                target.hudIntensity = 0.65f + 0.35f * beatPop;
+            } else if (activeDanceVariant_ == 2u) {
+                // Dance 3: Beat-Pop Rave (fast double-time bounce, wide excited eyes)
+                const float phase2 = static_cast<float>(nowMs % 280u) / 280.0f;
+                target.eyeOffsetX = std::sin(phase2 * kTwoPi) * 0.18f;
+                target.eyeOffsetY = -0.06f * beatPop;
+                target.eyeScaleX = 1.12f + 0.08f * beatPop;
+                target.eyeScaleY = 1.15f + 0.10f * beatPop;
+                target.lidTop = 0.0f;
+                target.lidBottom = 0.10f;
+                target.lidTilt = 0.0f;
+                target.bounceY = -0.42f * beatPop - 0.20f * std::fabs(std::sin(phase2 * kTwoPi));
+                target.hudIntensity = 0.85f + 0.15f * beatPop;
+            } else {
+                // Dance 1: 5-Bar Equalizer + happy bounce
+                target.eyeOffsetX = sway * 0.14f;
+                target.eyeOffsetY = -0.05f * beatPop;
+                target.eyeScaleX = 1.05f + 0.08f * beatPop;
+                target.eyeScaleY = 1.02f + 0.10f * beatPop;
+                target.lidTop = 0.0f;
+                target.lidBottom = 0.36f;
+                target.lidTilt = 0.08f * sway;
+                target.bounceY = -0.38f * beatPop - 0.18f * std::fabs(std::sin(phase * kTwoPi));
+                target.hudIntensity = 0.65f + 0.35f * beatPop;
+            }
             break;
         }
 
@@ -441,6 +467,21 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         activeState = ReactionState::Idle;
     }
 
+    if (activeState == ReactionState::Dancing) {
+        if (cfg.danceStyle != DanceStyle::Random) {
+            activeDanceVariant_ = static_cast<uint8_t>(cfg.danceStyle) % 3u;
+        } else if (!wasDancing_ || (snap.simDanceSeq != lastSimDanceSeq_)) {
+            ++danceRollCount_;
+            uint8_t rolled = static_cast<uint8_t>((nowMs ^ (danceRollCount_ * 2654435761u)) % 3u);
+            if (rolled == activeDanceVariant_) {
+                rolled = static_cast<uint8_t>((rolled + 1u) % 3u);
+            }
+            activeDanceVariant_ = rolled;
+        }
+    }
+    wasDancing_ = (activeState == ReactionState::Dancing);
+    lastSimDanceSeq_ = snap.simDanceSeq;
+
     const uint32_t moodElapsed = static_cast<uint32_t>(nowMs - moodStartMs_);
     const IdleMood mood = static_cast<IdleMood>((moodElapsed / kMoodRotateMs) % 5u);
 
@@ -467,5 +508,6 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
     out.mood = mood;
     out.pose = pose_;
     out.sound = emittedSound;
+    out.danceVariant = activeDanceVariant_;
     return out;
 }

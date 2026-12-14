@@ -56,6 +56,7 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.calBaseZ = prefs.getFloat("calZ", cfg.calBaseZ);
 
     cfg.danceEnabled = prefs.getBool("danceEn", cfg.danceEnabled);
+    cfg.danceStyle = static_cast<DanceStyle>(prefs.getUChar("danceSty", static_cast<uint8_t>(cfg.danceStyle)));
     cfg.micSensitivity = prefs.getFloat("micSens", cfg.micSensitivity);
     cfg.chimeEnabled = prefs.getBool("chimeEn", cfg.chimeEnabled);
     cfg.chimeFreqHz = prefs.getUShort("chimeHz", cfg.chimeFreqHz);
@@ -107,6 +108,7 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     prefs.putFloat("calZ", clean.calBaseZ);
 
     prefs.putBool("danceEn", clean.danceEnabled);
+    prefs.putUChar("danceSty", static_cast<uint8_t>(clean.danceStyle));
     prefs.putFloat("micSens", clean.micSensitivity);
     prefs.putBool("chimeEn", clean.chimeEnabled);
     prefs.putUShort("chimeHz", clean.chimeFreqHz);

@@ -34,6 +34,13 @@ enum class SpeedUnit : uint8_t {
     Kmh = 1
 };
 
+enum class DanceStyle : uint8_t {
+    Equalizer = 0,
+    Groove = 1,
+    Rave = 2,
+    Random = 3
+};
+
 struct DottieConfig {
     char apSsid[33];
     char apPass[65];
@@ -64,6 +71,7 @@ struct DottieConfig {
     float calBaseZ;
 
     bool danceEnabled;
+    DanceStyle danceStyle;
     float micSensitivity;
     bool chimeEnabled;
     uint16_t chimeFreqHz;

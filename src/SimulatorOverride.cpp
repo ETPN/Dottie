@@ -51,6 +51,7 @@ void SimulatorOverride::triggerDance(uint32_t nowMs, uint32_t durationMs) {
     danceActive_ = true;
     danceStartMs_ = nowMs;
     danceDurationMs_ = durationMs;
+    ++danceSeq_;
 }
 
 void SimulatorOverride::setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs) {
@@ -147,4 +148,5 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
     }
 
     snap.simActive = anyActive;
+    snap.simDanceSeq = danceSeq_;
 }

@@ -256,6 +256,44 @@ void test_chime_parked_vs_driving_and_high_g_priority() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(offOut.state));
 }
 
+void test_dance_style_variants_and_random_roll() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+    snap.musicActive = true;
+    snap.beatDetected = true;
+
+    cfg.danceStyle = DanceStyle::Equalizer;
+    PersonalityOutput d0 = engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Dancing), static_cast<uint8_t>(d0.state));
+    TEST_ASSERT_EQUAL_UINT8(0u, d0.danceVariant);
+
+    cfg.danceStyle = DanceStyle::Groove;
+    PersonalityOutput d1 = engine.update(snap, cfg, 1100u);
+    TEST_ASSERT_EQUAL_UINT8(1u, d1.danceVariant);
+
+    cfg.danceStyle = DanceStyle::Rave;
+    PersonalityOutput d2 = engine.update(snap, cfg, 1200u);
+    TEST_ASSERT_EQUAL_UINT8(2u, d2.danceVariant);
+
+    // Random picks a fresh variant in [0..2] each time dance starts or simDanceSeq bumps
+    cfg.danceStyle = DanceStyle::Random;
+    snap.musicActive = false;
+    snap.beatDetected = false;
+    engine.update(snap, cfg, 1300u);
+
+    snap.musicActive = true;
+    snap.beatDetected = true;
+    snap.simDanceSeq = 1u;
+    PersonalityOutput r1 = engine.update(snap, cfg, 1400u);
+    TEST_ASSERT_TRUE(r1.danceVariant <= 2u);
+
+    snap.simDanceSeq = 2u;
+    PersonalityOutput r2 = engine.update(snap, cfg, 1500u);
+    TEST_ASSERT_TRUE(r2.danceVariant <= 2u);
+    TEST_ASSERT_TRUE(r2.danceVariant != r1.danceVariant);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -267,5 +305,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_mood_rotation_blink_and_rollover);
     RUN_TEST(test_scared_panic_stop_and_surprised_loud_noise);
     RUN_TEST(test_chime_parked_vs_driving_and_high_g_priority);
+    RUN_TEST(test_dance_style_variants_and_random_roll);
     return UNITY_END();
 }

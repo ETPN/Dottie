@@ -67,6 +67,7 @@ DottieConfig makeDefaultConfig() {
     cfg.calBaseZ = 1.0f;
 
     cfg.danceEnabled = true;
+    cfg.danceStyle = DanceStyle::Equalizer;
     cfg.micSensitivity = 1.0f;
     cfg.chimeEnabled = true;
     cfg.chimeFreqHz = 0;
@@ -109,6 +110,9 @@ void sanitizeConfig(DottieConfig& cfg) {
     }
     if (static_cast<uint8_t>(cfg.speedUnit) > static_cast<uint8_t>(SpeedUnit::Kmh)) {
         cfg.speedUnit = SpeedUnit::Mph;
+    }
+    if (static_cast<uint8_t>(cfg.danceStyle) > static_cast<uint8_t>(DanceStyle::Random)) {
+        cfg.danceStyle = DanceStyle::Equalizer;
     }
 
     if (cfg.dayBrightness < 15) {

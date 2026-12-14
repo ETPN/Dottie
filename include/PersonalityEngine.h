@@ -47,6 +47,7 @@ struct PersonalityOutput {
     IdleMood mood = IdleMood::Happy;
     FacePose pose{};
     SoundEvent sound = SoundEvent::None;
+    uint8_t danceVariant = 0;
 };
 
 class PersonalityEngine {
@@ -99,6 +100,11 @@ private:
 
     uint32_t lastBeatMs_ = 0;
     bool hasBeat_ = false;
+
+    bool wasDancing_ = false;
+    uint8_t activeDanceVariant_ = 0;
+    uint32_t danceRollCount_ = 0;
+    uint8_t lastSimDanceSeq_ = 0;
 
     FacePose pose_{};
 };
