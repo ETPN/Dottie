@@ -1275,7 +1275,8 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             const int16_t rw = sc(160.0f, scale);
             const int16_t rh = sc(123.0f, scale);
             spr.fillRect(rx, ry, rw, rh, pal.bg);
-            drawDottieFace(spr, cx, cy, scale, p, pal, cfg.faceStyle, nowMs, true,
+            const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+            drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true,
                            cfg.theme == ThemeId::Custom);
             return {rx, ry, rw, rh, false, false};
         }

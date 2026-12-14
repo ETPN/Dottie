@@ -161,7 +161,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <h2>Display &amp; Theme</h2>
     <div class="field">
       <div class="field-head"><span>Face Style</span></div>
-      <select id="cFace">
+      <select id="cFace" onchange="patchConfig({faceStyle:Number(this.value)}, this.options[this.selectedIndex].text)">
         <option value="0">Classic (Dottie)</option>
         <option value="1">Anime (Sparkle)</option>
         <option value="3">Buddy (Minimal)</option>
@@ -170,7 +170,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     </div>
     <div class="field">
       <div class="field-head"><span>Color Theme</span></div>
-      <select id="cTheme">
+      <select id="cTheme" onchange="patchConfig({theme:Number(this.value)}, this.options[this.selectedIndex].text)">
         <option value="0">Cyber Cyan</option>
         <option value="1">JDM Red</option>
         <option value="2">Sakura Pink</option>
@@ -184,32 +184,32 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <div class="btn-grid">
         <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
           <span class="sub">Accent</span>
-          <input type="color" id="cCustomAcc" value="#00e5ff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5'">
+          <input type="color" id="cCustomAcc" value="#00e5ff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5';queuePatch({theme:5,customAccent:this.value},'Custom Accent')">
         </label>
         <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
           <span class="sub">Eyes</span>
-          <input type="color" id="cCustomEye" value="#ffffff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5'">
+          <input type="color" id="cCustomEye" value="#ffffff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5';queuePatch({theme:5,customEye:this.value},'Custom Eyes')">
         </label>
       </div>
     </div>
     <div class="field">
       <div class="field-head"><span>Night Dimming</span></div>
-      <select id="cDimMode">
+      <select id="cDimMode" onchange="patchConfig({dimMode:Number(this.value)}, this.options[this.selectedIndex].text)">
         <option value="0">Manual</option>
         <option value="1">Auto-GPS Sunset</option>
       </select>
     </div>
     <div class="field">
       <div class="field-head"><span>Day Brightness</span><b id="lblDayBri">220</b></div>
-      <input type="range" id="cDayBri" min="15" max="255" value="220" oninput="lblDayBri.textContent=this.value">
+      <input type="range" id="cDayBri" min="15" max="255" value="220" oninput="lblDayBri.textContent=this.value;queuePatch({dayBrightness:Number(this.value)})">
     </div>
     <div class="field">
       <div class="field-head"><span>Night Brightness</span><b id="lblNightBri">60</b></div>
-      <input type="range" id="cNightBri" min="5" max="255" value="60" oninput="lblNightBri.textContent=this.value">
+      <input type="range" id="cNightBri" min="5" max="255" value="60" oninput="lblNightBri.textContent=this.value;queuePatch({nightBrightness:Number(this.value)})">
     </div>
     <div class="field">
       <div class="field-head"><span>Screen Rotation</span></div>
-      <select id="cRot">
+      <select id="cRot" onchange="patchConfig({rotation:Number(this.value)}, 'Rotation '+this.options[this.selectedIndex].text)">
         <option value="0">0° (Default)</option>
         <option value="1">90°</option>
         <option value="2">180°</option>
@@ -218,7 +218,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     </div>
     <div class="field">
       <div class="field-head"><span>Auto Screen-Off</span></div>
-      <select id="cAutoOff">
+      <select id="cAutoOff" onchange="patchConfig({autoOffMinutes:Number(this.value)}, 'Auto Screen-Off: '+this.options[this.selectedIndex].text)">
         <option value="0">Off (Stay On)</option>
         <option value="2">2 min</option>
         <option value="5">5 min (Default)</option>
@@ -233,34 +233,34 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <h2>IMU &amp; Calibration</h2>
     <div class="field">
       <div class="field-head"><span>Brake Threshold (G)</span><b id="lblBrk">0.45</b></div>
-      <input type="range" id="cBrk" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblBrk.textContent=Number(this.value).toFixed(2)">
+      <input type="range" id="cBrk" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblBrk.textContent=Number(this.value).toFixed(2);queuePatch({brakeThresholdG:Number(this.value)})">
     </div>
     <div class="field">
       <div class="field-head"><span>Accel Threshold (G)</span><b id="lblAcc">0.40</b></div>
-      <input type="range" id="cAcc" min="0.15" max="2.50" step="0.05" value="0.40" oninput="lblAcc.textContent=Number(this.value).toFixed(2)">
+      <input type="range" id="cAcc" min="0.15" max="2.50" step="0.05" value="0.40" oninput="lblAcc.textContent=Number(this.value).toFixed(2);queuePatch({accelThresholdG:Number(this.value)})">
     </div>
     <div class="field">
       <div class="field-head"><span>Corner Threshold (G)</span><b id="lblCrn">0.45</b></div>
-      <input type="range" id="cCrn" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblCrn.textContent=Number(this.value).toFixed(2)">
+      <input type="range" id="cCrn" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblCrn.textContent=Number(this.value).toFixed(2);queuePatch({cornerThresholdG:Number(this.value)})">
     </div>
-    <div class="chk"><label for="cFlipLon">Flip Longitudinal Axis</label><input type="checkbox" id="cFlipLon"></div>
-    <div class="chk"><label for="cFlipLat">Flip Lateral Axis</label><input type="checkbox" id="cFlipLat"></div>
+    <div class="chk"><label for="cFlipLon">Flip Longitudinal Axis</label><input type="checkbox" id="cFlipLon" onchange="patchConfig({flipLon:this.checked}, 'Flip Lon '+(this.checked?'On':'Off'))"></div>
+    <div class="chk"><label for="cFlipLat">Flip Lateral Axis</label><input type="checkbox" id="cFlipLat" onchange="patchConfig({flipLat:this.checked}, 'Flip Lat '+(this.checked?'On':'Off'))"></div>
     <button style="width:100%;margin-top:8px" onclick="calibrateImu()">Zero / Calibrate IMU Now</button>
   </div>
 
   <div class="card">
     <h2>Audio, Mic &amp; GPS</h2>
-    <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance"></div>
+    <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance" onchange="patchConfig({danceEnabled:this.checked}, 'Music Dance '+(this.checked?'On':'Off'))"></div>
     <div class="field">
       <div class="field-head"><span>Dance Style</span></div>
-      <select id="cDanceStyle">
+      <select id="cDanceStyle" onchange="patchConfig({danceStyle:Number(this.value)}, this.options[this.selectedIndex].text)">
         <option value="0">Dance 1 (5-Bar Equalizer)</option>
         <option value="1">Dance 2 (Head-Bob Groove)</option>
         <option value="2">Dance 3 (Beat-Pop Rave)</option>
         <option value="3">Random (Auto-Pick)</option>
       </select>
     </div>
-    <div class="chk"><label for="cChime">Car Chime Reactions</label><input type="checkbox" id="cChime"></div>
+    <div class="chk"><label for="cChime">Car Chime Reactions</label><input type="checkbox" id="cChime" onchange="patchConfig({chimeEnabled:this.checked}, 'Car Chime '+(this.checked?'On':'Off'))"></div>
     <div class="field">
       <div class="field-head"><span>Car Chime Pitch</span><b id="lblChimeHz">Auto (Any Car)</b></div>
       <div class="btn-grid">
@@ -271,20 +271,20 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     </div>
     <div class="field">
       <div class="field-head"><span>Mic Sensitivity</span><b id="lblMic">1.0</b></div>
-      <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1)">
+      <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1);queuePatch({micSensitivity:Number(this.value)})">
     </div>
     <div class="field">
       <div class="field-head"><span>Speed Unit</span></div>
-      <select id="cUnit">
+      <select id="cUnit" onchange="patchConfig({speedUnit:Number(this.value)}, this.options[this.selectedIndex].text)">
         <option value="0">MPH</option>
         <option value="1">KM/H</option>
       </select>
     </div>
     <div class="field">
       <div class="field-head"><span>Highway Threshold (KM/H)</span><b id="lblHwy">96.5</b></div>
-      <input type="range" id="cHwy" min="30" max="250" step="1" value="96.5" oninput="lblHwy.textContent=this.value">
+      <input type="range" id="cHwy" min="30" max="250" step="1" value="96.5" oninput="lblHwy.textContent=this.value;queuePatch({highwayThresholdKmh:Number(this.value)})">
     </div>
-    <div class="chk"><label for="cBuz">Buzzer Sound Effects</label><input type="checkbox" id="cBuz"></div>
+    <div class="chk"><label for="cBuz">Buzzer Sound Effects</label><input type="checkbox" id="cBuz" onchange="patchConfig({buzzerEnabled:this.checked}, 'Buzzer '+(this.checked?'On':'Off'))"></div>
   </div>
 
   <div class="card">
@@ -308,7 +308,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     </div>
   </div>
 
-  <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Settings</button>
+  <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Wi-Fi &amp; Security</button>
 </div>
 
 <div id="gifs" class="panel">
@@ -414,7 +414,12 @@ function setBadge(id, on) {
   el.classList.toggle('on', !!on);
 }
 
+let polling = false;
+let patchTm = null;
+
 async function pollStatus() {
+  if (polling) return;
+  polling = true;
   try {
     const r = await fetch('/api/status');
     if (!r.ok) return;
@@ -474,7 +479,9 @@ async function pollStatus() {
       btnLearn.textContent = s.chimeLearning ? 'Listening...' : 'Learn Chime (4s)';
       btnLearn.classList.toggle('active-btn', !!s.chimeLearning);
     }
-  } catch (e) {}
+  } catch (e) {} finally {
+    polling = false;
+  }
 }
 
 async function loadConfig() {
@@ -511,7 +518,9 @@ async function loadConfig() {
     cStaSsid.value = curCfg.staSsid || '';
     cOtaUrl.value = curCfg.otaCheckUrl || '';
     syncSimSpeedUnit();
-  } catch (e) {}
+  } catch (e) {} finally {
+    polling = false;
+  }
 }
 
 function syncSimSpeedUnit() {
@@ -524,22 +533,31 @@ function syncSimSpeedUnit() {
 }
 
 async function patchConfig(obj, msg) {
-  const r = await fetch('/api/config', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(obj)
-  });
-  const j = await r.json();
-  if (j.ok) {
-    if (j.rebooting) {
-      toast('AP security updated — rebooting Dottie...');
-      return;
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(obj)
+    });
+    const j = await r.json();
+    if (j.ok) {
+      if (j.rebooting) {
+        toast('AP security updated — rebooting Dottie...');
+        return;
+      }
+      await loadConfig();
+      if (msg) toast(msg);
+    } else {
+      toast(j.error || 'Save failed');
     }
-    await loadConfig();
-    if (msg) toast(msg);
-  } else {
-    toast(j.error || 'Save failed');
+  } catch (e) {
+    toast('Connection lost — retrying...');
   }
+}
+
+function queuePatch(obj, msg) {
+  clearTimeout(patchTm);
+  patchTm = setTimeout(() => patchConfig(obj, msg), 180);
 }
 
 function toggleMode() {
@@ -555,7 +573,7 @@ function toggleNight() {
 }
 
 function toggleFace() {
-  const order = [0, 1, 3, 2];
+  const order = [3, 0, 1, 2];
   const cur = Number(lastStatus.faceStyle ?? curCfg.faceStyle ?? 3);
   const idx = order.indexOf(cur);
   const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
@@ -767,7 +785,9 @@ async function loadGifs() {
       const delBtn = (s.exists && !ap) ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${s.name}')">Delete</button>` : '';
       return `<div class="row"><span><b>${s.name}</b> <span class="sub">(${info})</span></span>${delBtn}</div>`;
     }).join('');
-  } catch (e) {}
+  } catch (e) {} finally {
+    polling = false;
+  }
 }
 
 async function selectPack(id) {
