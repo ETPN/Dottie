@@ -17,7 +17,8 @@ public:
     void begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
                GifPlayer& gifPlayer);
     void handleClient();
-    void setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps);
+    void setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps, bool screenOff = false);
+    bool consumeActivity();
 
 private:
     void handleRoot();
@@ -48,6 +49,8 @@ private:
     PersonalityOutput runtimePersonality_{};
     bool runtimeIsNight_ = false;
     uint32_t runtimeFps_ = 0;
+    bool runtimeScreenOff_ = false;
+    bool activityFlag_ = false;
 
     bool otaMagicChecked_ = false;
     bool otaStarted_ = false;

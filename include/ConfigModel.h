@@ -47,6 +47,7 @@ struct DottieConfig {
     ThemeId theme;
     FaceStyle faceStyle;
     uint8_t rotation;
+    uint16_t autoOffMinutes;
 
     float brakeThresholdG;
     float accelThresholdG;

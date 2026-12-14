@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "AutoSleepTracker.h"
 #include "BuzzerAudio.h"
 #include "ConfigModel.h"
 #include "ConfigStore.h"
@@ -28,7 +29,9 @@ WebPortal gPortal;
 uint8_t gLastBrightness = 255;
 uint8_t gLastRotation = 255;
 DisplayMode gLastMode = DisplayMode::Companion;
-FaceStyle gLastFaceStyle = FaceStyle::Classic;
+FaceStyle gLastFaceStyle = FaceStyle::Buddy;
+AutoSleepTracker gSleep;
+bool gScreenOff = false;
 uint32_t gLastFrameMs = 0;
 uint32_t gFpsWindowStartMs = 0;
 uint32_t gFrameCount = 0;
@@ -95,38 +98,53 @@ void setup() {
 
     gLastFrameMs = millis();
     gFpsWindowStartMs = gLastFrameMs;
+    gSleep.reset(gLastFrameMs);
 }
 
 void loop() {
     const uint32_t nowMs = millis();
 
     gPortal.handleClient();
+    if (gPortal.consumeActivity()) {
+        gSleep.notifyActivity(nowMs);
+    }
     gSensors.update(gCfg, nowMs);
 
     const ButtonAction btn = gSensors.pollButton(nowMs);
-    if (btn == ButtonAction::ShortPress) {
-        gCfg.mode = (gCfg.mode == DisplayMode::Companion)
-                        ? DisplayMode::Speedometer
-                        : DisplayMode::Companion;
-        gStore.save(gCfg);
-        gBuzzer.play(SoundEvent::ModeClick);
-    } else if (btn == ButtonAction::LongPress) {
-        gCfg.manualNight = !gCfg.manualNight;
-        gStore.save(gCfg);
-        gBuzzer.play(SoundEvent::ModeClick);
-    } else if (btn == ButtonAction::DoublePress) {
-        gCfg.buzzerEnabled = !gCfg.buzzerEnabled;
-        gStore.save(gCfg);
-        if (gCfg.buzzerEnabled) {
+    if (btn != ButtonAction::None) {
+        gSleep.notifyActivity(nowMs);
+        if (gScreenOff) {
+            // Wake screen on first press without mutating mode/night/mute
             gBuzzer.play(SoundEvent::ModeClick);
+        } else if (btn == ButtonAction::ShortPress) {
+            gCfg.mode = (gCfg.mode == DisplayMode::Companion)
+                            ? DisplayMode::Speedometer
+                            : DisplayMode::Companion;
+            gStore.save(gCfg);
+            gBuzzer.play(SoundEvent::ModeClick);
+        } else if (btn == ButtonAction::LongPress) {
+            gCfg.manualNight = !gCfg.manualNight;
+            gStore.save(gCfg);
+            gBuzzer.play(SoundEvent::ModeClick);
+        } else if (btn == ButtonAction::DoublePress) {
+            gCfg.buzzerEnabled = !gCfg.buzzerEnabled;
+            gStore.save(gCfg);
+            if (gCfg.buzzerEnabled) {
+                gBuzzer.play(SoundEvent::ModeClick);
+            }
         }
     }
 
     const SensorSnapshot& snap = gSensors.snapshot();
     const bool isNight = resolveIsNight(gCfg, snap);
-
     const uint8_t targetBri = isNight ? gCfg.nightBrightness : gCfg.dayBrightness;
-    if (targetBri != gLastBrightness) {
+
+    const bool screenOff = gSleep.update(snap, gCfg.autoOffMinutes, nowMs);
+    if (screenOff != gScreenOff) {
+        gScreenOff = screenOff;
+        gDisplay.setScreenOff(screenOff, targetBri);
+        gLastBrightness = screenOff ? 0 : targetBri;
+    } else if (!screenOff && targetBri != gLastBrightness) {
         gDisplay.setBrightness(targetBri);
         gLastBrightness = targetBri;
     }
@@ -157,9 +175,11 @@ void loop() {
             gFpsWindowStartMs = nowMs;
         }
 
-        gPortal.setRuntimeState(p, isNight, gCurrentFps);
-        gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
-        gDisplay.pushFrame();
+        gPortal.setRuntimeState(p, isNight, gCurrentFps, screenOff);
+        if (!screenOff) {
+            gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
+            gDisplay.pushFrame();
+        }
     }
 
     delay(1);

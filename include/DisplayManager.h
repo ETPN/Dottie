@@ -11,6 +11,7 @@ public:
     void pushFrame();
     void setBrightness(uint8_t level);
     void setRotation(uint8_t rotation);
+    void setScreenOff(bool off, uint8_t restoreBrightness);
 
 private:
     static constexpr uint8_t kBacklightChannel = 0;

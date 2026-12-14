@@ -77,13 +77,21 @@ void WebPortal::handleClient() {
     }
 }
 
-void WebPortal::setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps) {
+void WebPortal::setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps, bool screenOff) {
     runtimePersonality_ = p;
     runtimeIsNight_ = isNight;
     runtimeFps_ = fps;
+    runtimeScreenOff_ = screenOff;
+}
+
+bool WebPortal::consumeActivity() {
+    const bool had = activityFlag_;
+    activityFlag_ = false;
+    return had;
 }
 
 void WebPortal::handleRoot() {
+    activityFlag_ = true;
     server_.send_P(200, "text/html", kWebUiHtml);
 }
 
@@ -98,6 +106,7 @@ void WebPortal::handleGetStatus() {
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
     doc["isNight"] = runtimeIsNight_;
+    doc["screenOff"] = runtimeScreenOff_;
     doc["dimMode"] = static_cast<uint8_t>(cfg_->dimMode);
     doc["manualNight"] = cfg_->manualNight;
     doc["fps"] = runtimeFps_;
@@ -147,6 +156,7 @@ void WebPortal::handleGetConfig() {
     doc["theme"] = static_cast<uint8_t>(cfg_->theme);
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
     doc["rotation"] = cfg_->rotation;
+    doc["autoOffMinutes"] = cfg_->autoOffMinutes;
     doc["brakeThresholdG"] = cfg_->brakeThresholdG;
     doc["accelThresholdG"] = cfg_->accelThresholdG;
     doc["cornerThresholdG"] = cfg_->cornerThresholdG;
@@ -164,6 +174,7 @@ void WebPortal::handleGetConfig() {
 }
 
 void WebPortal::handlePostConfig() {
+    activityFlag_ = true;
     if (!server_.hasArg("plain")) {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -223,6 +234,9 @@ void WebPortal::handlePostConfig() {
     if (!doc["rotation"].isNull()) {
         cfg_->rotation = doc["rotation"].as<uint8_t>();
     }
+    if (!doc["autoOffMinutes"].isNull()) {
+        cfg_->autoOffMinutes = doc["autoOffMinutes"].as<uint16_t>();
+    }
 
     if (!doc["brakeThresholdG"].isNull()) {
         cfg_->brakeThresholdG = doc["brakeThresholdG"].as<float>();
@@ -277,6 +291,7 @@ void WebPortal::applyStaConnection() {
 }
 
 void WebPortal::handleCalibrate() {
+    activityFlag_ = true;
     if (sensors_->calibrateImuNow(*cfg_)) {
         store_->save(*cfg_);
         buzzer_->play(SoundEvent::CalibrateOk);
@@ -287,6 +302,7 @@ void WebPortal::handleCalibrate() {
 }
 
 void WebPortal::handleSimulate() {
+    activityFlag_ = true;
     if (!server_.hasArg("plain")) {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -335,6 +351,7 @@ void WebPortal::handleSimulate() {
 }
 
 void WebPortal::handleOtaUpload() {
+    activityFlag_ = true;
     HTTPUpload& upload = server_.upload();
 
     if (upload.status == UPLOAD_FILE_START) {
@@ -495,6 +512,7 @@ void WebPortal::handleGetGifs() {
 }
 
 void WebPortal::handleGifUpload() {
+    activityFlag_ = true;
     HTTPUpload& upload = server_.upload();
     fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
 
@@ -623,6 +641,7 @@ void WebPortal::handleGifUploadFinish() {
 }
 
 void WebPortal::handleGifDelete() {
+    activityFlag_ = true;
     if (!server_.hasArg("plain")) {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;

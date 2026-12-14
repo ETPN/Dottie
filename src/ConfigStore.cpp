@@ -41,6 +41,7 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.theme = static_cast<ThemeId>(prefs.getUChar("theme", static_cast<uint8_t>(cfg.theme)));
     cfg.faceStyle = static_cast<FaceStyle>(prefs.getUChar("faceSty", static_cast<uint8_t>(cfg.faceStyle)));
     cfg.rotation = prefs.getUChar("rot", cfg.rotation);
+    cfg.autoOffMinutes = prefs.getUShort("autoOff", cfg.autoOffMinutes);
 
     cfg.brakeThresholdG = prefs.getFloat("brkThr", cfg.brakeThresholdG);
     cfg.accelThresholdG = prefs.getFloat("accThr", cfg.accelThresholdG);
@@ -86,6 +87,7 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     prefs.putUChar("theme", static_cast<uint8_t>(clean.theme));
     prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle));
     prefs.putUChar("rot", clean.rotation);
+    prefs.putUShort("autoOff", clean.autoOffMinutes);
 
     prefs.putFloat("brkThr", clean.brakeThresholdG);
     prefs.putFloat("accThr", clean.accelThresholdG);

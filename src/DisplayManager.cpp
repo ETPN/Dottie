@@ -53,6 +53,18 @@ void DisplayManager::setRotation(uint8_t rotation) {
     tft_.setRotation(clamped);
 }
 
+void DisplayManager::setScreenOff(bool off, uint8_t restoreBrightness) {
+    if (off) {
+        setBrightness(0);
+        if (spriteCreated_) {
+            sprite_.fillSprite(TFT_BLACK);
+            sprite_.pushSprite(0, 0);
+        }
+    } else {
+        setBrightness(restoreBrightness);
+    }
+}
+
 #else
 
 #include "BoardS3_185.h"
@@ -108,6 +120,18 @@ void DisplayManager::setBrightness(uint8_t level) {
 void DisplayManager::setRotation(uint8_t rotation) {
     if (fb_ != nullptr) {
         fb_->setRotation(static_cast<uint8_t>(rotation & 0x03u));
+    }
+}
+
+void DisplayManager::setScreenOff(bool off, uint8_t restoreBrightness) {
+    if (off) {
+        setBrightness(0);
+        if (spriteCreated_ && fb_ != nullptr) {
+            fb_->fillScreen(BLACK);
+            fb_->flush();
+        }
+    } else {
+        setBrightness(restoreBrightness);
     }
 }
 

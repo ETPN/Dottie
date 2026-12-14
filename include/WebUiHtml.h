@@ -84,7 +84,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="btn-grid">
       <button id="btnMode" onclick="toggleMode()">Mode: Companion</button>
       <button id="btnNight" onclick="toggleNight()">Theme: Day</button>
-      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Classic</button>
+      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Buddy</button>
     </div>
   </div>
 
@@ -190,6 +190,17 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="1">90°</option>
         <option value="2">180°</option>
         <option value="3">270°</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Auto Screen-Off</span></div>
+      <select id="cAutoOff">
+        <option value="0">Off (Stay On)</option>
+        <option value="2">2 min</option>
+        <option value="5">5 min (Default)</option>
+        <option value="10">10 min</option>
+        <option value="15">15 min</option>
+        <option value="30">30 min</option>
       </select>
     </div>
   </div>
@@ -343,7 +354,7 @@ async function pollStatus() {
     if (!r.ok) return;
     const s = await r.json();
     document.getElementById('hdrMood').textContent = s.stateName + ' • ' + s.moodName;
-    document.getElementById('hdrState').textContent = (s.isNight ? 'NIGHT' : 'DAY') + ' • ' + s.fps + ' FPS';
+    document.getElementById('hdrState').textContent = (s.screenOff ? 'SLEEP' : (s.isNight ? 'NIGHT' : 'DAY')) + ' • ' + s.fps + ' FPS';
 
     const btnMode = document.getElementById('btnMode');
     btnMode.textContent = 'Mode: ' + (s.mode === 1 ? 'Speedometer' : 'Companion');
@@ -355,8 +366,8 @@ async function pollStatus() {
 
     const btnFace = document.getElementById('btnFace');
     const faceNames = ['Classic', 'Anime', 'Custom GIF', 'Buddy'];
-    const fs = Number(s.faceStyle || 0);
-    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Classic');
+    const fs = Number(s.faceStyle ?? 3);
+    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Buddy');
     btnFace.classList.toggle('active-btn', fs > 0);
 
     document.getElementById('valLon').textContent = s.lonG.toFixed(2) + ' G';
@@ -389,12 +400,13 @@ async function loadConfig() {
     const r = await fetch('/api/config');
     if (!r.ok) return;
     curCfg = await r.json();
-    document.getElementById('cFace').value = curCfg.faceStyle ?? 0;
+    document.getElementById('cFace').value = curCfg.faceStyle ?? 3;
     cTheme.value = curCfg.theme;
     cDimMode.value = curCfg.dimMode;
     cDayBri.value = curCfg.dayBrightness; lblDayBri.textContent = curCfg.dayBrightness;
     cNightBri.value = curCfg.nightBrightness; lblNightBri.textContent = curCfg.nightBrightness;
     cRot.value = curCfg.rotation;
+    document.getElementById('cAutoOff').value = curCfg.autoOffMinutes ?? 5;
     cBrk.value = curCfg.brakeThresholdG; lblBrk.textContent = Number(curCfg.brakeThresholdG).toFixed(2);
     cAcc.value = curCfg.accelThresholdG; lblAcc.textContent = Number(curCfg.accelThresholdG).toFixed(2);
     cCrn.value = curCfg.cornerThresholdG; lblCrn.textContent = Number(curCfg.cornerThresholdG).toFixed(2);
@@ -452,6 +464,7 @@ function saveConfig() {
     dayBrightness: Number(cDayBri.value),
     nightBrightness: Number(cNightBri.value),
     rotation: Number(cRot.value),
+    autoOffMinutes: Number(document.getElementById('cAutoOff').value),
     brakeThresholdG: Number(cBrk.value),
     accelThresholdG: Number(cAcc.value),
     cornerThresholdG: Number(cCrn.value),

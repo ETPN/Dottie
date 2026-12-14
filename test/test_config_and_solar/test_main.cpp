@@ -4,6 +4,7 @@
 #include <cstring>
 #include <limits>
 
+#include "AutoSleepTracker.h"
 #include "ConfigModel.h"
 #include "GifSlot.h"
 #include "SolarCalc.h"
@@ -26,8 +27,9 @@ void test_default_config_values() {
     TEST_ASSERT_EQUAL_UINT8(220, cfg.dayBrightness);
     TEST_ASSERT_EQUAL_UINT8(60, cfg.nightBrightness);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Classic), static_cast<uint8_t>(cfg.faceStyle));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(0, cfg.rotation);
+    TEST_ASSERT_EQUAL_UINT16(5, cfg.autoOffMinutes);
 
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.45f, cfg.brakeThresholdG);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.40f, cfg.accelThresholdG);
@@ -55,6 +57,7 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.accelThresholdG = 9.0f;
     cfg.cornerThresholdG = -1.0f;
     cfg.rotation = 7;
+    cfg.autoOffMinutes = 999;
     std::memset(cfg.apSsid, 'A', sizeof(cfg.apSsid));
     cfg.apSsid[0] = '\0';
     std::memset(cfg.staSsid, 'B', sizeof(cfg.staSsid));  // unterminated buffer
@@ -75,14 +78,17 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_TRUE(cfg.accelThresholdG <= 2.5f);
     TEST_ASSERT_TRUE(cfg.cornerThresholdG >= 0.15f && cfg.cornerThresholdG <= 2.5f);
     TEST_ASSERT_TRUE(cfg.rotation <= 3);
+    TEST_ASSERT_EQUAL_UINT16(60, cfg.autoOffMinutes);
     TEST_ASSERT_EQUAL_STRING("Dottie", cfg.apSsid);
     TEST_ASSERT_EQUAL_CHAR('\0', cfg.staSsid[sizeof(cfg.staSsid) - 1]);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
-    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Classic), static_cast<uint8_t>(cfg.faceStyle));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
 
+    cfg.autoOffMinutes = 0;
     cfg.faceStyle = FaceStyle::CustomGif;
     sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_UINT16(0, cfg.autoOffMinutes);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::CustomGif), static_cast<uint8_t>(cfg.faceStyle));
 
     cfg.faceStyle = FaceStyle::Buddy;
@@ -144,6 +150,35 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_EQUAL_STRING("/gifs/brake.gif", path);
 }
 
+void test_auto_sleep_tracker_timeout_wake_and_rollover() {
+    AutoSleepTracker tracker;
+    SensorSnapshot snap{};
+
+    tracker.reset(1000u);
+    TEST_ASSERT_FALSE(tracker.update(snap, 0u, 900000u));  // disabled when 0
+
+    // Stillness for 5 min (300000 ms) triggers sleep
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 300999u));
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 301000u));
+
+    // IMU motion wakes immediately and resets timer
+    snap.imuPresent = true;
+    snap.lonG = 0.12f;
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 302000u));
+    snap.lonG = 0.0f;
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 601999u));
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 602000u));
+
+    // Explicit notifyActivity wakes immediately
+    tracker.notifyActivity(605000u);
+    TEST_ASSERT_FALSE(tracker.isScreenOff());
+
+    // Rollover across uint32_t max
+    tracker.reset(0xFFFFFF00u);
+    TEST_ASSERT_FALSE(tracker.update(snap, 1u, 100u));       // ~356 ms elapsed
+    TEST_ASSERT_TRUE(tracker.update(snap, 1u, 60000u));      // > 60000 ms elapsed
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -153,5 +188,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_solar_noon_is_day_and_midnight_is_night);
     RUN_TEST(test_solar_unfixed_or_invalid_date_defaults_to_day);
     RUN_TEST(test_gif_slot_validation_and_mapping);
+    RUN_TEST(test_auto_sleep_tracker_timeout_wake_and_rollover);
     return UNITY_END();
 }
