@@ -155,6 +155,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="0">Classic (Dottie)</option>
         <option value="1">Anime (Sparkle)</option>
         <option value="2">Custom GIF (Upload)</option>
+        <option value="3">Buddy (Minimal)</option>
       </select>
     </div>
     <div class="field">
@@ -353,7 +354,7 @@ async function pollStatus() {
     btnNight.classList.toggle('active-btn', !!s.isNight);
 
     const btnFace = document.getElementById('btnFace');
-    const faceNames = ['Classic', 'Anime', 'Custom GIF'];
+    const faceNames = ['Classic', 'Anime', 'Custom GIF', 'Buddy'];
     const fs = Number(s.faceStyle || 0);
     btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Classic');
     btnFace.classList.toggle('active-btn', fs > 0);
@@ -435,8 +436,8 @@ function toggleNight() {
 }
 
 function toggleFace() {
-  const next = (Number(curCfg.faceStyle || 0) + 1) % 3;
-  const names = ['Classic Face', 'Anime Face', 'Custom GIF Face'];
+  const next = (Number(curCfg.faceStyle || 0) + 1) % 4;
+  const names = ['Classic Face', 'Anime Face', 'Custom GIF Face', 'Buddy Face'];
   patchConfig({faceStyle: next}, names[next]);
 }
 

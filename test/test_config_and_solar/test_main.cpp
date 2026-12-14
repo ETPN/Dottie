@@ -84,6 +84,10 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.faceStyle = FaceStyle::CustomGif;
     sanitizeConfig(cfg);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::CustomGif), static_cast<uint8_t>(cfg.faceStyle));
+
+    cfg.faceStyle = FaceStyle::Buddy;
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DimMode::Manual), static_cast<uint8_t>(cfg.dimMode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.0f, cfg.micSensitivity);

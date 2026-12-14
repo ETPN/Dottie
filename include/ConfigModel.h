@@ -23,7 +23,8 @@ enum class ThemeId : uint8_t {
 enum class FaceStyle : uint8_t {
     Classic = 0,
     Anime = 1,
-    CustomGif = 2
+    CustomGif = 2,
+    Buddy = 3
 };
 
 enum class SpeedUnit : uint8_t {
