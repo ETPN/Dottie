@@ -25,7 +25,7 @@ You only need **ONE** of the two hardware setups below:
 
 ### Option A — DIY 1.28" Build (`esp32dev`)
 - **Core:** ESP-WROOM-32 (4 MB Flash, `partitions.csv`) + 1.28" 240×240 GC9A01 Round SPI LCD (`TFT_eSPI` 8-bit sprite, `57.6 KB`)
-- **Optional Add-Ons (auto-detected):** MPU6050 IMU, MAX4466/9814 Mic, NEO-6M/M8N GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
+- **Optional Add-Ons (auto-detected):** MPU6050 IMU, MAX4466/9814 Mic, ATGM336H (or NEO-6M/M8N) GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
 
 ### Option B — All-in-One 1.85" Build (`esp32s3_185`)
 - **Core:** Waveshare ESP32-S3-LCD-1.85 Without Touch (16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI) — see [1.85" Hardware & Pin Reference](docs/porting-1.85-esp32-s3.md)
@@ -45,7 +45,7 @@ You only need **ONE** of the two hardware setups below:
 | **MAX4466** (or **MAX9814**) Analog Electret Mic Amp | 1 | Optional | Music Dance mode & Car Chime detection |
 | **WWZMDiB 6-Pin SPI MicroSD TF Card Reader** (5V-regulated w/ level shifter) | 1 | Optional | Extra storage for all 10+ GIF face packs |
 | **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Used with the MicroSD reader |
-| **NEO-6M** or **NEO-M8N** UART GPS Module + Antenna (9600 baud) | 1 | Optional | Digital speedometer, High-Speed eyes, Auto-Sunset night mode |
+| **ATGM336H** GPS+BDS Module w/ Slim Bar Antenna *(recommended; NEO-6M/M8N also supported)* | 1 | Optional | 9600 baud, 3.3V — tiny `12×16 mm` PCB + slim antenna fit inside the 52 mm shell; powers Speedometer, High-Speed eyes & Auto-Sunset |
 | **12 mm Passive Piezo Buzzer** (*passive*, not active) | 1 | Optional | Startup jingles, chimes & alert tones |
 | **3×6×5 mm 2-Pin DIP Micro Tactile Push Button** | 1 | Optional | Mode / Night / Mute / Wake button — press-fits into the `6.3×3.8 mm` rear cap socket |
 
@@ -54,7 +54,7 @@ You only need **ONE** of the two hardware setups below:
 | :--- | :---: | :---: | :--- |
 | **Waveshare ESP32-S3-LCD-1.85 (Without Touch)** | 1 | **Required** | 360×360 `ST77916` QSPI LCD, 16 MB Flash, 8 MB OPI PSRAM, built-in `QMI8658` IMU, `SD_MMC` slot, V1/V2 audio codec + mic, `GPIO 0` button, included `20×30 mm` 8Ω 2W speaker & JST cables |
 | **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Drops straight into the built-in `SD_MMC` slot |
-| **NEO-6M** or **NEO-M8N** UART GPS Module + Antenna (9600 baud) | 1 | Optional | Connects to Waveshare UART header (`TX→GPIO 44`, `RX→GPIO 43`) |
+| **ATGM336H** GPS+BDS Module w/ Slim Bar Antenna *(recommended; NEO-6M/M8N also supported)* | 1 | Optional | 9600 baud, 3.3V — connects to Waveshare UART header (`TX→GPIO 44`, `RX→GPIO 43`; leave `PPS` unconnected) |
 
 ### Shared Power, Wiring & Mounting (Both Builds)
 | Item | Notes |
@@ -80,7 +80,7 @@ You only need **ONE** of the two hardware setups below:
 | | `BLK` | `GPIO 32` | Backlight PWM (LEDC ch 0) |
 | **MPU6050 IMU** | `VCC` / `GND` | `3.3V` / `GND` | I2C (`0x68` or `0x69`) |
 | | `SDA` / `SCL` | `GPIO 21` / `GPIO 22` | I2C Bus |
-| **GPS (UART2)** | `TX` / `RX` | `GPIO 16` / `GPIO 17` | 9600 baud |
+| **GPS (UART2)** | `TX` / `RX` | `GPIO 16` / `GPIO 17` | 9600 baud, 3.3V (leave `PPS` unconnected on ATGM336H) |
 | **Analog Mic** | `OUT` | `GPIO 34` | `ADC1` input-only (Wi-Fi safe) |
 | **Passive Buzzer** | `+` / `-` | `GPIO 25` / `GND` | LEDC PWM ch 2 |
 | **Mode Button** | Pin 1 / Pin 2 | `GPIO 14` / `GND` | Internal `INPUT_PULLUP` |

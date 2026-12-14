@@ -57,9 +57,9 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 2. Load the **ESP-WROOM-32** into the lower bay of `dottie_128_pcb_sled` (pins facing inward/upward into the central bay).
 3. Mount the **MPU6050**, **WWZMDiB MicroSD**, **MAX4466/9814 mic**, and **12 mm buzzer** onto the upper mezzanine deck with double-sided foam tape or kapton tape (keep the MPU6050 flat and aligned with the car's forward/lateral axes).
 4. Slide the populated `dottie_128_pcb_sled` into the barrel's left/right axial guide rails.
-5. Route USB power, GPS wire, and optional MODE button through `dottie_128_rear_cap`, press the cap into the rear bore (rotated 45°), and **twist 45° clockwise** to lock.
+5. If using a compact **ATGM336H** GPS, tape its slim ceramic bar antenna along the inside top of the barrel facing upward (or route an external GPS antenna/cable out the top rear-cap hole). Route USB power and optional MODE button through `dottie_128_rear_cap`, press the cap into the rear bore (rotated 45°), and **twist 45° clockwise** to lock.
 
 ### 1.85" Waveshare ESP32-S3
 1. Seat the **Waveshare ESP32-S3-LCD-1.85** into the front `Ø 50.6 mm` pocket (`dottie_185_body`) with its USB-C port oriented downward (6 o'clock).
 2. Tuck the included **`20 × 30 mm` 8Ω 2W speaker** into the `Ø 46.8 mm` rear chamber facing the rear cap grille slots.
-3. Route the right-angle USB-C cable (and optional UART GPS wires) through `dottie_185_rear_cap`, press in (rotated 45°), and **twist 45° clockwise** to lock.
+3. If using a compact **ATGM336H** GPS, tuck its slim bar antenna near the inside top of the rear chamber facing upward (or route external GPS wires out the top pass-through). Route the right-angle USB-C cable through `dottie_185_rear_cap`, press in (rotated 45°), and **twist 45° clockwise** to lock.
