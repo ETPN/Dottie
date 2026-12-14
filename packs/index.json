@@ -3,8 +3,162 @@
     {
       "id": "neon-pulse",
       "name": "Neon Pulse",
-      "desc": "Starter 9-slot cyber-face animated GIF pack",
-      "slots": ["idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime"]
+      "desc": "Cyber-cyan glowing eyes with pulsing synthwave aura",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "cozmo-bot",
+      "name": "Cozmo Bot",
+      "desc": "OLED rounded-square cyan robot eyes with scanlines",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "pwn-cyber",
+      "name": "Pwn Terminal",
+      "desc": "Phosphor-green ASCII kaomoji terminal faces",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "neko-pixel",
+      "name": "Neko Pixel",
+      "desc": "8-bit pixel cat with pointed ears and :3 mouth",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "mecha-visor",
+      "name": "Mecha Visor",
+      "desc": "JDM tactical angular visor slits and chin vents",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "retro-crt",
+      "name": "Retro Amber CRT",
+      "desc": "Classic warm amber car-dash CRT pixel face",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "arcade-ghost",
+      "name": "Arcade Ghost",
+      "desc": "Retro pixel phantom with shifting eyes and bounce",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "sakura-kawaii",
+      "name": "Sakura Kawaii",
+      "desc": "Pastel pink anime starry eyes and drifting petals",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "synth-shades",
+      "name": "Synth Shades",
+      "desc": "80s retrowave visor sunglasses with equalizer",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "turbo-tach",
+      "name": "Turbo Tach",
+      "desc": "LED-segment eyes with 5-bar boost shift lights",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
     }
   ]
 }
