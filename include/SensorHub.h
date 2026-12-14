@@ -20,7 +20,7 @@ enum class ButtonAction : uint8_t {
 class SensorHub {
 public:
     void begin(const DottieConfig& cfg);
-    void update(const DottieConfig& cfg, uint32_t nowMs);
+    void update(const DottieConfig& cfg, uint32_t nowMs, bool speakerActive = false);
     const SensorSnapshot& snapshot() const;
     bool calibrateImuNow(DottieConfig& cfg);
     ButtonAction pollButton(uint32_t nowMs);
@@ -39,7 +39,7 @@ private:
 #endif
     bool readRawImu(float& xG, float& yG, float& zG);
     void updateImu(const DottieConfig& cfg);
-    void updateMic(const DottieConfig& cfg, uint32_t nowMs);
+    void updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated);
     void updateGps();
 
     ImuFilter imuFilter_;
@@ -58,6 +58,8 @@ private:
     uint8_t micInvalidCount_ = 0;
     bool chimeLearnCompleted_ = false;
     uint16_t chimeLearnedFreqHz_ = 0;
+    bool micGateActive_ = false;
+    uint32_t micGateUntilMs_ = 0;
 #ifdef DOTTIE_BOARD_S3_185
     bool s3MicReady_ = false;
     int s3MicPort_ = 1;

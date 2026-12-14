@@ -45,6 +45,10 @@ bool openHttpsGet(WiFiClientSecure& tlsClient, HTTPClient& http, const char* url
     return http.begin(url);
 }
 
+bool hasTlsHeap() {
+    return ESP.getMaxAllocHeap() >= 36000u;
+}
+
 bool isPackInstalled(fs::FS* fs, const char* packId) {
     if (fs == nullptr || !GifSlot::isValidPackId(packId)) {
         return false;
@@ -183,6 +187,7 @@ void WebPortal::handleGetStatus() {
 void WebPortal::handleGetConfig() {
     JsonDocument doc;
     doc["apSsid"] = cfg_->apSsid;
+    doc["apHasPass"] = (cfg_->apPass[0] != '\0');
     doc["staSsid"] = cfg_->staSsid;
     doc["otaCheckUrl"] = cfg_->otaCheckUrl;
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
@@ -240,6 +245,12 @@ void WebPortal::handlePostConfig() {
         copyJsonString(doc["apSsid"], cfg_->apSsid, sizeof(cfg_->apSsid));
     }
     if (!doc["apPass"].isNull()) {
+        const char* p = doc["apPass"].as<const char*>();
+        const size_t plen = (p != nullptr) ? std::strlen(p) : 0u;
+        if (plen > 0u && plen < 8u) {
+            server_.send(400, "application/json", "{\"ok\":false,\"error\":\"AP password must be 8+ characters or blank for open\"}");
+            return;
+        }
         copyJsonString(doc["apPass"], cfg_->apPass, sizeof(cfg_->apPass));
     }
     if (!doc["staSsid"].isNull()) {
@@ -511,6 +522,15 @@ void WebPortal::handleOtaCheck() {
     }
 
     const char* checkUrl = (cfg_->otaCheckUrl[0] != '\0') ? cfg_->otaCheckUrl : AppVersion::kDefaultOtaManifestUrl;
+    if (std::strncmp(checkUrl, "https://", 8) == 0 && !hasTlsHeap()) {
+        doc["ok"] = false;
+        doc["connected"] = true;
+        doc["message"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
     WiFiClientSecure tlsClient;
     HTTPClient http;
     if (!openHttpsGet(tlsClient, http, checkUrl, 8000u)) {
@@ -616,6 +636,15 @@ void WebPortal::handleOtaRemoteInstall() {
         gifPlayer_->closeActive();
     }
 
+    if (std::strncmp(targetUrl.c_str(), "https://", 8) == 0 && !hasTlsHeap()) {
+        doc["ok"] = false;
+        doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
     WiFiClientSecure tlsClient;
     HTTPClient http;
     if (!openHttpsGet(tlsClient, http, targetUrl.c_str(), 15000u)) {
@@ -682,6 +711,7 @@ void WebPortal::handleOtaRemoteInstall() {
                 if (remaining > 0) {
                     remaining -= n;
                 }
+                yield();
             }
         } else {
             if (static_cast<uint32_t>(millis() - lastDataMs) > 12000u) {
@@ -861,6 +891,10 @@ void WebPortal::handleGifUpload() {
             }
             if (fs->rename(tmpPath, dstPath)) {
                 gifUploadSuccess_ = true;
+                if (cfg_->gifPack[0] != '\0') {
+                    cfg_->gifPack[0] = '\0';
+                    store_->save(*cfg_);
+                }
             } else {
                 fs->remove(tmpPath);
                 gifUploadError_ = "Failed to finalize GIF file";
@@ -941,6 +975,16 @@ void WebPortal::handlePacksList() {
         doc["ok"] = false;
         doc["connected"] = false;
         doc["error"] = "STA Wi-Fi not connected. Set your hotspot/router in Settings first.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    if (!hasTlsHeap()) {
+        doc["ok"] = false;
+        doc["connected"] = true;
+        doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
         String out;
         serializeJson(doc, out);
         server_.send(200, "application/json", out);
@@ -1047,6 +1091,10 @@ void WebPortal::handlePacksInstall() {
     if (gifPlayer_ != nullptr) {
         gifPlayer_->closeActive();
     }
+    if (!hasTlsHeap()) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Low contiguous RAM for HTTPS. Reboot Dottie and retry.\"}");
+        return;
+    }
     if (!fs->exists("/gifs")) {
         fs->mkdir("/gifs");
     }
@@ -1124,6 +1172,7 @@ void WebPortal::handlePacksInstall() {
                     if (remaining > 0) {
                         remaining -= n;
                     }
+                    yield();
                 }
             } else {
                 if (static_cast<uint32_t>(millis() - lastDataMs) > 8000u) {

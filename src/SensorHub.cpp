@@ -89,9 +89,17 @@ void SensorHub::begin(const DottieConfig& cfg) {
     pendingSingleClick_ = false;
 }
 
-void SensorHub::update(const DottieConfig& cfg, uint32_t nowMs) {
+void SensorHub::update(const DottieConfig& cfg, uint32_t nowMs, bool speakerActive) {
+    if (speakerActive) {
+        micGateActive_ = true;
+        micGateUntilMs_ = nowMs + 180u;
+    } else if (micGateActive_ && static_cast<int32_t>(nowMs - micGateUntilMs_) >= 0) {
+        micGateActive_ = false;
+    }
+    const bool micGated = micGateActive_ && static_cast<int32_t>(nowMs - micGateUntilMs_) < 0;
+
     updateImu(cfg);
-    updateMic(cfg, nowMs);
+    updateMic(cfg, nowMs, micGated);
     updateGps();
 
     snapshot_ = baseSnap_;
@@ -430,7 +438,14 @@ void SensorHub::updateImu(const DottieConfig& cfg) {
     }
 }
 
-void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
+void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated) {
+    if (micGated) {
+        baseSnap_.micLevel = 0.0f;
+        baseSnap_.beatDetected = false;
+        baseSnap_.chimeActive = false;
+        baseSnap_.chimeFreqHz = 0;
+        return;
+    }
     if ((nowMs - lastMicMs_) < kMicIntervalMs) {
         return;
     }
@@ -442,12 +457,15 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
     uint16_t maxVal = 0;
     uint32_t sum = 0;
 
+    // Only burn 8 ms pacing ADC reads at 8 kHz when a mic is actually attached
+    const bool paced = baseSnap_.micPresent;
     uint32_t nextSampleUs = micros();
     for (size_t i = 0; i < kMicSampleCount; ++i) {
-        while (static_cast<int32_t>(micros() - nextSampleUs) < 0) {
-            // Pace ADC reads at 8000 Hz for Goertzel chime detection
+        if (paced) {
+            while (static_cast<int32_t>(micros() - nextSampleUs) < 0) {
+            }
+            nextSampleUs += kAdcSamplePeriodUs;
         }
-        nextSampleUs += kAdcSamplePeriodUs;
         const uint16_t sample = static_cast<uint16_t>(analogRead(Pins::MIC_ADC));
         samples[i] = sample;
         if (sample < minVal) minVal = sample;

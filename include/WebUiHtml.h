@@ -270,7 +270,12 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   </div>
 
   <div class="card">
-    <h2>Wi-Fi STA &amp; Remote OTA (Optional)</h2>
+    <h2>Wi-Fi, Security &amp; Remote OTA</h2>
+    <div class="chk"><label for="cApOpen">Keep Dottie AP Open (No Password)</label><input type="checkbox" id="cApOpen"></div>
+    <div class="field">
+      <div class="field-head"><span>Dottie AP Password (8+ chars)</span></div>
+      <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep unchanged" oninput="if(this.value.length>0)cApOpen.checked=false">
+    </div>
     <div class="field">
       <div class="field-head"><span>Hotspot / Router SSID</span></div>
       <input type="text" id="cStaSsid" maxlength="32" placeholder="Leave blank for AP-only">
@@ -473,6 +478,8 @@ async function loadConfig() {
     cUnit.value = curCfg.speedUnit;
     cHwy.value = curCfg.highwayThresholdKmh; lblHwy.textContent = curCfg.highwayThresholdKmh;
     cBuz.checked = !!curCfg.buzzerEnabled;
+    cApOpen.checked = !curCfg.apHasPass;
+    cApPass.value = '';
     cStaSsid.value = curCfg.staSsid || '';
     cOtaUrl.value = curCfg.otaCheckUrl || '';
   } catch (e) {}
@@ -537,6 +544,12 @@ function saveConfig() {
     staSsid: cStaSsid.value.trim(),
     otaCheckUrl: cOtaUrl.value.trim()
   };
+  if (cApOpen.checked) {
+    payload.apPass = '';
+  } else if (cApPass.value.length > 0) {
+    if (cApPass.value.length < 8) { toast('AP password must be 8+ chars'); return; }
+    payload.apPass = cApPass.value;
+  }
   if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
   patchConfig(payload, 'Settings saved');
 }

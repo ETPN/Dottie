@@ -108,7 +108,7 @@ void loop() {
     if (gPortal.consumeActivity()) {
         gSleep.notifyActivity(nowMs);
     }
-    gSensors.update(gCfg, nowMs);
+    gSensors.update(gCfg, nowMs, gBuzzer.isPlaying());
 
     uint16_t learnedHz = 0;
     if (gSensors.consumeLearnedChime(learnedHz) && learnedHz >= 750u && learnedHz <= 3500u) {

@@ -9,6 +9,7 @@ public:
     void begin();
     void play(SoundEvent ev);
     void update(uint32_t nowMs, bool enabled);
+    bool isPlaying() const { return sequencer_.isBusy() || lastFreqHz_ != 0; }
 
 private:
     static constexpr uint8_t kBuzzerChannel = 2;
