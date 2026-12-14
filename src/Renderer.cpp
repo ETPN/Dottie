@@ -1,0 +1,494 @@
+#include "Renderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "PixelIcons.h"
+
+namespace {
+
+constexpr float kDegToRad = 0.017453292519943295f;
+constexpr float kTwoPi = 6.283185307179586f;
+
+struct ThemePalette {
+    uint16_t bg;
+    uint16_t track;
+    uint16_t accent;
+    uint16_t eye;
+    uint16_t warn;
+    uint16_t alert;
+    uint16_t blush;
+    uint16_t text;
+    uint16_t muted;
+    uint16_t pillBg;
+};
+
+int16_t sc(float px, float scale) {
+    return static_cast<int16_t>(std::lround(px * scale));
+}
+
+int16_t scMin1(float px, float scale) {
+    return std::max<int16_t>(1, sc(px, scale));
+}
+
+float clampf(float v, float lo, float hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+uint16_t dimColor565(uint16_t color, float factor) {
+    const uint8_t r = static_cast<uint8_t>(((color >> 11) & 0x1Fu) * factor);
+    const uint8_t g = static_cast<uint8_t>(((color >> 5) & 0x3Fu) * factor);
+    const uint8_t b = static_cast<uint8_t>((color & 0x1Fu) * factor);
+    return static_cast<uint16_t>((r << 11) | (g << 5) | b);
+}
+
+ThemePalette paletteFor(ThemeId theme, bool isNight) {
+    ThemePalette pal{};
+    pal.bg = 0x0000;
+    pal.track = isNight ? 0x1082 : 0x2104;
+    pal.warn = 0xFFE0;
+    pal.alert = 0xF800;
+    pal.blush = 0xFA9A;
+    pal.text = isNight ? 0xCE79 : 0xFFFF;
+    pal.muted = isNight ? 0x528A : 0x8410;
+    pal.pillBg = isNight ? 0x1082 : 0x18E3;
+
+    switch (theme) {
+        case ThemeId::JdmRed:
+            pal.accent = 0xF800;
+            pal.eye = 0xFBE0;
+            break;
+        case ThemeId::SakuraPink:
+            pal.accent = 0xFC9F;
+            pal.eye = 0xFFDF;
+            break;
+        case ThemeId::MatrixGreen:
+            pal.accent = 0x07E0;
+            pal.eye = 0x07E0;
+            break;
+        case ThemeId::Amber:
+            pal.accent = 0xFC00;
+            pal.eye = 0xFFE0;
+            break;
+        case ThemeId::CyberCyan:
+        default:
+            pal.accent = 0x07FF;
+            pal.eye = 0x07FF;
+            break;
+    }
+
+    if (isNight) {
+        pal.accent = dimColor565(pal.accent, 0.72f);
+        pal.eye = dimColor565(pal.eye, 0.78f);
+        pal.blush = dimColor565(pal.blush, 0.65f);
+    }
+    return pal;
+}
+
+void drawFullRingTrack(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
+                       uint16_t fg, uint16_t bg) {
+    spr.drawSmoothArc(cx, cy, rOut, rIn, 0, 180, fg, bg, false);
+    spr.drawSmoothArc(cx, cy, rOut, rIn, 180, 360, fg, bg, false);
+}
+
+void drawEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, int16_t radius,
+             float lidTop, float lidBottom, float lidTilt, bool isLeft, uint16_t eyeColor,
+             uint16_t bgColor, float scale) {
+    const int16_t left = ex - ew / 2;
+    const int16_t top = ey - eh / 2;
+
+    if (lidTop >= 0.85f) {
+        // Closed blink arc/line
+        const int16_t blinkY = ey + sc(2.0f, scale);
+        const int16_t stroke = scMin1(4.0f, scale);
+        spr.drawWideLine(static_cast<float>(left + sc(2.0f, scale)), static_cast<float>(blinkY),
+                         static_cast<float>(left + ew - sc(2.0f, scale)), static_cast<float>(blinkY),
+                         static_cast<float>(stroke), eyeColor, bgColor);
+        return;
+    }
+
+    const int16_t safeRadius = std::min<int16_t>(radius, std::min(ew, eh) / 2);
+    spr.fillSmoothRoundRect(left, top, ew, eh, safeRadius, eyeColor, bgColor);
+
+    // Specular highlight when eye is reasonably open
+    if (lidTop < 0.55f) {
+        const int16_t specR = scMin1(3.5f, scale);
+        const int16_t specX = left + ew / 3;
+        const int16_t specY = top + eh / 4;
+        spr.fillSmoothCircle(specX, specY, specR, 0xFFFF, eyeColor);
+    }
+
+    // Top eyelid cutout
+    if (lidTop > 0.02f) {
+        const int16_t coverH = static_cast<int16_t>(std::lround(clampf(lidTop, 0.0f, 1.0f) * eh));
+        spr.fillRect(left - 1, top - 1, ew + 2, coverH + 1, bgColor);
+    }
+
+    // Angled brow/lid tilt cutout (+tilt slopes down toward inner nose bridge)
+    if (std::fabs(lidTilt) > 0.03f) {
+        const float tiltPx = clampf(lidTilt, -0.6f, 0.6f) * static_cast<float>(eh) * 0.45f;
+        const int16_t lidBaseY = top + static_cast<int16_t>(std::lround(clampf(lidTop, 0.0f, 0.8f) * eh));
+        const int16_t innerX = isLeft ? (left + ew + 1) : (left - 1);
+        const int16_t outerX = isLeft ? (left - 1) : (left + ew + 1);
+        const int16_t drop = static_cast<int16_t>(std::lround(std::fabs(tiltPx)));
+        if (tiltPx > 0.0f) {
+            spr.fillTriangle(outerX, lidBaseY - 1, innerX, lidBaseY - 1, innerX, lidBaseY + drop, bgColor);
+        } else {
+            spr.fillTriangle(outerX, lidBaseY - 1, innerX, lidBaseY - 1, outerX, lidBaseY + drop, bgColor);
+        }
+    }
+
+    // Bottom cheek push-up cutout for happy ^_^ squint
+    if (lidBottom > 0.04f) {
+        const int16_t pushH = static_cast<int16_t>(std::lround(clampf(lidBottom, 0.0f, 0.5f) * eh));
+        const int16_t maskY = top + eh - pushH;
+        spr.fillSmoothRoundRect(left - 1, maskY, ew + 2, pushH + safeRadius + 2, safeRadius, bgColor, bgColor);
+    }
+}
+
+void drawMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
+               const ThemePalette& pal) {
+    const float stroke = static_cast<float>(scMin1(2.5f, scale));
+    const uint16_t col = (p.state == ReactionState::HardBrake) ? pal.alert : pal.eye;
+
+    switch (p.state) {
+        case ReactionState::HardBrake: {
+            // Bracing open 'O' mouth
+            const int16_t mr = scMin1(7.0f, scale);
+            spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, col, pal.bg);
+            spr.fillSmoothCircle(mx, my + sc(2.0f, scale), std::max<int16_t>(1, mr - scMin1(2.5f, scale)),
+                                 pal.bg, col);
+            break;
+        }
+        case ReactionState::HardAccel:
+        case ReactionState::Dancing: {
+            // Excited open smile 'D'
+            const int16_t mw = scMin1(22.0f, scale);
+            const int16_t mh = scMin1(10.0f + 4.0f * p.pose.hudIntensity, scale);
+            spr.fillSmoothRoundRect(mx - mw / 2, my - sc(2.0f, scale), mw, mh, mh / 2, col, pal.bg);
+            spr.fillRect(mx - mw / 2 - 1, my - sc(4.0f, scale), mw + 2, mh / 2, pal.bg);
+            break;
+        }
+        case ReactionState::Sleepy: {
+            // Tiny peaceful 'o' / '-'
+            const int16_t mr = scMin1(3.5f, scale);
+            spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, col, pal.bg);
+            break;
+        }
+        case ReactionState::HardCornerLeft:
+        case ReactionState::HardCornerRight:
+        case ReactionState::HighSpeed: {
+            // Confident smirk
+            const float dx = (p.state == ReactionState::HardCornerLeft) ? -1.0f : 1.0f;
+            spr.drawWideLine(mx - sc(9.0f, scale), my + sc(2.0f * dx, scale),
+                             mx + sc(9.0f, scale), my - sc(3.0f * dx, scale),
+                             stroke, col, pal.bg);
+            break;
+        }
+        case ReactionState::Idle:
+        default: {
+            // Cute cat-mouth 'w' or gentle smile
+            const int16_t hw = scMin1(8.0f, scale);
+            const int16_t dip = scMin1(4.0f, scale);
+            spr.drawWideLine(mx - hw, my, mx - hw / 2, my + dip, stroke, col, pal.bg);
+            spr.drawWideLine(mx - hw / 2, my + dip, mx, my, stroke, col, pal.bg);
+            spr.drawWideLine(mx, my, mx + hw / 2, my + dip, stroke, col, pal.bg);
+            spr.drawWideLine(mx + hw / 2, my + dip, mx + hw, my, stroke, col, pal.bg);
+            break;
+        }
+    }
+}
+
+void drawDottieFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
+    const int16_t offX = sc(p.pose.eyeOffsetX * 16.0f, faceScale);
+    const int16_t offY = sc(p.pose.eyeOffsetY * 12.0f, faceScale);
+    const int16_t bounceY = sc(p.pose.bounceY * 14.0f, faceScale);
+
+    const int16_t eyeSpread = sc(32.0f, faceScale);
+    const int16_t ew = scMin1(30.0f * p.pose.eyeScaleX, faceScale);
+    const int16_t eh = scMin1(36.0f * p.pose.eyeScaleY, faceScale);
+    const int16_t eyeRadius = scMin1(10.0f, faceScale);
+
+    const int16_t leftEyeX = faceCx - eyeSpread + offX;
+    const int16_t rightEyeX = faceCx + eyeSpread + offX;
+    const int16_t eyeY = faceCy - sc(8.0f, faceScale) + offY + bounceY;
+
+    const uint16_t eyeColor = (p.state == ReactionState::HardBrake) ? pal.alert : pal.eye;
+
+    drawEye(spr, leftEyeX, eyeY, ew, eh, eyeRadius,
+            p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
+    drawEye(spr, rightEyeX, eyeY, ew, eh, eyeRadius,
+            p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
+
+    // Blush cheeks on happy/dancing/curious states
+    if (p.state == ReactionState::Dancing ||
+        (p.state == ReactionState::Idle && (p.mood == IdleMood::Happy || p.mood == IdleMood::Curious))) {
+        const int16_t blushR = scMin1(6.0f, faceScale);
+        const int16_t blushY = eyeY + eh / 2 + sc(5.0f, faceScale);
+        spr.fillSmoothCircle(leftEyeX - sc(10.0f, faceScale), blushY, blushR, pal.blush, pal.bg);
+        spr.fillSmoothCircle(rightEyeX + sc(10.0f, faceScale), blushY, blushR, pal.blush, pal.bg);
+    }
+
+    // Dynamic mouth
+    const int16_t mouthX = faceCx + offX / 2;
+    const int16_t mouthY = faceCy + sc(26.0f, faceScale) + offY / 2 + bounceY;
+    drawMouth(spr, mouthX, mouthY, faceScale, p, pal);
+
+    if (!drawIcons) {
+        return;
+    }
+
+    const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(faceScale)));
+    const int16_t iconBob = static_cast<int16_t>(std::lround(std::sin(static_cast<float>(nowMs % 1200u) / 1200.0f * kTwoPi) * 3.0f * faceScale));
+
+    if (p.state == ReactionState::Dancing) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
+                                 PixelIcons::kIconMusicNote, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.accent, iconScale);
+    } else if (p.state == ReactionState::HardAccel || p.state == ReactionState::HighSpeed) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
+                                 PixelIcons::kIconFlame, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.warn, iconScale);
+    } else if (p.state == ReactionState::Sleepy) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(48.0f, faceScale), faceCy - sc(56.0f, faceScale) - std::abs(iconBob),
+                                 PixelIcons::kIconZzz, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.muted, iconScale);
+    } else if (p.state == ReactionState::HardBrake ||
+               p.state == ReactionState::HardCornerLeft ||
+               p.state == ReactionState::HardCornerRight) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(54.0f, faceScale), faceCy - sc(46.0f, faceScale),
+                                 PixelIcons::kIconSweatDrop, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.accent, iconScale);
+    }
+}
+
+void drawCompanionHudRing(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+                          const PersonalityOutput& p, const SensorSnapshot& snap,
+                          const ThemePalette& pal, uint32_t nowMs) {
+    const int16_t rOut = r - scMin1(2.0f, scale);
+    const int16_t rIn = r - scMin1(10.0f, scale);
+    drawFullRingTrack(spr, cx, cy, rOut, rIn, pal.track, pal.bg);
+
+    const float intensity = clampf(p.pose.hudIntensity, 0.0f, 1.0f);
+
+    if (p.state == ReactionState::HardBrake || snap.lonG < -0.20f) {
+        const float mag = clampf(std::max(intensity, -snap.lonG), 0.15f, 1.0f);
+        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 180u - halfSpan, 180u + halfSpan, pal.alert, pal.bg, true);
+    } else if (p.state == ReactionState::HardAccel || snap.lonG > 0.20f) {
+        const float mag = clampf(std::max(intensity, snap.lonG), 0.15f, 1.0f);
+        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 360u - halfSpan, halfSpan, pal.accent, pal.bg, true);
+    } else if (p.state == ReactionState::HardCornerLeft || snap.latG < -0.20f) {
+        const float mag = clampf(std::max(intensity, -snap.latG), 0.15f, 1.0f);
+        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(18.0f + 48.0f * mag));
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 90u - halfSpan, 90u + halfSpan, pal.warn, pal.bg, true);
+    } else if (p.state == ReactionState::HardCornerRight || snap.latG > 0.20f) {
+        const float mag = clampf(std::max(intensity, snap.latG), 0.15f, 1.0f);
+        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(18.0f + 48.0f * mag));
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 270u - halfSpan, 270u + halfSpan, pal.warn, pal.bg, true);
+    } else if (p.state == ReactionState::Dancing) {
+        const uint32_t rot = (nowMs / 18u) % 360u;
+        const uint32_t span = static_cast<uint32_t>(std::lround(30.0f + 45.0f * intensity));
+        for (uint8_t seg = 0; seg < 3; ++seg) {
+            const uint32_t s = (rot + seg * 120u) % 360u;
+            const uint32_t e = (s + span) % 360u;
+            if (s != e) {
+                spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, pal.accent, pal.bg, true);
+            }
+        }
+    } else if (p.state == ReactionState::HighSpeed) {
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 110u, 250u, pal.accent, pal.bg, true);
+    } else {
+        // Gentle ambient breathing aura at top
+        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(16.0f + 24.0f * intensity));
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 180u - halfSpan, 180u + halfSpan, pal.accent, pal.bg, true);
+    }
+}
+
+void drawSpeedPill(TFT_eSprite& spr, int16_t cx, int16_t cy, float scale,
+                   const SensorSnapshot& snap, const DottieConfig& cfg, const ThemePalette& pal) {
+    if (!snap.gpsFix && !snap.simActive) {
+        return;
+    }
+
+    const bool useMph = (cfg.speedUnit == SpeedUnit::Mph);
+    const float displaySpeed = useMph ? (snap.speedKmh * 0.621371f) : snap.speedKmh;
+    const int speedInt = static_cast<int>(std::lround(std::max(0.0f, displaySpeed)));
+
+    char buf[24];
+    std::snprintf(buf, sizeof(buf), "%d %s", speedInt, useMph ? "MPH" : "KMH");
+
+    const int16_t pillW = scMin1(88.0f, scale);
+    const int16_t pillH = scMin1(24.0f, scale);
+    const int16_t pillY = cy + sc(66.0f, scale);
+    spr.fillSmoothRoundRect(cx - pillW / 2, pillY - pillH / 2, pillW, pillH, pillH / 2, pal.pillBg, pal.bg);
+
+    spr.setTextDatum(MC_DATUM);
+    spr.setTextFont(2);
+    spr.setTextSize(scale >= 1.35f ? 2 : 1);
+    spr.setTextColor(pal.text, pal.pillBg);
+    spr.drawString(buf, cx, pillY + 1);
+}
+
+void renderCompanion(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+                     const PersonalityOutput& p, const SensorSnapshot& snap,
+                     const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
+    drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
+    drawDottieFace(spr, cx, cy, scale, p, pal, nowMs, true);
+    drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
+}
+
+void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+                       const PersonalityOutput& p, const SensorSnapshot& snap,
+                       const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
+    // 270-degree arc: 45 deg (7:30) clockwise to 315 deg (4:30)
+    constexpr uint32_t kStartDeg = 45u;
+    constexpr uint32_t kEndDeg = 315u;
+    constexpr float kArcSpanDeg = 270.0f;
+
+    const int16_t rOut = r - scMin1(4.0f, scale);
+    const int16_t rIn = r - scMin1(16.0f, scale);
+    spr.drawSmoothArc(cx, cy, rOut, rIn, kStartDeg, kEndDeg, pal.track, pal.bg, true);
+
+    const bool useMph = (cfg.speedUnit == SpeedUnit::Mph);
+    const float maxSpeed = useMph ? 140.0f : 220.0f;
+    const float displaySpeed = std::max(0.0f, useMph ? (snap.speedKmh * 0.621371f) : snap.speedKmh);
+    const float ratio = clampf(displaySpeed / maxSpeed, 0.0f, 1.0f);
+    const uint32_t activeDeg = static_cast<uint32_t>(std::lround(ratio * kArcSpanDeg));
+
+    if (activeDeg > 0u) {
+        const uint16_t arcColor = (snap.speedKmh >= cfg.highwayThresholdKmh) ? pal.warn : pal.accent;
+        spr.drawSmoothArc(cx, cy, rOut, rIn, kStartDeg, kStartDeg + activeDeg, arcColor, pal.bg, true);
+    }
+
+    // Graduated tick marks around the 270-degree dial
+    const int16_t tickOuter = r - scMin1(19.0f, scale);
+    const int16_t tickInnerMajor = r - scMin1(28.0f, scale);
+    const int16_t tickInnerMinor = r - scMin1(24.0f, scale);
+    for (int deg = 45; deg <= 315; deg += 15) {
+        const bool major = ((deg - 45) % 45 == 0);
+        // TFT_eSPI angle 0 is 6 o'clock (+Y), increasing clockwise (-X at 90)
+        const float rad = static_cast<float>(deg) * kDegToRad;
+        const float sinA = -std::sin(rad);
+        const float cosA = std::cos(rad);
+        const int16_t rInner = major ? tickInnerMajor : tickInnerMinor;
+        const int16_t x0 = cx + static_cast<int16_t>(std::lround(sinA * tickOuter));
+        const int16_t y0 = cy + static_cast<int16_t>(std::lround(cosA * tickOuter));
+        const int16_t x1 = cx + static_cast<int16_t>(std::lround(sinA * rInner));
+        const int16_t y1 = cy + static_cast<int16_t>(std::lround(cosA * rInner));
+        spr.drawLine(x0, y0, x1, y1, major ? pal.text : pal.muted);
+    }
+
+    // Mini reactive Dottie face in upper-center dial
+    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, nowMs, false);
+
+    // Large crisp digital speed readout
+    char speedBuf[12];
+    const int speedInt = static_cast<int>(std::lround(displaySpeed));
+    std::snprintf(speedBuf, sizeof(speedBuf), "%d", speedInt);
+
+    spr.setTextDatum(MC_DATUM);
+    spr.setTextFont(6);
+    spr.setTextSize(scale >= 1.35f ? 2 : 1);
+    spr.setTextColor(pal.text, pal.bg);
+    spr.drawString(speedBuf, cx, cy + sc(10.0f, scale));
+
+    spr.setTextFont(2);
+    spr.setTextSize(scale >= 1.35f ? 2 : 1);
+    spr.setTextColor(pal.muted, pal.bg);
+    spr.drawString(useMph ? "MPH" : "KM/H", cx, cy + sc(38.0f, scale));
+
+    // Live G-force horizontal bar at bottom
+    const int16_t barW = scMin1(96.0f, scale);
+    const int16_t barH = scMin1(8.0f, scale);
+    const int16_t barY = cy + sc(58.0f, scale);
+    spr.fillSmoothRoundRect(cx - barW / 2, barY - barH / 2, barW, barH, barH / 2, pal.track, pal.bg);
+
+    const float gNorm = clampf(snap.latG / 1.0f, -1.0f, 1.0f);
+    const int16_t dotR = scMin1(5.0f, scale);
+    const int16_t dotX = cx + static_cast<int16_t>(std::lround(gNorm * static_cast<float>(barW / 2 - dotR)));
+    const uint16_t dotCol = (snap.lonG < -0.25f) ? pal.alert : pal.accent;
+    spr.fillSmoothCircle(dotX, barY, dotR, dotCol, pal.bg);
+
+    // GPS fix / Sim indicator icon at bottom-center
+    const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(scale)));
+    const int16_t iconW = static_cast<int16_t>(PixelIcons::kIconWidth * iconScale);
+    const int16_t iconY = cy + sc(74.0f, scale);
+    if (snap.simActive) {
+        spr.setTextFont(2);
+        spr.setTextSize(1);
+        spr.setTextColor(pal.warn, pal.bg);
+        spr.drawString("SIM", cx, iconY + sc(6.0f, scale));
+    } else {
+        const uint16_t gpsCol = snap.gpsFix ? pal.accent : pal.muted;
+        PixelIcons::drawIcon1Bit(spr, cx - iconW / 2, iconY, PixelIcons::kIconGpsSat,
+                                 PixelIcons::kIconWidth, PixelIcons::kIconHeight, gpsCol, iconScale);
+    }
+}
+
+}  // namespace
+
+void Renderer::drawBootSplash(TFT_eSprite& spr, float progress, ThemeId theme) {
+    const int16_t w = spr.width();
+    const int16_t h = spr.height();
+    const int16_t cx = w / 2;
+    const int16_t cy = h / 2;
+    const int16_t r = (w < h ? w : h) / 2;
+    const float scale = static_cast<float>(w) / 240.0f;
+
+    const float clamped = clampf(progress, 0.0f, 1.0f);
+    const ThemePalette pal = paletteFor(theme, false);
+
+    spr.fillSprite(pal.bg);
+
+    const int16_t rOut = r - scMin1(4.0f, scale);
+    const int16_t rIn = r - scMin1(11.0f, scale);
+    spr.drawSmoothArc(cx, cy, rOut, rIn, 45u, 315u, pal.track, pal.bg, true);
+
+    const uint32_t sweep = static_cast<uint32_t>(std::lround(clamped * 270.0f));
+    if (sweep > 0u) {
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 45u, 45u + sweep, pal.accent, pal.bg, true);
+    }
+
+    // Opening cute eyes as boot progresses
+    const float lidTop = clampf(1.0f - clamped * 1.15f, 0.0f, 0.95f);
+    const int16_t eyeSpread = sc(28.0f, scale);
+    const int16_t ew = scMin1(26.0f, scale);
+    const int16_t eh = scMin1(30.0f, scale);
+    const int16_t eyeY = cy - sc(12.0f, scale);
+
+    drawEye(spr, cx - eyeSpread, eyeY, ew, eh, scMin1(9.0f, scale),
+            lidTop, 0.12f, 0.0f, true, pal.eye, pal.bg, scale);
+    drawEye(spr, cx + eyeSpread, eyeY, ew, eh, scMin1(9.0f, scale),
+            lidTop, 0.12f, 0.0f, false, pal.eye, pal.bg, scale);
+
+    spr.setTextDatum(MC_DATUM);
+    spr.setTextFont(4);
+    spr.setTextSize(scale >= 1.35f ? 2 : 1);
+    spr.setTextColor(pal.text, pal.bg);
+    spr.drawString("DOTTIE", cx, cy + sc(38.0f, scale));
+}
+
+void Renderer::renderFrame(TFT_eSprite& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
+                           const DottieConfig& cfg, bool isNight, uint32_t nowMs) {
+    const int16_t w = spr.width();
+    const int16_t h = spr.height();
+    const int16_t cx = w / 2;
+    const int16_t cy = h / 2;
+    const int16_t r = (w < h ? w : h) / 2;
+    const float scale = static_cast<float>(w) / 240.0f;
+
+    const ThemePalette pal = paletteFor(cfg.theme, isNight);
+    spr.fillSprite(pal.bg);
+
+    if (cfg.mode == DisplayMode::Speedometer) {
+        renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
+    } else {
+        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
+    }
+}
