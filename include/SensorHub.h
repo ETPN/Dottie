@@ -1,0 +1,56 @@
+#pragma once
+
+#include <TinyGPSPlus.h>
+#include <cstdint>
+
+#include "BeatDetector.h"
+#include "ConfigModel.h"
+#include "ImuFilter.h"
+#include "SensorSnapshot.h"
+#include "SimulatorOverride.h"
+
+enum class ButtonAction : uint8_t {
+    None = 0,
+    ShortPress,
+    LongPress,
+    DoublePress
+};
+
+class SensorHub {
+public:
+    void begin(const DottieConfig& cfg);
+    void update(const DottieConfig& cfg, uint32_t nowMs);
+    const SensorSnapshot& snapshot() const;
+    bool calibrateImuNow(DottieConfig& cfg);
+    ButtonAction pollButton(uint32_t nowMs);
+    SimulatorOverride& simulator();
+
+private:
+    bool probeImu();
+    bool initMpu6050(uint8_t addr);
+    bool readRawImu(float& xG, float& yG, float& zG);
+    void updateImu(const DottieConfig& cfg);
+    void updateMic(const DottieConfig& cfg, uint32_t nowMs);
+    void updateGps();
+
+    ImuFilter imuFilter_;
+    BeatDetector beatDetector_;
+    SimulatorOverride simulator_;
+    TinyGPSPlus gps_;
+
+    SensorSnapshot baseSnap_{};
+    SensorSnapshot snapshot_{};
+
+    uint8_t imuAddr_ = 0;
+    uint8_t imuFailCount_ = 0;
+    uint32_t lastMicMs_ = 0;
+
+    // Button debounce & multi-action state
+    bool lastRawPressed_ = false;
+    bool stablePressed_ = false;
+    uint32_t lastDebounceMs_ = 0;
+    uint32_t pressStartMs_ = 0;
+    uint32_t lastReleaseMs_ = 0;
+    bool longPressFired_ = false;
+    bool pendingSingleClick_ = false;
+};
