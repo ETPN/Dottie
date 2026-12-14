@@ -8,16 +8,17 @@ $fn = 96;
 // --- Shared 52mm Pod Interface ---
 barrel_od        = 51.7;   // Fits standard 52mm (2-1/16") gauge pod & snap stand
 barrel_id        = 46.8;   // 2.45mm wall thickness (R = 23.4)
-bezel_od         = 64.0;   // Chamfered front bezel (clears 38.8x46.4mm PCB corners)
-bezel_len        = 8.5;
+bezel_od         = 67.0;   // Chamfered front bezel (clears 39.4mm round + 29.0x27.8mm pin tab)
+bezel_len        = 22.0;   // Deep front collar for keyhole PCB pocket + 45-deg Dupont wire bay
 total_len        = 74.0;   // Deep barrel for ESP-WROOM-32 + rear connectors
 
-// --- 1.28" GC9A01 Display Cutout & Pocket ---
+// --- 1.28" GC9A01 Display Cutout & Asymmetric Keyhole Pocket ---
 view_dia         = 32.8;   // Active area 32.4mm + 0.4mm clearance
 front_wall       = 2.4;
-pcb_w            = 38.8;   // 38.03mm PCB + clearance
-pcb_h            = 46.4;   // 45.80mm PCB + clearance
-pcb_pocket_depth = 4.2;
+pcb_dia          = 39.4;   // 38.0mm round PCB + 0.7mm radial clearance
+pcb_tab_w        = 29.0;   // 27mm 7-pin tab width + clearance
+pcb_tab_reach    = 27.8;   // 26.5mm 7-pin tab reach from LCD center + 1.3mm clearance
+pcb_pocket_depth = 4.4;
 
 // --- Dual-Deck Axial Sled ---
 sled_len         = 57.6;   // Snugly trapped when bayonet cap locks in
@@ -47,19 +48,38 @@ module dottie_128_body() {
         translate([0, 0, -0.5])
             cylinder(d1 = view_dia + 2.2, d2 = view_dia, h = front_wall + 0.5);
 
-        // Recessed front display PCB pocket
-        translate([-pcb_w / 2, -pcb_h / 2, front_wall])
-            cube([pcb_w, pcb_h, pcb_pocket_depth + 0.5]);
+        // Recessed asymmetric keyhole display PCB pocket (round LCD + 7-pin tab)
+        translate([0, 0, front_wall]) {
+            cylinder(d = pcb_dia, h = pcb_pocket_depth + 0.05);
+            translate([-pcb_tab_w / 2, -pcb_tab_reach, 0])
+                cube([pcb_tab_w, pcb_tab_reach, pcb_pocket_depth + 0.05]);
+        }
+
+        // Rear 7-pin header / Dupont wire relief bay + 45-deg support-free taper to barrel bore
+        translate([0, 0, front_wall + pcb_pocket_depth]) {
+            cylinder(d = barrel_id, h = 7.2);
+            translate([-pcb_tab_w / 2, -pcb_tab_reach, 0])
+                cube([pcb_tab_w, pcb_tab_reach, 7.2]);
+        }
+        hull() {
+            translate([0, 0, 13.95]) {
+                cylinder(d = barrel_id, h = 0.1);
+                translate([-pcb_tab_w / 2, -pcb_tab_reach, 0])
+                    cube([pcb_tab_w, pcb_tab_reach, 0.1]);
+            }
+            translate([0, 0, 21.95])
+                cylinder(d = barrel_id, h = 0.1);
+        }
 
         // Main internal barrel bore
-        translate([0, 0, front_wall + pcb_pocket_depth])
+        translate([0, 0, 22.0])
             cylinder(d = barrel_id, h = total_len);
     }
 
-    // Internal axial sled guide rails (left & right, starting behind display pocket)
-    rail_len = total_len - (front_wall + pcb_pocket_depth + 11.3);
+    // Internal axial sled guide rails (left & right, starting behind Dupont taper)
+    rail_len = 40.5;
     for (sx = [-1, 1]) {
-        translate([sx * (barrel_id / 2 - 2.2), 0, front_wall + pcb_pocket_depth + 0.2]) {
+        translate([sx * (barrel_id / 2 - 2.2), 0, 22.5]) {
             translate([-1.5, -5.4, 0])
                 cube([3.0, 2.2, rail_len]);
             translate([-1.5, 3.2, 0])

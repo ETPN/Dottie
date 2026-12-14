@@ -15,7 +15,7 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 
 | File | Build | Dimensions (mm) | Purpose |
 | :--- | :--- | :--- | :--- |
-| `dottie_128_body.stl` | 1.28" ESP32 | `64.0 × 64.0 × 74.0` | Deep 52 mm barrel, `Ø 32.8` chamfered bezel, `38.8 × 46.4` front display pocket, axial sled rails, 4 internal bayonet ledges |
+| `dottie_128_body.stl` | 1.28" ESP32 | `67.0 × 67.0 × 74.0` | Deep 52 mm barrel, `Ø 32.8` chamfered bezel, `Ø 39.4` keyhole display pocket + `29.0 × 27.8` 7-pin tab & Dupont wire relief bay, axial sled rails, 4 internal bayonet ledges |
 | `dottie_128_pcb_sled.stl` | 1.28" ESP32 | `45.0 × 19.3 × 57.6` | Dual-deck carrier: lower bay for **ESP-WROOM-32**, upper mezzanine for **MPU6050**, **WWZMDiB SD**, **MAX4466 mic**, & **12 mm buzzer** |
 | `dottie_128_rear_cap.stl` | 1.28" ESP32 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with USB cutout, MicroSD slot, `Ø 7.2` MODE button hole, GPS pass-through, acoustic slots |
 | `dottie_185_body.stl` | 1.85" S3 | `58.6 × 58.6 × 36.5` | Compact stepped 52 mm shell: `Ø 45.8` bezel, `Ø 50.6` front PCB pocket, rear chamber for `20×30 mm` 8Ω 2W speaker, bayonet ledges |
@@ -53,7 +53,7 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 ## Assembly Order
 
 ### 1.28" ESP-WROOM-32 + Breakout PCBs
-1. Seat the **1.28" GC9A01 display** face-down into the front `38.8 × 46.4 mm` pocket (`dottie_128_body`), routing its 7-pin/8-pin Dupont harness toward the rear.
+1. Seat the **1.28" GC9A01 display** face-down into the front `Ø 39.4 mm` keyhole pocket (`dottie_128_body`) with its **7-pin header tab pointing down (6 o'clock)** into the `29.0 × 27.8 mm` tab & Dupont relief bay, routing its 7-pin harness toward the rear.
 2. Load the **ESP-WROOM-32** into the lower bay of `dottie_128_pcb_sled` (pins facing inward/upward into the central bay).
 3. Mount the **MPU6050**, **WWZMDiB MicroSD**, **MAX4466/9814 mic**, and **12 mm buzzer** onto the upper mezzanine deck with double-sided foam tape or kapton tape (keep the MPU6050 flat and aligned with the car's forward/lateral axes).
 4. Slide the populated `dottie_128_pcb_sled` into the barrel's left/right axial guide rails.

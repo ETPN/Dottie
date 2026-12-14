@@ -432,6 +432,17 @@ def r_rect(th: float, hw: float, hh: float) -> float:
     return min(rc, rs)
 
 
+def r_keyhole(th: float, r_circ: float, tab_hw: float, tab_reach: float) -> float:
+    """Circular pocket centered at (0,0) merged with an asymmetric -Y rectangular pin-tab recess."""
+    s = math.sin(th)
+    if s >= -1e-6:
+        return r_circ
+    c = abs(math.cos(th))
+    r_x = tab_hw / c if c > 1e-6 else 1e6
+    r_y = tab_reach / (-s)
+    return max(r_circ, min(r_x, r_y))
+
+
 def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
     """4 internal bayonet retention ledges centered at 45, 135, 225, 315 deg (28 deg span)."""
     if depth <= 0.0:
@@ -450,14 +461,20 @@ def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
 
 
 def build_128_body() -> List[Tri]:
-    # 52mm pod barrel (51.7 OD, 46.8 ID), front bezel 64.0 OD to clear 38.8x46.4 GC9A01 PCB
+    # 52mm pod barrel (51.7 OD, 46.8 ID), front bezel 67.0 OD to clear 39.4mm round + 29.0x27.8mm 7-pin tab
     r_view = 32.8 * 0.5
-    r_bezel = 64.0 * 0.5
+    r_bezel = 67.0 * 0.5
     r_barrel_out = 51.7 * 0.5
     r_barrel_in = 46.8 * 0.5
+    r_pcb_circ = 39.4 * 0.5
+    tab_hw = 29.0 * 0.5
+    tab_reach = 27.8
 
-    def r_pcb_pocket(th: float) -> float:
-        return r_rect(th, 38.8 * 0.5, 46.4 * 0.5)
+    def r_disp_pocket(th: float) -> float:
+        return r_keyhole(th, r_pcb_circ, tab_hw, tab_reach)
+
+    def r_pin_bay(th: float) -> float:
+        return r_keyhole(th, r_barrel_in, tab_hw, tab_reach)
 
     def r_bore_with_rails(th: float) -> float:
         r = r_barrel_in
@@ -468,20 +485,21 @@ def build_128_body() -> List[Tri]:
         return r
 
     rings = [
-        (0.0,  lambda _: r_bezel - 1.2, lambda _: r_view + 1.1),
-        (2.0,  lambda _: r_bezel,       lambda _: r_view),
-        (2.4,  lambda _: r_bezel,       lambda _: r_view),
-        (2.45, lambda _: r_bezel,       r_pcb_pocket),
-        (6.6,  lambda _: r_bezel,       r_pcb_pocket),
-        (6.65, lambda _: r_bezel,       lambda _: r_barrel_in),
-        (8.5,  lambda _: r_bezel,       lambda _: r_barrel_in),
-        (8.55, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (10.0, lambda _: r_barrel_out,  r_bore_with_rails),
-        (63.0, lambda _: r_barrel_out,  r_bore_with_rails),
-        (63.2, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (69.2, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (71.6, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
-        (74.0, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (0.0,   lambda _: r_bezel - 1.2, lambda _: r_view + 1.1),
+        (2.0,   lambda _: r_bezel,       lambda _: r_view),
+        (2.4,   lambda _: r_bezel,       lambda _: r_view),
+        (2.45,  lambda _: r_bezel,       r_disp_pocket),
+        (6.8,   lambda _: r_bezel,       r_disp_pocket),
+        (6.85,  lambda _: r_bezel,       r_pin_bay),
+        (14.0,  lambda _: r_bezel,       r_pin_bay),
+        (22.0,  lambda _: r_bezel,       lambda _: r_barrel_in),
+        (22.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (22.5,  lambda _: r_barrel_out,  r_bore_with_rails),
+        (63.0,  lambda _: r_barrel_out,  r_bore_with_rails),
+        (63.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (69.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (71.6,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (74.0,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
 
@@ -854,10 +872,32 @@ def verify_fit_clearances() -> None:
     axial_clr = (74.0 - spigot_len) - (6.8 + 57.6)
     assert lock_overlap >= 1.50, f"Lock overlap too small: {lock_overlap:.3f}"
     assert axial_clr >= 1.00, f"Axial sled/cap clearance too small: {axial_clr:.3f}"
+
+    # 6. 1.28" GC9A01 keyhole display pocket, outer wall & rear 7-pin Dupont clearance
+    r_bezel = 67.0 * 0.5
+    r_pcb_circ = 39.4 * 0.5
+    tab_hw = 29.0 * 0.5
+    tab_reach = 27.8
+    min_disp_clr = 1e9
+    for i in range(360):
+        th = (2.0 * math.pi * i) / 360.0
+        pkt_r = r_keyhole(th, r_pcb_circ, tab_hw, tab_reach)
+        pcb_r = r_keyhole(th, 19.0, 13.5, 26.5)
+        min_disp_clr = min(min_disp_clr, pkt_r - pcb_r)
+        assert r_bezel - pkt_r >= 2.0, f"Bezel wall too thin at th={th:.2f}"
+    assert min_disp_clr >= 0.69, f"Display pocket clearance too tight: {min_disp_clr:.3f}"
+
+    pin_r = math.hypot(7.62, -24.5)
+    t_clear = (r_keyhole(math.atan2(-24.5, 7.62), r_barrel_in, tab_hw, tab_reach) - pin_r) / (
+        r_keyhole(math.atan2(-24.5, 7.62), r_barrel_in, tab_hw, tab_reach) - r_barrel_in
+    )
+    z_pin_clear = 14.0 + 8.0 * t_clear
+    assert z_pin_clear >= 18.5, f"Header pin hits taper too early at z={z_pin_clear:.2f}"
+
     print(
         f"[FIT OK] sled_rail>={min_sled_rail_clr:.2f}mm | sled_ledge>={min_sled_ledge_clr:.2f}mm | "
         f"cap_insert>={min_ins_clr:.2f}mm | cap_lock>={min_lock_clr:.2f}mm | "
-        f"overlap={lock_overlap:.2f}mm | axial_clr={axial_clr:.2f}mm"
+        f"disp_pkt>={min_disp_clr:.2f}mm | pin_clr_z={z_pin_clear:.1f}mm"
     )
 
 
