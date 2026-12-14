@@ -56,6 +56,17 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .prog-bg{height:10px;background:#0e131c;border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0}
 .prog-fill{height:100%;width:0%;background:var(--ok);transition:width .15s}
 #toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+.pk-item{padding:8px 0;border-top:1px solid var(--border)}
+.pk-top{display:flex;align-items:center;gap:10px}
+.pk-thumb{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#05080f;border:2px solid var(--border);flex-shrink:0;cursor:pointer}
+.pk-acts{display:flex;gap:6px;flex-shrink:0}
+.pk-acts button{padding:6px 10px;font-size:.75rem}
+.pk-prev{display:none;margin-top:8px;padding:8px;background:#0e131c;border:1px solid var(--border);border-radius:10px}
+.pk-prev.open{display:block}
+.pk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pk-cell{display:flex;flex-direction:column;align-items:center;gap:3px}
+.pk-cell img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#05080f;border:1px solid var(--border)}
+.pk-cell span{font-size:.66rem;color:var(--muted);text-transform:capitalize}
 </style>
 </head>
 <body>
@@ -527,9 +538,7 @@ async function loadConfig() {
     cStaSsid.value = curCfg.staSsid || '';
     cOtaUrl.value = curCfg.otaCheckUrl || '';
     syncSimSpeedUnit();
-  } catch (e) {} finally {
-    polling = false;
-  }
+  } catch (e) {}
 }
 
 function syncSimSpeedUnit() {
@@ -794,9 +803,7 @@ async function loadGifs() {
       const delBtn = (s.exists && !ap) ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${s.name}')">Delete</button>` : '';
       return `<div class="row"><span><b>${s.name}</b> <span class="sub">(${info})</span></span>${delBtn}</div>`;
     }).join('');
-  } catch (e) {} finally {
-    polling = false;
-  }
+  } catch (e) {}
 }
 
 async function selectPack(id) {
@@ -827,6 +834,51 @@ async function deleteActivePack() {
   }
 }
 
+let packBaseUrl = '';
+let packMap = {};
+let usePackProxy = false;
+let proxyQ = [];
+let proxyBusy = false;
+
+function packGifUrl(id, slot) {
+  if (usePackProxy) {
+    return '/api/packs/preview?id=' + encodeURIComponent(id) + '&slot=' + encodeURIComponent(slot);
+  }
+  return packBaseUrl + id + '/' + slot + '.gif';
+}
+
+function drainProxyQ() {
+  if (proxyBusy || !proxyQ.length) return;
+  proxyBusy = true;
+  const item = proxyQ.shift();
+  const done = () => { proxyBusy = false; drainProxyQ(); };
+  item.img.onload = done;
+  item.img.onerror = done;
+  item.img.src = '/api/packs/preview?id=' + encodeURIComponent(item.id) + '&slot=' + encodeURIComponent(item.slot);
+}
+
+function packImgErr(img) {
+  if (img.dataset.proxied) return;
+  img.dataset.proxied = '1';
+  usePackProxy = true;
+  proxyQ.push({img, id: img.dataset.id, slot: img.dataset.slot});
+  drainProxyQ();
+}
+
+function togglePackPreview(id) {
+  const box = document.getElementById('pkPrev_' + id);
+  const p = packMap[id];
+  if (!box || !p) return;
+  const open = box.classList.toggle('open');
+  if (open && !box.dataset.loaded) {
+    box.dataset.loaded = '1';
+    const slots = (p.slots && p.slots.length) ? p.slots : ['idle','happy','brake','accel','corner','dance','scared','surprised','chime'];
+    box.innerHTML = '<div class="pk-grid">' + slots.map(s =>
+      `<div class="pk-cell"><img src="${packGifUrl(id, s)}" data-id="${id}" data-slot="${s}" loading="lazy" alt="${s}" onerror="packImgErr(this)"><span>${s}</span></div>`
+    ).join('') + `</div><button class="primary" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${id}',packMap['${id}'].slots)">Download &amp; Install ${p.name}</button>`;
+  }
+}
+
 async function browsePacks() {
   const el = document.getElementById('ghPackList');
   el.textContent = 'Fetching ETPN/Dottie packs...';
@@ -842,12 +894,22 @@ async function browsePacks() {
       el.textContent = 'No packs found in repository.';
       return;
     }
+    packBaseUrl = j.baseUrl || 'https://raw.githubusercontent.com/ETPN/Dottie/main/packs/';
+    packMap = {};
+    proxyQ = [];
     el.innerHTML = packs.map(p => {
-      const slotsJson = JSON.stringify(p.slots || []).replace(/"/g, '&quot;');
+      packMap[p.id] = p;
       const tag = p.installed ? ' (Installed)' : '';
-      return `<div class="row" style="padding:6px 0;border-top:1px solid var(--border)">
-        <div><b>${p.name}</b><span class="sub">${tag}</span><div class="hint" style="margin:2px 0 0">${p.desc || ''}</div></div>
-        <button class="primary" style="padding:6px 10px;font-size:.75rem" onclick="installPack('${p.id}',${slotsJson})">Get</button>
+      return `<div class="pk-item">
+        <div class="pk-top">
+          <img class="pk-thumb" src="${packGifUrl(p.id, 'idle')}" data-id="${p.id}" data-slot="idle" loading="lazy" alt="${p.name}" onclick="togglePackPreview('${p.id}')" onerror="packImgErr(this)">
+          <div style="flex:1;min-width:0"><b>${p.name}</b><span class="sub">${tag}</span><div class="hint" style="margin:2px 0 0">${p.desc || ''}</div></div>
+          <div class="pk-acts">
+            <button onclick="togglePackPreview('${p.id}')">Preview</button>
+            <button class="primary" onclick="installPack('${p.id}',packMap['${p.id}'].slots)">Get</button>
+          </div>
+        </div>
+        <div id="pkPrev_${p.id}" class="pk-prev"></div>
       </div>`;
     }).join('');
   } catch (e) {

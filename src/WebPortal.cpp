@@ -96,6 +96,7 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/gifs/upload", HTTP_POST, [this]() { handleGifUploadFinish(); }, [this]() { handleGifUpload(); });
     server_.on("/api/gifs/delete", HTTP_POST, [this]() { handleGifDelete(); });
     server_.on("/api/packs/list", HTTP_POST, [this]() { handlePacksList(); });
+    server_.on("/api/packs/preview", HTTP_GET, [this]() { handlePacksPreview(); });
     server_.on("/api/packs/install", HTTP_POST, [this]() { handlePacksInstall(); });
     server_.on("/api/packs/select", HTTP_POST, [this]() { handlePacksSelect(); });
     server_.on("/api/packs/delete", HTTP_POST, [this]() { handlePacksDelete(); });
@@ -1072,6 +1073,7 @@ void WebPortal::handlePacksList() {
     fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
     doc["ok"] = true;
     doc["connected"] = true;
+    doc["baseUrl"] = AppVersion::kDefaultPacksBaseUrl;
     JsonArray outPacks = doc["packs"].to<JsonArray>();
     JsonArrayConst inPacks = indexDoc["packs"].as<JsonArrayConst>();
     for (JsonObjectConst p : inPacks) {
@@ -1090,6 +1092,94 @@ void WebPortal::handlePacksList() {
     String out;
     serializeJson(doc, out);
     server_.send(200, "application/json", out);
+}
+
+void WebPortal::handlePacksPreview() {
+    activityFlag_ = true;
+    String idStr = server_.arg("id");
+    String slotStr = server_.hasArg("slot") ? server_.arg("slot") : String("idle");
+    if (!GifSlot::isValidPackId(idStr.c_str()) || !GifSlot::isValidSlotName(slotStr.c_str())) {
+        server_.send(400, "text/plain", "Invalid pack/slot");
+        return;
+    }
+
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+    if (fs != nullptr) {
+        char localPath[64];
+        GifSlot::formatPackGifPath(idStr.c_str(), slotStr.c_str(), localPath, sizeof(localPath));
+        if (fs->exists(localPath)) {
+            fs::File f = fs->open(localPath, "r");
+            if (f) {
+                server_.sendHeader("Cache-Control", "public, max-age=3600");
+                server_.streamFile(f, "image/gif");
+                f.close();
+                return;
+            }
+        }
+    }
+
+    if (WiFi.status() != WL_CONNECTED || !hasTlsHeap()) {
+        server_.send(503, "text/plain", "Preview unavailable");
+        return;
+    }
+
+    char url[220];
+    std::snprintf(url, sizeof(url), "%s%s/%s.gif", AppVersion::kDefaultPacksBaseUrl, idStr.c_str(), slotStr.c_str());
+
+    WiFiClientSecure tlsClient;
+    HTTPClient http;
+    if (!openHttpsGet(tlsClient, http, url, 8000u)) {
+        server_.send(502, "text/plain", "Preview connect failed");
+        return;
+    }
+
+    const int code = http.GET();
+    if (code != HTTP_CODE_OK) {
+        http.end();
+        tlsClient.stop();
+        server_.send(404, "text/plain", "Preview not found");
+        return;
+    }
+
+    const int contentLen = http.getSize();
+    WiFiClient* stream = http.getStreamPtr();
+    WiFiClient client = server_.client();
+    if (stream == nullptr || !client.connected()) {
+        http.end();
+        tlsClient.stop();
+        return;
+    }
+
+    server_.sendHeader("Cache-Control", "public, max-age=3600");
+    server_.setContentLength(contentLen > 0 ? static_cast<size_t>(contentLen) : CONTENT_LENGTH_UNKNOWN);
+    server_.send(200, "image/gif", "");
+
+    uint8_t buf[1024];
+    int remaining = contentLen;
+    uint32_t lastDataMs = millis();
+    while (client.connected() && (http.connected() || stream->available() > 0) &&
+           (remaining > 0 || remaining == -1)) {
+        const size_t avail = static_cast<size_t>(stream->available());
+        if (avail > 0u) {
+            const size_t toRead = std::min(avail, sizeof(buf));
+            const int n = stream->readBytes(buf, toRead);
+            if (n > 0) {
+                lastDataMs = millis();
+                client.write(buf, static_cast<size_t>(n));
+                if (remaining > 0) {
+                    remaining -= n;
+                }
+                yield();
+            }
+        } else {
+            if (static_cast<uint32_t>(millis() - lastDataMs) > 6000u) {
+                break;
+            }
+            delay(2);
+        }
+    }
+    http.end();
+    tlsClient.stop();
 }
 
 void WebPortal::handlePacksInstall() {

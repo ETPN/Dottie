@@ -37,6 +37,7 @@ private:
     void handleGifUpload();
     void handleGifDelete();
     void handlePacksList();
+    void handlePacksPreview();
     void handlePacksInstall();
     void handlePacksSelect();
     void handlePacksDelete();
