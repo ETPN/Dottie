@@ -28,8 +28,7 @@ bool AutoSleepTracker::update(const SensorSnapshot& snap, uint16_t autoOffMinute
     const bool hasActivity =
         snap.simActive ||
         (snap.imuPresent && (std::fabs(snap.lonG) >= 0.08f || std::fabs(snap.latG) >= 0.08f)) ||
-        (snap.gpsFix && snap.speedKmh >= 3.0f) ||
-        (snap.micPresent && (snap.musicActive || snap.micLevel >= 0.35f));
+        (snap.gpsFix && snap.speedKmh >= 3.0f);
 
     if (hasActivity) {
         lastActivityMs_ = nowMs;

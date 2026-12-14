@@ -27,6 +27,8 @@ void test_default_config_values() {
     TEST_ASSERT_EQUAL_UINT8(220, cfg.dayBrightness);
     TEST_ASSERT_EQUAL_UINT8(60, cfg.nightBrightness);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
+    TEST_ASSERT_EQUAL_HEX32(0x00E5FFu, cfg.customAccentRgb);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFu, cfg.customEyeRgb);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(0, cfg.rotation);
     TEST_ASSERT_EQUAL_UINT16(5, cfg.autoOffMinutes);
@@ -62,6 +64,8 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.apSsid[0] = '\0';
     std::memset(cfg.staSsid, 'B', sizeof(cfg.staSsid));  // unterminated buffer
     cfg.theme = static_cast<ThemeId>(99);
+    cfg.customAccentRgb = 0x12345678u;
+    cfg.customEyeRgb = 0xFFABCDEFu;
     cfg.faceStyle = static_cast<FaceStyle>(99);
     cfg.mode = static_cast<DisplayMode>(99);
     cfg.dimMode = static_cast<DimMode>(99);
@@ -82,14 +86,29 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_EQUAL_STRING("Dottie", cfg.apSsid);
     TEST_ASSERT_EQUAL_CHAR('\0', cfg.staSsid[sizeof(cfg.staSsid) - 1]);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
+    TEST_ASSERT_EQUAL_HEX32(0x345678u, cfg.customAccentRgb);
+    TEST_ASSERT_EQUAL_HEX32(0xABCDEFu, cfg.customEyeRgb);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Buddy), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
 
     cfg.autoOffMinutes = 0;
+    cfg.theme = ThemeId::Custom;
     cfg.faceStyle = FaceStyle::CustomGif;
     sanitizeConfig(cfg);
     TEST_ASSERT_EQUAL_UINT16(0, cfg.autoOffMinutes);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::Custom), static_cast<uint8_t>(cfg.theme));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::CustomGif), static_cast<uint8_t>(cfg.faceStyle));
+
+    uint32_t parsed = 0;
+    TEST_ASSERT_TRUE(parseHexRgb("#ff8800", parsed));
+    TEST_ASSERT_EQUAL_HEX32(0xFF8800u, parsed);
+    TEST_ASSERT_TRUE(parseHexRgb("00e5ff", parsed));
+    TEST_ASSERT_EQUAL_HEX32(0x00E5FFu, parsed);
+    TEST_ASSERT_FALSE(parseHexRgb("#12345", parsed));
+    TEST_ASSERT_FALSE(parseHexRgb("xyz123", parsed));
+    char hexOut[8];
+    formatHexRgb(0x12AB34u, hexOut, sizeof(hexOut));
+    TEST_ASSERT_EQUAL_STRING("#12AB34", hexOut);
 
     cfg.faceStyle = FaceStyle::Buddy;
     sanitizeConfig(cfg);
@@ -172,6 +191,19 @@ void test_auto_sleep_tracker_timeout_wake_and_rollover() {
     // Explicit notifyActivity wakes immediately
     tracker.notifyActivity(605000u);
     TEST_ASSERT_FALSE(tracker.isScreenOff());
+
+    // Ambient mic noise alone does NOT keep screen awake (strictly gyro/speedo)
+    snap.micPresent = true;
+    snap.musicActive = true;
+    snap.micLevel = 0.90f;
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 905000u));
+
+    // GPS speed >= 3 km/h wakes immediately
+    snap.gpsFix = true;
+    snap.speedKmh = 5.0f;
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 906000u));
+    snap.gpsFix = false;
+    snap.speedKmh = 0.0f;
 
     // Rollover across uint32_t max
     tracker.reset(0xFFFFFF00u);

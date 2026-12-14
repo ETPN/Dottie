@@ -47,7 +47,14 @@ uint16_t dimColor565(uint16_t color, float factor) {
     return static_cast<uint16_t>((r << 11) | (g << 5) | b);
 }
 
-ThemePalette paletteFor(ThemeId theme, bool isNight) {
+uint16_t rgb888To565(uint32_t rgb) {
+    const uint8_t r = static_cast<uint8_t>((rgb >> 16) & 0xFFu);
+    const uint8_t g = static_cast<uint8_t>((rgb >> 8) & 0xFFu);
+    const uint8_t b = static_cast<uint8_t>(rgb & 0xFFu);
+    return static_cast<uint16_t>(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+}
+
+ThemePalette paletteFor(const DottieConfig& cfg, bool isNight) {
     ThemePalette pal{};
     pal.bg = 0x0000;
     pal.track = isNight ? 0x2108 : 0x4208;
@@ -58,7 +65,7 @@ ThemePalette paletteFor(ThemeId theme, bool isNight) {
     pal.muted = isNight ? 0x528A : 0x8410;
     pal.pillBg = isNight ? 0x2108 : 0x4208;
 
-    switch (theme) {
+    switch (cfg.theme) {
         case ThemeId::JdmRed:
             pal.accent = 0xF800;
             pal.eye = 0xFBE0;
@@ -74,6 +81,10 @@ ThemePalette paletteFor(ThemeId theme, bool isNight) {
         case ThemeId::Amber:
             pal.accent = 0xFC00;
             pal.eye = 0xFFE0;
+            break;
+        case ThemeId::Custom:
+            pal.accent = rgb888To565(cfg.customAccentRgb);
+            pal.eye = rgb888To565(cfg.customEyeRgb);
             break;
         case ThemeId::CyberCyan:
         default:
@@ -568,7 +579,8 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
 }
 
 void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
-                   const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
+                   const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons,
+                   bool useCustomEye) {
     const int16_t jitterX = (p.state == ReactionState::Scared)
                               ? sc(std::sin(static_cast<float>(nowMs) * 0.055f) * 3.5f, faceScale)
                               : 0;
@@ -587,7 +599,7 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const bool isWarn = (p.state == ReactionState::Surprised);
     const uint16_t accentCol = isAlert ? pal.alert : (isWarn ? pal.warn : pal.accent);
     const uint16_t haloCol = dimColor565(accentCol, 0.50f);
-    const uint16_t coreCol = isAlert ? pal.alert : (isWarn ? pal.warn : pal.text);
+    const uint16_t coreCol = isAlert ? pal.alert : (isWarn ? pal.warn : (useCustomEye ? pal.eye : pal.text));
 
     int16_t ew = scMin1(24.0f * p.pose.eyeScaleX, faceScale);
     int16_t eh = scMin1(32.0f * p.pose.eyeScaleY, faceScale);
@@ -727,13 +739,13 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
 
 void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                     const PersonalityOutput& p, const ThemePalette& pal, FaceStyle faceStyle,
-                    uint32_t nowMs, bool drawIcons) {
+                    uint32_t nowMs, bool drawIcons, bool useCustomEye) {
     if (faceStyle == FaceStyle::Anime) {
         drawAnimeFace(spr, faceCx, faceCy, faceScale, p, pal, nowMs, drawIcons);
         return;
     }
     if (faceStyle == FaceStyle::Buddy) {
-        drawBuddyFace(spr, faceCx, faceCy, faceScale, p, pal, nowMs, drawIcons);
+        drawBuddyFace(spr, faceCx, faceCy, faceScale, p, pal, nowMs, drawIcons, useCustomEye);
         return;
     }
 
@@ -871,7 +883,8 @@ void renderCompanion(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float
     if (!gifRendered) {
         spr.fillSprite(pal.bg);
         const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
-        drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true);
+        drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true,
+                       cfg.theme == ThemeId::Custom);
     }
 
     drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
@@ -921,7 +934,8 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
 
     // Mini reactive Dottie face in upper-center dial
     const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
-    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false);
+    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
+                   cfg.theme == ThemeId::Custom);
 
     // Large crisp digital speed readout
     char speedBuf[12];
@@ -959,7 +973,7 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
 
 }  // namespace
 
-void Renderer::drawBootSplash(DottieCanvas& spr, float progress, ThemeId theme) {
+void Renderer::drawBootSplash(DottieCanvas& spr, float progress, const DottieConfig& cfg) {
     const int16_t w = spr.width();
     const int16_t h = spr.height();
     const int16_t cx = w / 2;
@@ -968,7 +982,7 @@ void Renderer::drawBootSplash(DottieCanvas& spr, float progress, ThemeId theme) 
     const float scale = static_cast<float>(w) / 240.0f;
 
     const float clamped = clampf(progress, 0.0f, 1.0f);
-    const ThemePalette pal = paletteFor(theme, false);
+    const ThemePalette pal = paletteFor(cfg, false);
 
     spr.fillSprite(pal.bg);
 
@@ -1006,7 +1020,7 @@ void Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const 
     const int16_t r = (w < h ? w : h) / 2;
     const float scale = static_cast<float>(w) / 240.0f;
 
-    const ThemePalette pal = paletteFor(cfg.theme, isNight);
+    const ThemePalette pal = paletteFor(cfg, isNight);
 
     if (cfg.mode == DisplayMode::Speedometer) {
         spr.fillSprite(pal.bg);

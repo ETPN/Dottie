@@ -80,7 +80,7 @@ void setup() {
                                    ? 1.0f
                                    : static_cast<float>(elapsed) / static_cast<float>(kSplashDurationMs);
 
-        gRenderer.drawBootSplash(gDisplay.canvas(), progress, gCfg.theme);
+        gRenderer.drawBootSplash(gDisplay.canvas(), progress, gCfg);
         gDisplay.pushFrame();
         gBuzzer.update(nowMs, gCfg.buzzerEnabled);
 

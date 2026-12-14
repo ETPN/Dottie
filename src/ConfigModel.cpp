@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 
 namespace {
@@ -47,6 +48,8 @@ DottieConfig makeDefaultConfig() {
     cfg.dayBrightness = 220;
     cfg.nightBrightness = 60;
     cfg.theme = ThemeId::CyberCyan;
+    cfg.customAccentRgb = 0x00E5FFu;
+    cfg.customEyeRgb = 0xFFFFFFu;
     cfg.faceStyle = FaceStyle::Buddy;
     cfg.rotation = 0;
     cfg.autoOffMinutes = 5;
@@ -87,9 +90,11 @@ void sanitizeConfig(DottieConfig& cfg) {
     if (static_cast<uint8_t>(cfg.dimMode) > static_cast<uint8_t>(DimMode::AutoGps)) {
         cfg.dimMode = DimMode::Manual;
     }
-    if (static_cast<uint8_t>(cfg.theme) > static_cast<uint8_t>(ThemeId::Amber)) {
+    if (static_cast<uint8_t>(cfg.theme) > static_cast<uint8_t>(ThemeId::Custom)) {
         cfg.theme = ThemeId::CyberCyan;
     }
+    cfg.customAccentRgb &= 0xFFFFFFu;
+    cfg.customEyeRgb &= 0xFFFFFFu;
     if (static_cast<uint8_t>(cfg.faceStyle) > static_cast<uint8_t>(FaceStyle::Buddy)) {
         cfg.faceStyle = FaceStyle::Buddy;
     }
@@ -120,4 +125,41 @@ void sanitizeConfig(DottieConfig& cfg) {
 
     cfg.micSensitivity = clampFloat(cfg.micSensitivity, 0.2f, 3.0f, 1.0f);
     cfg.highwayThresholdKmh = clampFloat(cfg.highwayThresholdKmh, 30.0f, 250.0f, 96.5f);
+}
+
+bool parseHexRgb(const char* str, uint32_t& outRgb) {
+    if (str == nullptr) {
+        return false;
+    }
+    if (str[0] == '#') {
+        ++str;
+    }
+    if (std::strlen(str) != 6u) {
+        return false;
+    }
+    uint32_t val = 0;
+    for (size_t i = 0; i < 6u; ++i) {
+        const char ch = str[i];
+        uint32_t nibble = 0;
+        if (ch >= '0' && ch <= '9') {
+            nibble = static_cast<uint32_t>(ch - '0');
+        } else if (ch >= 'a' && ch <= 'f') {
+            nibble = static_cast<uint32_t>(ch - 'a' + 10);
+        } else if (ch >= 'A' && ch <= 'F') {
+            nibble = static_cast<uint32_t>(ch - 'A' + 10);
+        } else {
+            return false;
+        }
+        val = (val << 4) | nibble;
+    }
+    outRgb = val & 0xFFFFFFu;
+    return true;
+}
+
+void formatHexRgb(uint32_t rgb, char* out, size_t outSize) {
+    if (out == nullptr || outSize == 0u) {
+        return;
+    }
+    const uint32_t masked = rgb & 0xFFFFFFu;
+    std::snprintf(out, outSize, "#%06X", static_cast<unsigned>(masked));
 }

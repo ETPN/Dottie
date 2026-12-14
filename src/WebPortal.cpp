@@ -154,6 +154,11 @@ void WebPortal::handleGetConfig() {
     doc["dayBrightness"] = cfg_->dayBrightness;
     doc["nightBrightness"] = cfg_->nightBrightness;
     doc["theme"] = static_cast<uint8_t>(cfg_->theme);
+    char hexBuf[8];
+    formatHexRgb(cfg_->customAccentRgb, hexBuf, sizeof(hexBuf));
+    doc["customAccent"] = hexBuf;
+    formatHexRgb(cfg_->customEyeRgb, hexBuf, sizeof(hexBuf));
+    doc["customEye"] = hexBuf;
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
     doc["rotation"] = cfg_->rotation;
     doc["autoOffMinutes"] = cfg_->autoOffMinutes;
@@ -227,6 +232,18 @@ void WebPortal::handlePostConfig() {
     }
     if (!doc["theme"].isNull()) {
         cfg_->theme = static_cast<ThemeId>(doc["theme"].as<uint8_t>());
+    }
+    if (!doc["customAccent"].isNull()) {
+        uint32_t rgb = 0;
+        if (parseHexRgb(doc["customAccent"].as<const char*>(), rgb)) {
+            cfg_->customAccentRgb = rgb;
+        }
+    }
+    if (!doc["customEye"].isNull()) {
+        uint32_t rgb = 0;
+        if (parseHexRgb(doc["customEye"].as<const char*>(), rgb)) {
+            cfg_->customEyeRgb = rgb;
+        }
     }
     if (!doc["faceStyle"].isNull()) {
         cfg_->faceStyle = static_cast<FaceStyle>(doc["faceStyle"].as<uint8_t>());

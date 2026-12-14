@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 enum class DisplayMode : uint8_t {
@@ -17,7 +18,8 @@ enum class ThemeId : uint8_t {
     JdmRed = 1,
     SakuraPink = 2,
     MatrixGreen = 3,
-    Amber = 4
+    Amber = 4,
+    Custom = 5
 };
 
 enum class FaceStyle : uint8_t {
@@ -45,6 +47,8 @@ struct DottieConfig {
     uint8_t dayBrightness;
     uint8_t nightBrightness;
     ThemeId theme;
+    uint32_t customAccentRgb;
+    uint32_t customEyeRgb;
     FaceStyle faceStyle;
     uint8_t rotation;
     uint16_t autoOffMinutes;
@@ -68,3 +72,5 @@ struct DottieConfig {
 
 DottieConfig makeDefaultConfig();
 void sanitizeConfig(DottieConfig& cfg);
+bool parseHexRgb(const char* str, uint32_t& outRgb);
+void formatHexRgb(uint32_t rgb, char* out, size_t outSize);

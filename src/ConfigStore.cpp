@@ -39,6 +39,8 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.dayBrightness = prefs.getUChar("dayBri", cfg.dayBrightness);
     cfg.nightBrightness = prefs.getUChar("nightBri", cfg.nightBrightness);
     cfg.theme = static_cast<ThemeId>(prefs.getUChar("theme", static_cast<uint8_t>(cfg.theme)));
+    cfg.customAccentRgb = prefs.getUInt("cusAcc", cfg.customAccentRgb);
+    cfg.customEyeRgb = prefs.getUInt("cusEye", cfg.customEyeRgb);
     cfg.faceStyle = static_cast<FaceStyle>(prefs.getUChar("faceSty", static_cast<uint8_t>(cfg.faceStyle)));
     cfg.rotation = prefs.getUChar("rot", cfg.rotation);
     cfg.autoOffMinutes = prefs.getUShort("autoOff", cfg.autoOffMinutes);
@@ -85,6 +87,8 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     prefs.putUChar("dayBri", clean.dayBrightness);
     prefs.putUChar("nightBri", clean.nightBrightness);
     prefs.putUChar("theme", static_cast<uint8_t>(clean.theme));
+    prefs.putUInt("cusAcc", clean.customAccentRgb);
+    prefs.putUInt("cusEye", clean.customEyeRgb);
     prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle));
     prefs.putUChar("rot", clean.rotation);
     prefs.putUShort("autoOff", clean.autoOffMinutes);

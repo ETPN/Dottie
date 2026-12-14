@@ -166,7 +166,21 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="2">Sakura Pink</option>
         <option value="3">Matrix Green</option>
         <option value="4">Amber</option>
+        <option value="5">Custom Colors</option>
       </select>
+    </div>
+    <div class="field" id="customColorRow">
+      <div class="field-head"><span>Custom Colors (Accent / Eyes)</span></div>
+      <div class="btn-grid">
+        <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
+          <span class="sub">Accent</span>
+          <input type="color" id="cCustomAcc" value="#00e5ff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5'">
+        </label>
+        <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
+          <span class="sub">Eyes</span>
+          <input type="color" id="cCustomEye" value="#ffffff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5'">
+        </label>
+      </div>
     </div>
     <div class="field">
       <div class="field-head"><span>Night Dimming</span></div>
@@ -402,6 +416,8 @@ async function loadConfig() {
     curCfg = await r.json();
     document.getElementById('cFace').value = curCfg.faceStyle ?? 3;
     cTheme.value = curCfg.theme;
+    cCustomAcc.value = curCfg.customAccent || '#00e5ff';
+    cCustomEye.value = curCfg.customEye || '#ffffff';
     cDimMode.value = curCfg.dimMode;
     cDayBri.value = curCfg.dayBrightness; lblDayBri.textContent = curCfg.dayBrightness;
     cNightBri.value = curCfg.nightBrightness; lblNightBri.textContent = curCfg.nightBrightness;
@@ -460,6 +476,8 @@ function saveConfig() {
   const payload = {
     faceStyle: Number(document.getElementById('cFace').value),
     theme: Number(cTheme.value),
+    customAccent: cCustomAcc.value,
+    customEye: cCustomEye.value,
     dimMode: Number(cDimMode.value),
     dayBrightness: Number(cDayBri.value),
     nightBrightness: Number(cNightBri.value),
