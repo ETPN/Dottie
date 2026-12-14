@@ -203,14 +203,14 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
                     beatPop = 1.0f - (static_cast<float>(sinceBeat) / 180.0f);
                 }
             }
-            target.eyeOffsetX = sway * 0.22f;
+            target.eyeOffsetX = sway * 0.14f;
             target.eyeOffsetY = -0.05f * beatPop;
-            target.eyeScaleX = 1.05f + 0.10f * beatPop;
-            target.eyeScaleY = 1.02f + 0.12f * beatPop;
-            target.lidTop = 0.02f;
-            target.lidBottom = 0.22f;
-            target.lidTilt = 0.12f * sway;
-            target.bounceY = -0.35f * beatPop + 0.12f * std::cos(phase * kTwoPi);
+            target.eyeScaleX = 1.05f + 0.08f * beatPop;
+            target.eyeScaleY = 1.02f + 0.10f * beatPop;
+            target.lidTop = 0.0f;
+            target.lidBottom = 0.36f;
+            target.lidTilt = 0.08f * sway;
+            target.bounceY = -0.38f * beatPop - 0.18f * std::fabs(std::sin(phase * kTwoPi));
             target.hudIntensity = 0.65f + 0.35f * beatPop;
             break;
         }

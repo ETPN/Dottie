@@ -162,8 +162,26 @@ void drawEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, 
     }
 }
 
+void drawDanceEqualizer(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
+                        float intensity, uint32_t nowMs, uint16_t color, uint16_t bgColor) {
+    constexpr int kBars = 5;
+    static constexpr float kWeights[kBars] = {0.55f, 0.85f, 1.0f, 0.85f, 0.55f};
+    const int16_t bw = scMin1(5.0f, scale);
+    const int16_t gap = scMin1(4.5f, scale);
+    const int16_t totalW = kBars * bw + (kBars - 1) * gap;
+    const int16_t startX = cx - totalW / 2;
+    const float energy = 0.45f + 0.55f * clampf(intensity, 0.0f, 1.0f);
+    const float tSec = static_cast<float>(nowMs) * 0.011f;
+    for (int i = 0; i < kBars; ++i) {
+        const float wave = 0.25f + 0.75f * std::fabs(std::sin(tSec + static_cast<float>(i) * 1.15f));
+        const int16_t bh = scMin1((5.0f + wave * 17.0f * kWeights[i]) * energy, scale);
+        const int16_t bx = startX + i * (bw + gap);
+        spr.fillSmoothRoundRect(bx, cy - bh / 2, bw, bh, std::max<int16_t>(1, bw / 2), color, bgColor);
+    }
+}
+
 void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
-               const ThemePalette& pal) {
+               const ThemePalette& pal, uint32_t nowMs) {
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
     const uint16_t col = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
                              ? pal.alert
@@ -194,8 +212,10 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
                                  pal.bg, col);
             break;
         }
-        case ReactionState::HardAccel:
-        case ReactionState::Dancing: {
+        case ReactionState::Dancing:
+            drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
+            break;
+        case ReactionState::HardAccel: {
             // Excited open smile 'D'
             const int16_t mw = scMin1(22.0f, scale);
             const int16_t mh = scMin1(10.0f + 4.0f * p.pose.hudIntensity, scale);
@@ -444,7 +464,7 @@ void drawAnimeOpenEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t irisOff
 }
 
 void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
-                    const ThemePalette& pal, uint16_t scleraCol) {
+                    const ThemePalette& pal, uint16_t scleraCol, uint32_t nowMs) {
     const uint16_t outlineCol = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
                                     ? pal.alert
                                     : (p.state == ReactionState::Surprised ? pal.warn : pal.text);
@@ -476,6 +496,11 @@ void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, cons
         spr.fillSmoothCircle(mx, my + sc(8.0f, scale), scMin1(4.5f, scale), tongueCol, cavityCol);
         spr.drawWideLine(mx - mw / 3, my - sc(3.0f, scale), mx + mw / 3, my - sc(3.0f, scale),
                          stroke, outlineCol, pal.bg);
+        return;
+    }
+
+    if (p.state == ReactionState::Dancing) {
+        drawDanceEqualizer(spr, mx, my + sc(2.0f, scale), scale, p.pose.hudIntensity, nowMs, pal.accent, pal.bg);
         return;
     }
 
@@ -599,7 +624,7 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     // Open smile / reactive anime mouth
     const int16_t mouthX = faceCx + offX / 2;
     const int16_t mouthY = faceCy + sc(29.0f, faceScale) + offY / 2 + bounceY;
-    drawAnimeMouth(spr, mouthX, mouthY, faceScale, p, pal, scleraCol);
+    drawAnimeMouth(spr, mouthX, mouthY, faceScale, p, pal, scleraCol, nowMs);
 
     if (drawIcons) {
         drawFaceIcons(spr, faceCx, faceCy, faceScale, p, pal, nowMs);
@@ -700,19 +725,7 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const float stroke = static_cast<float>(scMin1(2.5f, faceScale));
 
     if (p.state == ReactionState::Dancing) {
-        constexpr int kBars = 7;
-        const int16_t bw = scMin1(4.5f, faceScale);
-        const int16_t gap = scMin1(4.0f, faceScale);
-        const int16_t totalW = kBars * bw + (kBars - 1) * gap;
-        const int16_t startX = mouthX - totalW / 2;
-        const float energy = 0.5f + 0.5f * clampf(p.pose.hudIntensity, 0.0f, 1.0f);
-        const float tSec = static_cast<float>(nowMs) * 0.009f;
-        for (int i = 0; i < kBars; ++i) {
-            const float wave = std::fabs(std::sin(tSec + static_cast<float>(i) * 0.85f));
-            const int16_t bh = scMin1((5.0f + wave * 16.0f) * energy, faceScale);
-            const int16_t bx = startX + i * (bw + gap);
-            spr.fillSmoothRoundRect(bx, mouthY - bh / 2, bw, bh, std::max<int16_t>(1, bw / 2), accentCol, pal.bg);
-        }
+        drawDanceEqualizer(spr, mouthX, mouthY, faceScale, p.pose.hudIntensity, nowMs, accentCol, pal.bg);
     } else if (p.state == ReactionState::Idle && p.mood == IdleMood::Curious) {
         const int16_t spacing = scMin1(12.0f, faceScale);
         const int16_t dotR = scMin1(3.0f, faceScale);
@@ -832,7 +845,7 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
     // Dynamic mouth
     const int16_t mouthX = faceCx + offX / 2;
     const int16_t mouthY = faceCy + sc(26.0f, faceScale) + offY / 2 + bounceY;
-    drawMouth(spr, mouthX, mouthY, faceScale, p, pal);
+    drawMouth(spr, mouthX, mouthY, faceScale, p, pal, nowMs);
 
     if (drawIcons) {
         drawFaceIcons(spr, faceCx, faceCy, faceScale, p, pal, nowMs);

@@ -325,6 +325,16 @@ class Canvas:
                     self.px[y * W + x] = replace_col
 
 
+def draw_eq5(c: Canvas, cx: int, cy: int, f: int, col: int) -> None:
+    """5-bar symmetric equalizer mouth matching Dottie's Dancing style."""
+    weights = (0.55, 0.85, 1.0, 0.85, 0.55)
+    for i, w_scale in enumerate(weights):
+        wave = 0.35 + 0.65 * abs(math.sin(f * 1.15 + i * 1.15))
+        bh = max(4, round((4.0 + wave * 12.0 * w_scale)))
+        bx = cx - 14 + i * 6
+        c.round_rect(bx, cy - bh // 2, 4, bh, 2, col)
+
+
 def make_neon_pulse(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
@@ -342,7 +352,9 @@ def make_neon_pulse(slot: str) -> List[Tuple[bytearray, int]]:
             c.round_rect(x - ew // 2, ey - eh // 2, ew, eh, 5, col)
             if eh > 8:
                 c.circle(x - 2, ey - 3, 2, 1)
-        if slot == "happy" or slot == "dance":
+        if slot == "dance":
+            draw_eq5(c, 60, 77, f, col)
+        elif slot == "happy":
             c.line(48, 76, 60, 82, 3, col)
             c.line(60, 82, 72, 76, 3, col)
         elif slot in ("brake", "scared", "surprised"):
@@ -385,6 +397,8 @@ def make_cozmo_bot(slot: str) -> List[Tuple[bytearray, int]]:
                 c.circle(x + (1 if f % 2 else -1), ey, 4, 0)
         if slot == "chime" and f % 2 == 0:
             c.text("!", 92, 42, 2, 5)
+        elif slot == "dance":
+            draw_eq5(c, 60, 81, f, col)
         c.scanlines(2, 0)
         frames.append((c.px, 110 if slot in ("dance", "scared") else 170))
     return frames
@@ -443,8 +457,10 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
         # Pink cheek blush & whiskers
         for sx in (-26, 26):
             c.rect(60 + sx - 4, 62 + by, 8, 4, 8)
-        # ':3' cat mouth
-        if slot in ("brake", "scared", "surprised"):
+        # ':3' cat mouth or 5-bar dance equalizer
+        if slot == "dance":
+            draw_eq5(c, 60, 73 + by, f, 8)
+        elif slot in ("brake", "scared", "surprised"):
             c.circle(60, 72 + by, 5, 4 if slot != "surprised" else 5)
             c.circle(60, 72 + by, 2, 0)
         else:
@@ -469,9 +485,12 @@ def make_mecha_visor(slot: str) -> List[Tuple[bytearray, int]]:
             # Angular tactical visor slits
             c.line(32 + ox, 54, 54 + ox, 62, 5, col)
             c.line(88 + ox, 54, 66 + ox, 62, 5, col)
-        # Chin vent bars
-        for i in range(-1, 2):
-            c.rect(60 + i * 10 - 3, 84, 6, 3, col if (f + i) % 2 == 0 else 13)
+        # Chin vent bars or 5-bar dance equalizer
+        if slot == "dance":
+            draw_eq5(c, 60, 84, f, col)
+        else:
+            for i in range(-1, 2):
+                c.rect(60 + i * 10 - 3, 84, 6, 3, col if (f + i) % 2 == 0 else 13)
         frames.append((c.px, 110 if slot in ("brake", "scared") else 160))
     return frames
 
@@ -488,7 +507,9 @@ def make_retro_crt(slot: str) -> List[Tuple[bytearray, int]]:
         ox = -6 if slot == "corner" else 0
         for sx in (-14, 14):
             c.round_rect(60 + sx - 5 + ox, 52 - eh // 2, 10, eh, 3, col)
-        if slot == "happy" or slot == "dance":
+        if slot == "dance":
+            draw_eq5(c, 60, 72, f, col)
+        elif slot == "happy":
             c.line(48, 70, 60, 76, 3, col)
             c.line(60, 76, 72, 70, 3, col)
         elif slot in ("scared", "surprised", "brake"):
@@ -539,10 +560,13 @@ def make_sakura_kawaii(slot: str) -> List[Tuple[bytearray, int]]:
                 c.circle(60 + sx, 52 + by, 10, 1)
                 c.circle(60 + sx, 53 + by, 7, 9 if slot != "scared" else 4)
                 c.star4(60 + sx + 2, 52 + by, 4 if f % 2 == 0 else 3, 5)
-        # Blush & cute mouth
+        # Blush & cute mouth or 5-bar dance equalizer
         for sx in (-25, 25):
             c.line(60 + sx - 4, 67 + by, 60 + sx + 4, 63 + by, 2, 8)
-        c.circle(60, 74 + by, 5 if slot in ("surprised", "scared") else 4, 8)
+        if slot == "dance":
+            draw_eq5(c, 60, 75 + by, f, 8)
+        else:
+            c.circle(60, 74 + by, 5 if slot in ("surprised", "scared") else 4, 8)
         # Floating sakura petal
         px = 26 + (f * 16) % 68
         py = 26 + (f * 7) % 20
@@ -567,9 +591,11 @@ def make_synth_shades(slot: str) -> List[Tuple[bytearray, int]]:
         c.line(rx, 58, rx + 8, 44, 3, 2 if slot != "scared" else 5)
         c.line(rx + 42, 58, rx + 50, 44, 3, 2 if slot != "scared" else 5)
         # Equalizer mouth bar
-        for i in range(-2, 3):
-            bh = 4 + ((f + abs(i)) % 3) * 4 if slot == "dance" else 4
-            c.rect(60 + i * 7 - 2, 76 - bh // 2, 4, bh, 5 if slot != "brake" else 4)
+        if slot == "dance":
+            draw_eq5(c, 60, 76, f, 5)
+        else:
+            for i in range(-2, 3):
+                c.rect(60 + i * 7 - 2, 74, 4, 4, 5 if slot != "brake" else 4)
         frames.append((c.px, 120 if slot == "dance" else 170))
     return frames
 
