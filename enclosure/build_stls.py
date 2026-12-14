@@ -432,12 +432,20 @@ def r_rect(th: float, hw: float, hh: float) -> float:
     return min(rc, rs)
 
 
-def r_with_bosses(base_r: float, th: float, boss_depth: float = 2.6, half_ang: float = 0.16) -> float:
-    for ba in (math.pi * 0.25, math.pi * 0.75, math.pi * 1.25, math.pi * 1.75):
+def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
+    """4 internal bayonet retention ledges centered at 20, 110, 200, 290 deg (28 deg span)."""
+    if depth <= 0.0:
+        return base_r
+    half_rad = math.radians(14.0)
+    trans = math.radians(2.0)
+    for deg in (20.0, 110.0, 200.0, 290.0):
+        ba = math.radians(deg)
         d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
-        if d < half_ang:
-            t = 0.5 * (1.0 + math.cos(math.pi * d / half_ang))
-            return base_r - boss_depth * t
+        if d <= half_rad:
+            return base_r - depth
+        if d < half_rad + trans:
+            t = 0.5 * (1.0 + math.cos(math.pi * (d - half_rad) / trans))
+            return base_r - depth * t
     return base_r
 
 
@@ -452,16 +460,12 @@ def build_128_body() -> List[Tri]:
         return r_rect(th, 38.8 * 0.5, 46.4 * 0.5)
 
     def r_bore_with_rails(th: float) -> float:
-        # Axial slide rails on left (pi) & right (0) walls to locate dottie_128_pcb_sled
         r = r_barrel_in
         for ra in (0.0, math.pi):
             d = abs((th - ra + math.pi) % (2.0 * math.pi) - math.pi)
             if 0.12 < d < 0.25:
                 r = min(r, r_barrel_in - 2.2)
         return r
-
-    def r_bore_rear_boss(th: float) -> float:
-        return r_with_bosses(r_barrel_in, th, boss_depth=2.8, half_ang=0.17)
 
     rings = [
         (0.0,  lambda _: r_bezel - 1.2, lambda _: r_view + 1.1),
@@ -474,32 +478,15 @@ def build_128_body() -> List[Tri]:
         (8.55, lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (10.0, lambda _: r_barrel_out,  r_bore_with_rails),
         (63.8, lambda _: r_barrel_out,  r_bore_with_rails),
-        (64.0, lambda _: r_barrel_out,  r_bore_rear_boss),
-        (74.0, lambda _: r_barrel_out,  r_bore_rear_boss),
+        (64.0, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (68.0, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (70.4, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (74.0, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
 
 
 def build_128_pcb_sled() -> List[Tri]:
-    # Dual-deck axial PCB sled extruded along Z (0..58.0mm)
-    # Cross section fits inside 46.8mm ID bore (rail span 45.8mm, R=22.9mm)
-    # Lower deck supports ESP-WROOM-32 (29.0mm wide), upper mezzanine supports GY-521 + WWZMDiB SD + Mic + Buzzer
-    outer = ensure_ccw([
-        (-16.5, -10.5), (16.5, -10.5),  # Lower bridge bottom
-        (16.5, -4.0),   (14.5, -4.0),   # Right ESP retention lip
-        (14.5, -8.2),   (-14.5, -8.2),  # Lower floor top (ESP rests here)
-        (-14.5, -4.0),  (-16.5, -4.0),  # Left ESP retention lip
-        (-16.5, -8.2),  (-19.5, -2.5),  # Left strut to rail
-        (-22.9, -2.5),  (-22.9, 2.5),   # Left barrel slide rail
-        (-19.5, 2.5),   (-19.5, 6.5),   # Left mezzanine riser
-        (-18.5, 6.5),   (-18.5, 9.0),   # Upper mezzanine top-left
-        (18.5, 9.0),    (18.5, 6.5),    # Upper mezzanine top-right
-        (19.5, 6.5),    (19.5, 2.5),    # Right mezzanine riser
-        (22.9, 2.5),    (22.9, -2.5),   # Right barrel slide rail
-        (19.5, -2.5),   (16.5, -8.2),   # Right strut back to lower deck
-    ])
-    # Wait: the outer polygon above self-touches at (-16.5, -8.2) & (16.5, -8.2) if we're not careful!
-    # Keep struts cleanly separated by 2mm from the lower floor!
     outer = ensure_ccw([
         (-16.8, -10.5), (16.8, -10.5),
         (16.8, -2.5),   (22.9, -2.5),
@@ -508,140 +495,199 @@ def build_128_pcb_sled() -> List[Tri]:
         (-18.5, 2.5),   (-22.9, 2.5),
         (-22.9, -2.5),  (-16.8, -2.5),
     ])
-    # Single central hollow window for ESP-WROOM-32 + header pins + upper mezzanine air gap
     esp_bay = ensure_cw([
         (-14.6, -8.2), (-14.6, 6.4),
         (14.6, 6.4),   (14.6, -8.2),
     ])
-    return extrude_2d(outer, [esp_bay], 0.0, 58.0, axis="z")
+    return extrude_2d(outer, [esp_bay], 0.0, 57.6, axis="z")
+
+
+def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
+    """
+    Build a single watertight 2-manifold bayonet twist-lock rear cap (z = 0..9.6mm).
+    Inner port plate (r <= 18.6, z = 0..3.6) stitches cleanly to outer fluted grip +
+    4-lug 45-deg ramped bayonet sleeve (r >= 18.6, z = 0..9.6).
+    """
+    n_seg = 128
+    r_seam = 18.6
+    r_outer_base = 51.7 * 0.5
+    r_neck = 20.6
+    r_lug = 23.0
+    cap_t = 3.6
+
+    outer_plate = circle_pts(0.0, 0.0, r_seam, segs=n_seg, ccw=True)
+    holes_cw = [ensure_cw(h) for h in holes]
+    merged = merge_holes_into_outer(outer_plate, holes_cw)
+    cap_tris = ear_clip_triangulate(merged)
+
+    tris: List[Tri] = []
+    # Port plate bottom (z=0, normal -Z) and top (z=cap_t, normal +Z)
+    for i0, i1, i2 in cap_tris:
+        p0, p1, p2 = merged[i0], merged[i1], merged[i2]
+        a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+        if abs(a2) <= 1e-10:
+            continue
+        tris.append(((p0[0], p0[1], cap_t), (p1[0], p1[1], cap_t), (p2[0], p2[1], cap_t)))
+        tris.append(((p0[0], p0[1], 0.0), (p2[0], p2[1], 0.0), (p1[0], p1[1], 0.0)))
+
+    # Side walls ONLY for the internal port holes (z = 0..cap_t)
+    for hloop in holes_cw:
+        m = len(hloop)
+        for i in range(m):
+            a = hloop[i]
+            b = hloop[(i + 1) % m]
+            a0, b0 = (a[0], a[1], 0.0), (b[0], b[1], 0.0)
+            a1, b1 = (a[0], a[1], cap_t), (b[0], b[1], cap_t)
+            tris.append((a0, b0, b1))
+            tris.append((a0, b1, a1))
+
+    # Outer fluted grip + 4-lug bayonet sleeve (z = 0..9.6)
+    def r_grip(th: float) -> float:
+        return r_outer_base + 0.45 * math.cos(12.0 * th)
+
+    def r_lug_profile(th: float, radial_extra: float) -> float:
+        half_rad = math.radians(13.0)
+        trans = math.radians(1.5)
+        for deg in (65.0, 155.0, 245.0, 335.0):
+            ba = math.radians(deg)
+            d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
+            if d <= half_rad:
+                return r_neck + radial_extra
+            if d < half_rad + trans:
+                t = 0.5 * (1.0 + math.cos(math.pi * (d - half_rad) / trans))
+                return r_neck + radial_extra * t
+        return r_neck
+
+    sleeve_rings = [
+        (0.0, r_grip),
+        (cap_t, r_grip),
+        (cap_t + 0.05, lambda _: r_neck),
+        (cap_t + 1.2,  lambda _: r_neck),
+        (cap_t + 3.6,  lambda th: r_lug_profile(th, r_lug - r_neck)),
+        (cap_t + 6.0,  lambda th: r_lug_profile(th, r_lug - r_neck)),
+    ]
+
+    thetas = [(2.0 * math.pi * i) / n_seg for i in range(n_seg)]
+    s_loops: List[List[Vec3]] = []
+    for z, r_fn in sleeve_rings:
+        ring: List[Vec3] = []
+        for th in thetas:
+            ro = r_fn(th)
+            ring.append((ro * math.cos(th), ro * math.sin(th), z))
+        s_loops.append(ring)
+
+    # Seam circle at r_seam for z=0.0, z=cap_t, and top of spigot z=cap_t+6.0
+    seam_bot = [(r_seam * math.cos(th), r_seam * math.sin(th), 0.0) for th in thetas]
+    seam_mid = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t) for th in thetas]
+    seam_top = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t + 6.0) for th in thetas]
+
+    # Sleeve outer wall
+    for j in range(len(s_loops) - 1):
+        r0, r1 = s_loops[j], s_loops[j + 1]
+        for i in range(n_seg):
+            ni = (i + 1) % n_seg
+            tris.append((r0[i], r0[ni], r1[ni]))
+            tris.append((r0[i], r1[ni], r1[i]))
+
+    # Inner spigot bore wall (z = cap_t .. cap_t + 6.0, facing inward)
+    for i in range(n_seg):
+        ni = (i + 1) % n_seg
+        tris.append((seam_mid[i], seam_top[ni], seam_mid[ni]))
+        tris.append((seam_mid[i], seam_top[i], seam_top[ni]))
+
+    # Bottom ring annulus (z = 0.0, r_seam -> r_grip, normal -Z)
+    for i in range(n_seg):
+        ni = (i + 1) % n_seg
+        tris.append((seam_bot[i], seam_bot[ni], s_loops[0][ni]))
+        tris.append((seam_bot[i], s_loops[0][ni], s_loops[0][i]))
+
+    # Top spigot annulus (z = cap_t + 6.0, r_seam -> r_lug, normal +Z)
+    top_outer = s_loops[-1]
+    for i in range(n_seg):
+        ni = (i + 1) % n_seg
+        tris.append((top_outer[i], top_outer[ni], seam_top[ni]))
+        tris.append((top_outer[i], seam_top[ni], seam_top[i]))
+
+    return tris
 
 
 def build_128_rear_cap() -> List[Tri]:
-    outer = circle_pts(0.0, 0.0, 51.7 * 0.5, segs=96, ccw=True)
     holes: List[List[Vec2]] = []
-    # 4x M2.5 mounting holes on 42.0mm BCD
-    for deg in (45.0, 135.0, 225.0, 315.0):
-        a = math.radians(deg)
-        holes.append(circle_pts(21.0 * math.cos(a), 21.0 * math.sin(a), 1.4, segs=24, ccw=False))
-    # 2x M4 rear U-bracket mounting holes
-    holes.append(circle_pts(-17.0, 0.0, 2.15, segs=24, ccw=False))
-    holes.append(circle_pts(17.0, 0.0, 2.15, segs=24, ccw=False))
     # USB cable slot (bottom)
-    holes.append(rect_pts(0.0, -11.0, 13.0, 9.0, ccw=False))
+    holes.append(rect_pts(0.0, -10.0, 12.0, 8.0, ccw=False))
     # MicroSD slot access (upper-left)
-    holes.append(rect_pts(-7.5, 9.5, 15.0, 3.6, ccw=False))
+    holes.append(rect_pts(-5.5, 8.5, 14.0, 3.4, ccw=False))
     # MODE button (upper-right)
-    holes.append(circle_pts(10.5, 9.5, 3.6, segs=24, ccw=False))
+    holes.append(circle_pts(8.5, 8.5, 3.6, segs=24, ccw=False))
     # GPS pass-through (top)
-    holes.append(circle_pts(0.0, 16.5, 2.25, segs=20, ccw=False))
+    holes.append(circle_pts(0.0, 14.2, 2.25, segs=20, ccw=False))
     # Acoustic vent slots
-    for sy in (-3.0, 0.0, 3.0):
-        holes.append(rect_pts(0.0, sy, 16.0, 1.6, ccw=False))
-
-    return extrude_2d(outer, holes, 0.0, 4.5, axis="z")
+    for sy in (-2.5, 0.5, 3.5):
+        holes.append(rect_pts(0.0, sy, 15.0, 1.6, ccw=False))
+    return build_bayonet_rear_cap(holes)
 
 
 def build_185_body() -> List[Tri]:
-    # Waveshare 1.85" stepped 52mm automotive housing (58.6 bezel -> 51.7 barrel, 36.5mm deep)
     r_view = 45.8 * 0.5
     r_bezel = 58.6 * 0.5
     r_pcb = 50.6 * 0.5
     r_barrel_out = 51.7 * 0.5
     r_barrel_in = 46.8 * 0.5
 
-    def r_bore_rear_boss(th: float) -> float:
-        return r_with_bosses(r_barrel_in, th, boss_depth=2.8, half_ang=0.17)
-
     rings = [
-        (0.0,  lambda _: r_bezel - 1.2, lambda _: r_view + 1.1),
-        (2.0,  lambda _: r_bezel,       lambda _: r_view),
-        (2.2,  lambda _: r_bezel,       lambda _: r_view),
-        (2.25, lambda _: r_bezel,       lambda _: r_pcb),
-        (10.95, lambda _: r_bezel,      lambda _: r_pcb),
-        (11.0, lambda _: r_bezel,       lambda _: r_barrel_in),
-        (11.05, lambda _: r_barrel_out, lambda _: r_barrel_in),
-        (26.4, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (26.5, lambda _: r_barrel_out,  r_bore_rear_boss),
-        (36.5, lambda _: r_barrel_out,  r_bore_rear_boss),
+        (0.0,   lambda _: r_bezel - 1.2, lambda _: r_view + 1.1),
+        (2.0,   lambda _: r_bezel,       lambda _: r_view),
+        (2.2,   lambda _: r_bezel,       lambda _: r_view),
+        (2.25,  lambda _: r_bezel,       lambda _: r_pcb),
+        (10.95, lambda _: r_bezel,       lambda _: r_pcb),
+        (11.0,  lambda _: r_bezel,       lambda _: r_barrel_in),
+        (11.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (26.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (30.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (32.9,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (36.5,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
 
 
 def build_185_rear_cap() -> List[Tri]:
-    outer = circle_pts(0.0, 0.0, 51.7 * 0.5, segs=96, ccw=True)
     holes: List[List[Vec2]] = []
-    for deg in (45.0, 135.0, 225.0, 315.0):
-        a = math.radians(deg)
-        holes.append(circle_pts(21.0 * math.cos(a), 21.0 * math.sin(a), 1.4, segs=24, ccw=False))
-    holes.append(circle_pts(-17.0, 0.0, 2.15, segs=24, ccw=False))
-    holes.append(circle_pts(17.0, 0.0, 2.15, segs=24, ccw=False))
     # USB-C right-angle slot (bottom)
-    holes.append(rect_pts(0.0, -12.0, 12.0, 8.0, ccw=False))
+    holes.append(rect_pts(0.0, -11.0, 12.0, 7.5, ccw=False))
     # GPS pass-through (top)
-    holes.append(circle_pts(0.0, 15.0, 2.25, segs=20, ccw=False))
+    holes.append(circle_pts(0.0, 14.0, 2.25, segs=20, ccw=False))
     # 2030 Speaker acoustic grille slots
     for sy in (-4.5, -1.5, 1.5, 4.5):
-        holes.append(rect_pts(0.0, sy, 22.0, 1.6, ccw=False))
-
-    return extrude_2d(outer, holes, 0.0, 4.5, axis="z")
+        holes.append(rect_pts(0.0, sy, 20.0, 1.6, ccw=False))
+    return build_bayonet_rear_cap(holes)
 
 
 def build_dash_stand() -> List[Tri]:
-    # Side profile in (Y, Z) extruded along X (-13.0 .. +13.0 = 26mm collar depth)
-    # Wait: if extruded along X, the bore axis is X, so base is wider along X (26mm) and Z/Y form the ring + pedestal!
-    # Wait: a 52mm barrel slips into the collar along the barrel axis; if we make the extrusion depth 26mm (collar_depth),
-    # then the base sits at the bottom (-Z or -Y), and the split-clamp ring tilts by 12 deg?
-    # Extruding along the collar bore axis gives an exact circular 52.1mm bore + 2.5mm top split + pedestal!
-    # And a 12-degree driver tilt comes from angling the flat base 12 deg relative to the collar axis:
-    # Let's extrude in (X, Y) along Z = 0..26mm? No, if Z is the collar axis, tilting the base tilts in X-Z or Y-Z.
-    # Instead: keep the collar bore at 12 deg in Y-Z, and extrude the Y-Z side profile along X (-24..+24mm? No, bore is round!).
-    # Wait: if bore is round in X-Y, then rotating by 12 deg in Y-Z simply rotates the vertices of a vertical extrusion!
-    # Let's build the straight split-clamp collar + pedestal extruded along Z (0..28mm), then apply a clean 12-deg shear/pedestal angle at the bottom base so the base sits flat at Z=0? Even simpler:
-    # Build straight split-clamp ring + tall neck extruded along the barrel axis (0..26mm), and slice/clamp base flat at Y=0? No, let's check:
-    # A 12 deg upward tilt means the barrel axis is pitched 12 deg up from the flat dashboard!
-    # If the collar is 26mm deep along the barrel axis, its outer/inner profile in (X, Y) is constant along its 26mm length,
-    # and the flat dash base at the bottom is just the bottom of the pedestal pitched 12 deg!
-    # Let's build the collar + neck along barrel-local Z in [-13, +13], transform to world:
-    # world_y = local_y * cos(12) - local_z * sin(12)
-    # world_z = local_y * sin(12) + local_z * cos(12)
-    # Wait: if we transform only the collar, the bottom base wouldn't be horizontal unless we keep it simple:
-    # Let's make the pedestal flare downward and sit flat on a 12-degree angled wedge, OR extrude the 2D (X, Y) cross-section along Z (26mm deep) with an integrated 12-deg angled base? Wait: in 2D (X, Y) extrusion along Z, a flat bottom in Y is parallel to the barrel axis (0 deg tilt).
-    # To get a true 12-degree upward tilt on the dash, we can tilt the Z-layers linearly:
-    # At each local Z slice, shift Y? No, shearing a circle makes an ellipse!
-    # Better: build the collar + pedestal with Z = local barrel axis, and give the bottom foot a 12-deg ramp! Wait: if the foot is a 12-deg ramp along Z (`y_bottom(z)`), a 26mm deep stand with 12 deg tilt only drops `26 * tan(12 deg) = 5.5 mm` from front to back!
-    # YES! A custom Z-modulated profile (exact same `extrude` topology as `build_profile_shell` or layered rings) where the circular bore stays 100% circular in world `(X, Y)`? Wait: if the barrel axis is tilted 12 deg relative to the dashboard, then in the barrel's own coordinate frame (`Z` = barrel axis), the dashboard plane is simply tilted by `12 deg` (`y_dash(z) = y0 - z * tan(12 deg)`), which means the circular collar stays an **EXACT 100% round circle** in `(X, Y)` while the pedestal foot meets the dashboard flat at `12 deg`!
-    # Let's verify that!
-    # Take the 2D cross-section of the split-clamp collar + flared pedestal in `(X, Y)`, and extrude it from `z = 0` to `z = 26.0`, where the bottom two vertices (`base_left`, `base_right`) have `y_base(z) = -38.0 - (26.0 - z) * math.tan(math.radians(12.0))`!
-    # Wait: when you rotate the finished mesh by `-12 deg` around `X`, the bottom foot becomes **dead flat on Z=0** (the print bed / dashboard!) and the circular 52.1mm bore tilts **upward by +12 degrees** toward the driver, remaining an **exact circle** perpendicular to the barrel axis!
-    # That is mathematically clean, zero-boolean, 100% watertight 2-manifold, and prints flat on the bed!
-
-    r_in = 52.1 * 0.5
-    r_out = 59.5 * 0.5
+    """Tool-free snap-in 275-deg C-clip cradle (51.6mm ID, 85-deg top opening, 12-deg tilt)."""
+    r_in = 51.6 * 0.5
+    r_out = 59.2 * 0.5
     tilt_rad = math.radians(12.0)
     depth = 26.0
     tan_t = math.tan(tilt_rad)
+    half_open = math.radians(42.5)  # 85-deg top snap opening
 
-    # Build 2D cross-section in (X, Y) at a given z (only bottom foot Y changes with z!)
     def make_section(z_val: float) -> List[Vec2]:
         y_foot = -37.0 - (depth - z_val) * tan_t
         pts: List[Vec2] = []
-        gap_half = 1.25
-        ear_half_w = 7.5
-        a_ear_l = math.pi * 0.5 + math.asin(ear_half_w / r_out)
-        a_ear_r = math.pi * 0.5 - math.asin(ear_half_w / r_out)
-        ai_r = math.pi * 0.5 - math.asin(gap_half / r_in)
-        ai_l = math.pi * 0.5 + math.asin(gap_half / r_in)
+        a_top_l = math.pi * 0.5 + half_open
+        a_top_r = math.pi * 0.5 - half_open
+        r_mid = 0.5 * (r_in + r_out)
 
-        # Trace outer perimeter CCW starting from top-left split inner lip
-        pts.append((-gap_half, r_in * math.sin(ai_l)))
-        pts.append((-gap_half, r_out + 8.5))
-        pts.append((-ear_half_w, r_out + 8.5))
+        # Rounded/chamfered left snap tip
+        pts.append((r_in * math.cos(a_top_l), r_in * math.sin(a_top_l)))
+        pts.append((r_mid * math.cos(a_top_l - 0.04), r_mid * math.sin(a_top_l - 0.04)))
+        pts.append((r_out * math.cos(a_top_l), r_out * math.sin(a_top_l)))
 
-        # Left arc down from left ear edge (a_ear_l -> 220 deg)
+        # Left outer arc down to pedestal neck
         n_arc = 36
         a_neck_l = math.radians(220.0)
-        for i in range(n_arc + 1):
-            a = a_ear_l + (a_neck_l - a_ear_l) * (i / n_arc)
+        for i in range(1, n_arc + 1):
+            a = a_top_l + (a_neck_l - a_top_l) * (i / n_arc)
             pts.append((r_out * math.cos(a), r_out * math.sin(a)))
 
         # Flared pedestal foot (flat along y_foot)
@@ -650,22 +696,22 @@ def build_dash_stand() -> List[Tri]:
         pts.append((29.0, y_foot))
         pts.append((29.0, y_foot + 4.5))
 
-        # Right arc up from pedestal neck (320 deg -> a_ear_r + 2pi)
+        # Right outer arc up from pedestal neck
         a_neck_r = math.radians(320.0)
-        a_end_r = a_ear_r + 2.0 * math.pi
+        a_end_r = a_top_r + 2.0 * math.pi
         for i in range(n_arc + 1):
             a = a_neck_r + (a_end_r - a_neck_r) * (i / n_arc)
             pts.append((r_out * math.cos(a), r_out * math.sin(a)))
 
-        # Right ear
-        pts.append((ear_half_w, r_out + 8.5))
-        pts.append((gap_half, r_out + 8.5))
+        # Rounded/chamfered right snap tip
+        pts.append((r_mid * math.cos(a_top_r + 0.04), r_mid * math.sin(a_top_r + 0.04)))
+        pts.append((r_in * math.cos(a_top_r), r_in * math.sin(a_top_r)))
 
-        # Inner bore CW from top-right split back to top-left split (exclude final point == pts[0])
-        ai_l_cw = ai_l - 2.0 * math.pi
+        # Inner 275-deg C-clip bore CW back to left tip
+        a_in_l_cw = a_top_l - 2.0 * math.pi
         n_in = 64
-        for i in range(n_in):
-            a = ai_r + (ai_l_cw - ai_r) * (i / n_in)
+        for i in range(1, n_in):
+            a = a_top_r + (a_in_l_cw - a_top_r) * (i / n_in)
             pts.append((r_in * math.cos(a), r_in * math.sin(a)))
 
         return ensure_ccw(pts)
