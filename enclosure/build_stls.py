@@ -433,12 +433,12 @@ def r_rect(th: float, hw: float, hh: float) -> float:
 
 
 def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
-    """4 internal bayonet retention ledges centered at 20, 110, 200, 290 deg (28 deg span)."""
+    """4 internal bayonet retention ledges centered at 45, 135, 225, 315 deg (28 deg span)."""
     if depth <= 0.0:
         return base_r
     half_rad = math.radians(14.0)
     trans = math.radians(2.0)
-    for deg in (20.0, 110.0, 200.0, 290.0):
+    for deg in (45.0, 135.0, 225.0, 315.0):
         ba = math.radians(deg)
         d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
         if d <= half_rad:
@@ -463,7 +463,7 @@ def build_128_body() -> List[Tri]:
         r = r_barrel_in
         for ra in (0.0, math.pi):
             d = abs((th - ra + math.pi) % (2.0 * math.pi) - math.pi)
-            if 0.12 < d < 0.25:
+            if 0.15 < d < 0.27:
                 r = min(r, r_barrel_in - 2.2)
         return r
 
@@ -477,10 +477,10 @@ def build_128_body() -> List[Tri]:
         (8.5,  lambda _: r_bezel,       lambda _: r_barrel_in),
         (8.55, lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (10.0, lambda _: r_barrel_out,  r_bore_with_rails),
-        (63.8, lambda _: r_barrel_out,  r_bore_with_rails),
-        (64.0, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (68.0, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (70.4, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (63.0, lambda _: r_barrel_out,  r_bore_with_rails),
+        (63.2, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (69.2, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (71.6, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
         (74.0, lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
@@ -489,11 +489,11 @@ def build_128_body() -> List[Tri]:
 def build_128_pcb_sled() -> List[Tri]:
     outer = ensure_ccw([
         (-16.8, -10.5), (16.8, -10.5),
-        (16.8, -2.5),   (22.9, -2.5),
-        (22.9, 2.5),    (18.5, 2.5),
-        (18.5, 8.8),    (-18.5, 8.8),
-        (-18.5, 2.5),   (-22.9, 2.5),
-        (-22.9, -2.5),  (-16.8, -2.5),
+        (16.8, -2.2),   (22.5, -2.2),
+        (22.5, 2.2),    (17.5, 2.2),
+        (17.5, 8.8),    (-17.5, 8.8),
+        (-17.5, 2.2),   (-22.5, 2.2),
+        (-22.5, -2.2),  (-16.8, -2.2),
     ])
     esp_bay = ensure_cw([
         (-14.6, -8.2), (-14.6, 6.4),
@@ -504,16 +504,17 @@ def build_128_pcb_sled() -> List[Tri]:
 
 def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
     """
-    Build a single watertight 2-manifold bayonet twist-lock rear cap (z = 0..9.6mm).
-    Inner port plate (r <= 18.6, z = 0..3.6) stitches cleanly to outer fluted grip +
-    4-lug 45-deg ramped bayonet sleeve (r >= 18.6, z = 0..9.6).
+    Build a single watertight 2-manifold bayonet twist-lock rear cap (z = 0..11.0mm).
+    Inner port plate (r <= 18.1, z = 0..3.6) stitches cleanly to outer fluted grip +
+    4-lug 45-deg ramped bayonet sleeve (r >= 18.1, z = 0..11.0).
     """
     n_seg = 128
-    r_seam = 18.6
+    r_seam = 18.1
     r_outer_base = 51.7 * 0.5
-    r_neck = 20.6
-    r_lug = 23.0
+    r_neck = 20.3
+    r_lug = 22.8
     cap_t = 3.6
+    spigot_len = 7.4
 
     outer_plate = circle_pts(0.0, 0.0, r_seam, segs=n_seg, ccw=True)
     holes_cw = [ensure_cw(h) for h in holes]
@@ -548,7 +549,7 @@ def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
     def r_lug_profile(th: float, radial_extra: float) -> float:
         half_rad = math.radians(13.0)
         trans = math.radians(1.5)
-        for deg in (65.0, 155.0, 245.0, 335.0):
+        for deg in (45.0, 135.0, 225.0, 315.0):
             ba = math.radians(deg)
             d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
             if d <= half_rad:
@@ -562,9 +563,9 @@ def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
         (0.0, r_grip),
         (cap_t, r_grip),
         (cap_t + 0.05, lambda _: r_neck),
-        (cap_t + 1.2,  lambda _: r_neck),
-        (cap_t + 3.6,  lambda th: r_lug_profile(th, r_lug - r_neck)),
-        (cap_t + 6.0,  lambda th: r_lug_profile(th, r_lug - r_neck)),
+        (cap_t + 2.5,  lambda _: r_neck),
+        (cap_t + 5.0,  lambda th: r_lug_profile(th, r_lug - r_neck)),
+        (cap_t + spigot_len, lambda th: r_lug_profile(th, r_lug - r_neck)),
     ]
 
     thetas = [(2.0 * math.pi * i) / n_seg for i in range(n_seg)]
@@ -576,10 +577,10 @@ def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
             ring.append((ro * math.cos(th), ro * math.sin(th), z))
         s_loops.append(ring)
 
-    # Seam circle at r_seam for z=0.0, z=cap_t, and top of spigot z=cap_t+6.0
+    # Seam circle at r_seam for z=0.0, z=cap_t, and top of spigot z=cap_t+spigot_len
     seam_bot = [(r_seam * math.cos(th), r_seam * math.sin(th), 0.0) for th in thetas]
     seam_mid = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t) for th in thetas]
-    seam_top = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t + 6.0) for th in thetas]
+    seam_top = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t + spigot_len) for th in thetas]
 
     # Sleeve outer wall
     for j in range(len(s_loops) - 1):
@@ -643,8 +644,8 @@ def build_185_body() -> List[Tri]:
         (11.0,  lambda _: r_bezel,       lambda _: r_barrel_in),
         (11.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (26.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (30.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (32.9,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (31.7,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (34.1,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
         (36.5,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
@@ -767,7 +768,101 @@ def build_dash_stand() -> List[Tri]:
     return tris
 
 
+def verify_fit_clearances() -> None:
+    """Mathematically verify PCB sled & bayonet cap insertion/lock clearances."""
+    r_barrel_in = 46.8 * 0.5
+    r_neck = 20.3
+    r_lug = 22.8
+    spigot_len = 7.4
+
+    def r_bore_with_rails(th: float) -> float:
+        r = r_barrel_in
+        for ra in (0.0, math.pi):
+            d = abs((th - ra + math.pi) % (2.0 * math.pi) - math.pi)
+            if 0.15 < d < 0.27:
+                r = min(r, r_barrel_in - 2.2)
+        return r
+
+    def body_bayonet_r(th: float, depth: float) -> float:
+        # depth d = 0.0 at rear rim -> d = 4.8mm inside barrel
+        if depth <= 2.4:
+            return r_bayonet_ledges(r_barrel_in, th, 2.4)
+        if depth < 4.8:
+            t = (depth - 2.4) / 2.4
+            return r_bayonet_ledges(r_barrel_in, th, 2.4 * (1.0 - t))
+        return r_barrel_in
+
+    def cap_r(th: float, depth: float) -> float:
+        # depth d measured inward from rear rim (cap seated flush: z_cap = 3.6 + d)
+        if depth <= 2.5:
+            return r_neck
+        half_rad = math.radians(13.0)
+        trans = math.radians(1.5)
+        extra = r_lug - r_neck
+        if depth < 5.0:
+            extra *= (depth - 2.5) / 2.5
+        for deg in (45.0, 135.0, 225.0, 315.0):
+            ba = math.radians(deg)
+            d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
+            if d <= half_rad:
+                return r_neck + extra
+            if d < half_rad + trans:
+                t = 0.5 * (1.0 + math.cos(math.pi * (d - half_rad) / trans))
+                return r_neck + extra * t
+        return r_neck
+
+    # 1. Sled perimeter vs body rails & bayonet ledges
+    sled_pts = [
+        (-16.8, -10.5), (16.8, -10.5),
+        (16.8, -2.2),   (22.5, -2.2),
+        (22.5, 2.2),    (17.5, 2.2),
+        (17.5, 8.8),    (-17.5, 8.8),
+        (-17.5, 2.2),   (-22.5, 2.2),
+        (-22.5, -2.2),  (-16.8, -2.2),
+    ]
+    min_sled_rail_clr = 1e9
+    min_sled_ledge_clr = 1e9
+    for i in range(len(sled_pts)):
+        x0, y0 = sled_pts[i]
+        x1, y1 = sled_pts[(i + 1) % len(sled_pts)]
+        for k in range(32):
+            u = k / 32.0
+            x = x0 + (x1 - x0) * u
+            y = y0 + (y1 - y0) * u
+            rp = math.hypot(x, y)
+            th = math.atan2(y, x)
+            min_sled_rail_clr = min(min_sled_rail_clr, r_bore_with_rails(th) - rp)
+            min_sled_ledge_clr = min(min_sled_ledge_clr, r_bayonet_ledges(r_barrel_in, th, 2.4) - rp)
+    assert min_sled_rail_clr >= 0.50, f"Sled/rail clearance too tight: {min_sled_rail_clr:.3f}"
+    assert min_sled_ledge_clr >= 0.50, f"Sled/ledge clearance too tight: {min_sled_ledge_clr:.3f}"
+
+    # 2 & 3. Cap inserted at 45 deg offset & locked at 0 deg offset
+    min_ins_clr = 1e9
+    min_lock_clr = 1e9
+    for i in range(720):
+        th = (2.0 * math.pi * i) / 720.0
+        for s in range(38):
+            d = s * (spigot_len / 37.0)
+            br = body_bayonet_r(th, d)
+            min_ins_clr = min(min_ins_clr, br - cap_r(th + math.radians(45.0), d))
+            min_lock_clr = min(min_lock_clr, br - cap_r(th, d))
+    assert min_ins_clr >= 0.50, f"Cap insertion clearance too tight: {min_ins_clr:.3f}"
+    assert min_lock_clr >= 0.50, f"Cap locked clearance too tight: {min_lock_clr:.3f}"
+
+    # 4. Mechanical engagement & 5. Axial clearance
+    lock_overlap = r_lug - (r_barrel_in - 2.4)
+    axial_clr = (74.0 - spigot_len) - (6.8 + 57.6)
+    assert lock_overlap >= 1.50, f"Lock overlap too small: {lock_overlap:.3f}"
+    assert axial_clr >= 1.00, f"Axial sled/cap clearance too small: {axial_clr:.3f}"
+    print(
+        f"[FIT OK] sled_rail>={min_sled_rail_clr:.2f}mm | sled_ledge>={min_sled_ledge_clr:.2f}mm | "
+        f"cap_insert>={min_ins_clr:.2f}mm | cap_lock>={min_lock_clr:.2f}mm | "
+        f"overlap={lock_overlap:.2f}mm | axial_clr={axial_clr:.2f}mm"
+    )
+
+
 def main() -> None:
+    verify_fit_clearances()
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stl")
     parts = [
         ("dottie_128_body", build_128_body()),

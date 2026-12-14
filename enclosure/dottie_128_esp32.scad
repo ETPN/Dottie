@@ -1,5 +1,5 @@
 // Dottie 1.28" (GC9A01 + ESP-WROOM-32 + Breakout PCBs) 52mm Gauge Shell
-// Tool-free 4-lug 30-deg bayonet twist-lock rear cap + slide-in PCB sled.
+// Tool-free 4-lug 45-deg bayonet twist-lock rear cap + slide-in PCB sled.
 // All dimensions in millimeters.
 
 part = "assembly"; // "assembly" | "body" | "sled" | "rear_cap"
@@ -21,7 +21,7 @@ pcb_pocket_depth = 4.2;
 
 // --- Dual-Deck Axial Sled ---
 sled_len         = 57.6;   // Snugly trapped when bayonet cap locks in
-sled_rail_w      = 45.8;   // 0.5mm radial clearance inside 46.8mm ID
+sled_rail_w      = 45.0;   // 0.9mm radial clearance inside 46.8mm ID
 esp_w            = 29.0;   // ESP-WROOM-32 width
 deck_gap         = 15.5;   // Clearance above lower deck for ESP32 + headers
 
@@ -57,27 +57,27 @@ module dottie_128_body() {
     }
 
     // Internal axial sled guide rails (left & right, starting behind display pocket)
-    rail_len = total_len - (front_wall + pcb_pocket_depth + 10.5);
+    rail_len = total_len - (front_wall + pcb_pocket_depth + 11.3);
     for (sx = [-1, 1]) {
         translate([sx * (barrel_id / 2 - 2.2), 0, front_wall + pcb_pocket_depth + 0.2]) {
-            translate([-1.5, -5.5, 0])
+            translate([-1.5, -5.4, 0])
                 cube([3.0, 2.2, rail_len]);
-            translate([-1.5, 3.3, 0])
+            translate([-1.5, 3.2, 0])
                 cube([3.0, 2.2, rail_len]);
         }
     }
 
-    // 4x internal bayonet retention ledges (20, 110, 200, 290 deg; 28 deg span)
-    // 45-deg support-free ramp from z = total_len - 6.0 to total_len - 3.6, then solid R=21.0 to total_len
-    for (a = [20, 110, 200, 290]) {
+    // 4x internal bayonet retention ledges (45, 135, 225, 315 deg; 28 deg span)
+    // 45-deg support-free ramp from z = total_len - 4.8 to total_len - 2.4, then solid R=21.0 to total_len
+    for (a = [45, 135, 225, 315]) {
         rotate([0, 0, a - 14])
             rotate_extrude(angle = 28)
                 polygon([
-                    [23.4, total_len - 6.0],
-                    [23.6, total_len - 6.0],
+                    [23.4, total_len - 4.8],
+                    [23.6, total_len - 4.8],
                     [23.6, total_len],
                     [21.0, total_len],
-                    [21.0, total_len - 3.6]
+                    [21.0, total_len - 2.4]
                 ]);
     }
 }
@@ -87,8 +87,8 @@ module dottie_128_pcb_sled() {
     difference() {
         union() {
             for (sx = [-1, 1]) {
-                translate([sx * (rail_span / 2 - 2.0) - 2.0, -2.5, 0])
-                    cube([4.0, 5.0, sled_len]);
+                translate([sx * (rail_span / 2 - 2.0) - 2.0, -2.2, 0])
+                    cube([4.0, 4.4, sled_len]);
             }
             translate([-(esp_w / 2 + 2.2), -10.5, 0])
                 cube([esp_w + 4.4, 2.2, sled_len]);
@@ -100,8 +100,8 @@ module dottie_128_pcb_sled() {
                 translate([sx * (esp_w / 2 + 1.1) - 1.5, -8.5, sz])
                     cube([3.0, deck_gap + 2.0, 4.0]);
             }
-            translate([-18.5, deck_gap - 9.0, 0])
-                cube([37.0, 2.2, sled_len]);
+            translate([-17.5, deck_gap - 9.0, 0])
+                cube([35.0, 2.2, sled_len]);
             translate([11.5, deck_gap - 6.8, 12.0])
                 rotate([-90, 0, 0])
                     difference() {
@@ -125,23 +125,23 @@ module dottie_128_rear_cap() {
             cylinder(d = barrel_od, h = cap_t);
             // Spigot neck (clears R=21.0 body ledges)
             translate([0, 0, cap_t])
-                cylinder(r = 20.6, h = 6.0);
-            // 4x 45-deg ramped bayonet locking lugs (centered at 65, 155, 245, 335 deg; 26 deg span)
-            for (a = [65, 155, 245, 335]) {
+                cylinder(r = 20.3, h = 7.4);
+            // 4x 45-deg ramped bayonet locking lugs (centered at 45, 135, 225, 315 deg; 26 deg span)
+            for (a = [45, 135, 225, 315]) {
                 rotate([0, 0, a - 13])
                     rotate_extrude(angle = 26)
                         polygon([
-                            [18.6, cap_t + 1.2],
-                            [20.6, cap_t + 1.2],
-                            [23.0, cap_t + 3.6],
-                            [23.0, cap_t + 6.0],
-                            [18.6, cap_t + 6.0]
+                            [18.1, cap_t + 2.5],
+                            [20.3, cap_t + 2.5],
+                            [22.8, cap_t + 5.0],
+                            [22.8, cap_t + 7.4],
+                            [18.1, cap_t + 7.4]
                         ]);
             }
         }
-        // Hollow spigot bore inside R = 18.6
+        // Hollow spigot bore inside R = 18.1
         translate([0, 0, cap_t])
-            cylinder(r = 18.6, h = 7.0);
+            cylinder(r = 18.1, h = 8.4);
 
         // USB cable cutout (bottom)
         translate([-6.0, -14.0, -1])

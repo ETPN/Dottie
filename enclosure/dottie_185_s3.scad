@@ -1,5 +1,5 @@
 // Dottie 1.85" (Waveshare ESP32-S3-LCD-1.85 Without Touch) Gauge Shell
-// Tool-free 4-lug 30-deg bayonet twist-lock rear cap.
+// Tool-free 4-lug 45-deg bayonet twist-lock rear cap.
 // Supports 52mm stepped automotive pod mode (default) or 60mm straight JDM pod mode.
 // All dimensions in millimeters.
 
@@ -47,16 +47,16 @@ module dottie_185_body() {
             cylinder(d = barrel_id, h = total_len);
     }
 
-    // 4x internal bayonet retention ledges (20, 110, 200, 290 deg; 28 deg span)
-    for (a = [20, 110, 200, 290]) {
+    // 4x internal bayonet retention ledges (45, 135, 225, 315 deg; 28 deg span)
+    for (a = [45, 135, 225, 315]) {
         rotate([0, 0, a - 14])
             rotate_extrude(angle = 28)
                 polygon([
-                    [r_in, total_len - 6.0],
-                    [r_in + 0.2, total_len - 6.0],
+                    [r_in, total_len - 4.8],
+                    [r_in + 0.2, total_len - 4.8],
                     [r_in + 0.2, total_len],
                     [r_in - 2.4, total_len],
-                    [r_in - 2.4, total_len - 3.6]
+                    [r_in - 2.4, total_len - 2.4]
                 ]);
     }
 }
@@ -68,22 +68,22 @@ module dottie_185_rear_cap() {
         union() {
             cylinder(d = barrel_od, h = cap_t);
             translate([0, 0, cap_t])
-                cylinder(r = r_in - 2.8, h = 6.0);
-            // 4x 45-deg ramped bayonet locking lugs (65, 155, 245, 335 deg; 26 deg span)
-            for (a = [65, 155, 245, 335]) {
+                cylinder(r = r_in - 3.1, h = 7.4);
+            // 4x 45-deg ramped bayonet locking lugs (45, 135, 225, 315 deg; 26 deg span)
+            for (a = [45, 135, 225, 315]) {
                 rotate([0, 0, a - 13])
                     rotate_extrude(angle = 26)
                         polygon([
-                            [18.6, cap_t + 1.2],
-                            [r_in - 2.8, cap_t + 1.2],
-                            [r_in - 0.4, cap_t + 3.6],
-                            [r_in - 0.4, cap_t + 6.0],
-                            [18.6, cap_t + 6.0]
+                            [r_in - 5.3, cap_t + 2.5],
+                            [r_in - 3.1, cap_t + 2.5],
+                            [r_in - 0.6, cap_t + 5.0],
+                            [r_in - 0.6, cap_t + 7.4],
+                            [r_in - 5.3, cap_t + 7.4]
                         ]);
             }
         }
         translate([0, 0, cap_t])
-            cylinder(r = 18.6, h = 7.0);
+            cylinder(r = r_in - 5.3, h = 8.4);
 
         // Bottom USB-C right-angle cable slot
         translate([-6.0, -14.75, -1])
