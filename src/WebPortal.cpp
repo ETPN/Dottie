@@ -59,6 +59,7 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/config", HTTP_POST, [this]() { handlePostConfig(); });
     server_.on("/api/calibrate", HTTP_POST, [this]() { handleCalibrate(); });
     server_.on("/api/simulate", HTTP_POST, [this]() { handleSimulate(); });
+    server_.on("/api/chime/learn", HTTP_POST, [this]() { handleChimeLearn(); });
     server_.on("/api/ota", HTTP_POST, [this]() { handleOtaFinish(); }, [this]() { handleOtaUpload(); });
     server_.on("/api/ota/check", HTTP_POST, [this]() { handleOtaCheck(); });
     server_.on("/api/gifs", HTTP_GET, [this]() { handleGetGifs(); });
@@ -117,6 +118,9 @@ void WebPortal::handleGetStatus() {
     doc["micLevel"] = snap.micLevel;
     doc["beatDetected"] = snap.beatDetected;
     doc["musicActive"] = snap.musicActive;
+    doc["chimeActive"] = snap.chimeActive;
+    doc["chimeFreqHz"] = snap.chimeFreqHz;
+    doc["chimeLearning"] = (sensors_ != nullptr) && sensors_->isChimeLearning();
 
     doc["imuPresent"] = snap.imuPresent;
     doc["gpsPresent"] = snap.gpsPresent;
@@ -169,6 +173,8 @@ void WebPortal::handleGetConfig() {
     doc["flipLat"] = cfg_->flipLat;
     doc["danceEnabled"] = cfg_->danceEnabled;
     doc["micSensitivity"] = cfg_->micSensitivity;
+    doc["chimeEnabled"] = cfg_->chimeEnabled;
+    doc["chimeFreqHz"] = cfg_->chimeFreqHz;
     doc["speedUnit"] = static_cast<uint8_t>(cfg_->speedUnit);
     doc["highwayThresholdKmh"] = cfg_->highwayThresholdKmh;
     doc["buzzerEnabled"] = cfg_->buzzerEnabled;
@@ -277,6 +283,12 @@ void WebPortal::handlePostConfig() {
     if (!doc["micSensitivity"].isNull()) {
         cfg_->micSensitivity = doc["micSensitivity"].as<float>();
     }
+    if (!doc["chimeEnabled"].isNull()) {
+        cfg_->chimeEnabled = doc["chimeEnabled"].as<bool>();
+    }
+    if (!doc["chimeFreqHz"].isNull()) {
+        cfg_->chimeFreqHz = doc["chimeFreqHz"].as<uint16_t>();
+    }
     if (!doc["speedUnit"].isNull()) {
         cfg_->speedUnit = static_cast<SpeedUnit>(doc["speedUnit"].as<uint8_t>());
     }
@@ -341,6 +353,8 @@ void WebPortal::handleSimulate() {
         sim.triggerScared(nowMs);
     } else if (std::strcmp(action, "surprised") == 0) {
         sim.triggerSurprised(nowMs);
+    } else if (std::strcmp(action, "chime") == 0) {
+        sim.triggerChime(nowMs);
     } else if (std::strcmp(action, "accel") == 0) {
         sim.triggerAccel(nowMs);
     } else if (std::strcmp(action, "left") == 0) {
@@ -364,6 +378,12 @@ void WebPortal::handleSimulate() {
         return;
     }
 
+    server_.send(200, "application/json", "{\"ok\":true}");
+}
+
+void WebPortal::handleChimeLearn() {
+    activityFlag_ = true;
+    sensors_->startChimeLearn(millis());
     server_.send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -708,6 +728,8 @@ const char* WebPortal::stateName(ReactionState state) {
         case ReactionState::HardBrake:       return "Hard Brake";
         case ReactionState::Surprised:       return "Surprised";
         case ReactionState::Scared:          return "Scared";
+        case ReactionState::ChimeParked:     return "Chime (Parked)";
+        case ReactionState::ChimeDriving:    return "Chime (Alert)";
         default:                             return "Idle";
     }
 }

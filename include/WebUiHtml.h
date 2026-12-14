@@ -131,9 +131,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <button onclick="sim('left')">Left Turn</button>
       <button onclick="sim('right')">Right Turn</button>
       <button class="primary" onclick="sim('dance')">Music Dance</button>
+      <button class="primary" onclick="sim('chime')">Car Chime</button>
       <button class="danger" onclick="sim('scared')">Scared</button>
       <button class="warn" onclick="sim('surprised')">Surprised</button>
-      <button onclick="sim('clear')">Clear</button>
+      <button style="grid-column:1 / -1" onclick="sim('clear')">Clear</button>
     </div>
   </div>
   <div class="card">
@@ -142,7 +143,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <div class="field-head"><span>Target Speed</span><b id="simSpdLbl">0 MPH</b></div>
       <input type="range" id="simSpd" min="0" max="120" value="0" oninput="onSimSpeed(this.value)">
     </div>
-    <div class="hint">Simulates GPS speed for testing Speedometer mode and High-Speed eyes at your desk.</div>
+    <div class="hint">Simulates GPS speed for Speedometer mode, High-Speed eyes, and Driving Chime (&ge;5 MPH).</div>
   </div>
 </div>
 
@@ -241,6 +242,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <div class="card">
     <h2>Audio, Mic &amp; GPS</h2>
     <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance"></div>
+    <div class="chk"><label for="cChime">Car Chime Reactions</label><input type="checkbox" id="cChime"></div>
+    <div class="field">
+      <div class="field-head"><span>Car Chime Pitch</span><b id="lblChimeHz">Auto (Any Car)</b></div>
+      <div class="btn-grid">
+        <button id="btnLearnChime" onclick="learnChime()">Learn Chime (4s)</button>
+        <button onclick="resetChimeAuto()">Reset Auto</button>
+      </div>
+      <div class="hint">Auto detects any 750–3500 Hz repeating car chime. Tap Learn while your door/dash chime is ringing to lock onto your car's pitch.</div>
+    </div>
     <div class="field">
       <div class="field-head"><span>Mic Sensitivity</span><b id="lblMic">1.0</b></div>
       <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1)">
@@ -300,6 +310,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="dance">dance (Music Beat)</option>
         <option value="scared">scared (Panic Stop)</option>
         <option value="surprised">surprised (Loud Noise)</option>
+        <option value="chime">chime (Car Chime)</option>
       </select>
     </div>
     <div class="field">
@@ -406,6 +417,11 @@ async function pollStatus() {
 
     document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
     document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'AP Only (192.168.4.1)';
+    const btnLearn = document.getElementById('btnLearnChime');
+    if (btnLearn) {
+      btnLearn.textContent = s.chimeLearning ? 'Listening...' : 'Learn Chime (4s)';
+      btnLearn.classList.toggle('active-btn', !!s.chimeLearning);
+    }
   } catch (e) {}
 }
 
@@ -429,6 +445,9 @@ async function loadConfig() {
     cFlipLon.checked = !!curCfg.flipLon;
     cFlipLat.checked = !!curCfg.flipLat;
     cDance.checked = !!curCfg.danceEnabled;
+    cChime.checked = (curCfg.chimeEnabled !== false);
+    const chz = Number(curCfg.chimeFreqHz || 0);
+    lblChimeHz.textContent = chz > 0 ? (chz + ' Hz') : 'Auto (Any Car)';
     cMicSens.value = curCfg.micSensitivity; lblMic.textContent = Number(curCfg.micSensitivity).toFixed(1);
     cUnit.value = curCfg.speedUnit;
     cHwy.value = curCfg.highwayThresholdKmh; lblHwy.textContent = curCfg.highwayThresholdKmh;
@@ -489,6 +508,7 @@ function saveConfig() {
     flipLon: cFlipLon.checked,
     flipLat: cFlipLat.checked,
     danceEnabled: cDance.checked,
+    chimeEnabled: cChime.checked,
     micSensitivity: Number(cMicSens.value),
     speedUnit: Number(cUnit.value),
     highwayThresholdKmh: Number(cHwy.value),
@@ -504,6 +524,17 @@ async function calibrateImu() {
   const r = await fetch('/api/calibrate', {method: 'POST'});
   const j = await r.json();
   toast(j.ok ? 'IMU calibrated!' : (j.error || 'Calibration failed'));
+}
+
+async function learnChime() {
+  const r = await fetch('/api/chime/learn', {method: 'POST'});
+  const j = await r.json();
+  toast(j.ok ? 'Ring your car chime now (4s)...' : 'Failed to start learn');
+  setTimeout(loadConfig, 4300);
+}
+
+function resetChimeAuto() {
+  patchConfig({chimeFreqHz: 0}, 'Chime pitch set to Auto');
 }
 
 async function sim(action, extra) {

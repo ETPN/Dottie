@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "BeatDetector.h"
+#include "ChimeDetector.h"
 #include "ImuFilter.h"
 #include "SensorSnapshot.h"
 #include "SimulatorOverride.h"
@@ -164,6 +165,56 @@ void test_simulator_override_modes_and_clear() {
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, clearedSnap.latG);
 }
 
+void test_chime_detector_detects_repeating_tone_and_rejects_noise() {
+    ChimeDetector detector;
+    uint16_t tone1000[128];
+    uint16_t tone1500[64];
+    uint16_t noise[64];
+
+    for (size_t i = 0; i < 128; ++i) {
+        const float s = std::sin(6.2831853f * 1000.0f * static_cast<float>(i) / 16000.0f);
+        tone1000[i] = static_cast<uint16_t>(2048.0f + 700.0f * s);
+    }
+    for (size_t i = 0; i < 64; ++i) {
+        const float s = std::sin(6.2831853f * 1500.0f * static_cast<float>(i) / 8000.0f);
+        tone1500[i] = static_cast<uint16_t>(2048.0f + 700.0f * s);
+        // Broadband pseudo-noise
+        const uint32_t x = static_cast<uint32_t>(i * 1103515245u + 12345u);
+        noise[i] = static_cast<uint16_t>(1800u + (x % 500u));
+    }
+
+    // Broadband noise must not trigger chime
+    for (uint32_t t = 100; t <= 1200; t += 200) {
+        ChimeResult r = detector.processBlock(noise, 64, 8000.0f, 0, 1.0f, t);
+        TEST_ASSERT_FALSE(r.chimeActive);
+    }
+
+    // Single isolated ding does not trigger until repeated
+    ChimeResult first = detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 2000u);
+    TEST_ASSERT_FALSE(first.chimeActive);
+
+    // Second ding 500 ms later triggers chimeActive
+    ChimeResult second = detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 2500u);
+    TEST_ASSERT_TRUE(second.chimeActive);
+    TEST_ASSERT_EQUAL_UINT16(1000u, second.detectedFreqHz);
+
+    // Learn mode locks onto 1500 Hz tone at 8000 Hz sample rate
+    ChimeDetector learner;
+    learner.startLearn(100u);
+    bool learned = false;
+    uint16_t learnedHz = 0;
+    for (uint32_t t = 200; t <= 1200; t += 100) {
+        ChimeResult r = learner.processBlock(tone1500, 64, 8000.0f, 0, 1.0f, t);
+        if (r.learnCompleted) {
+            learned = true;
+            learnedHz = r.learnedFreqHz;
+            break;
+        }
+    }
+    TEST_ASSERT_TRUE(learned);
+    TEST_ASSERT_EQUAL_UINT16(1500u, learnedHz);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -173,5 +224,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_beat_detector_ignores_floating_noise_and_detects_beats);
     RUN_TEST(test_simulator_override_expires_and_handles_rollover);
     RUN_TEST(test_simulator_override_modes_and_clear);
+    RUN_TEST(test_chime_detector_detects_repeating_tone_and_rejects_noise);
     return UNITY_END();
 }

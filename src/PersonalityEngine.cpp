@@ -5,6 +5,7 @@
 namespace {
 
 constexpr uint32_t kReactionHoldMs = 900u;
+constexpr uint32_t kChimeHoldMs = 2600u;
 constexpr uint32_t kSoundCooldownMs = 1500u;
 constexpr uint32_t kSleepyIdleMs = 120000u;
 constexpr uint32_t kMoodRotateMs = 1800000u;
@@ -62,7 +63,7 @@ bool PersonalityEngine::isHighGState(ReactionState state) {
 }
 
 void PersonalityEngine::updateBlink(ReactionState state, uint32_t nowMs) {
-    if (isHighGState(state) || state == ReactionState::Surprised) {
+    if (isHighGState(state) || state == ReactionState::Surprised || state == ReactionState::ChimeDriving) {
         blinking_ = false;
         return;
     }
@@ -123,6 +124,32 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
             target.lidTilt = -0.15f;
             target.bounceY = -0.12f;
             target.hudIntensity = 0.85f;
+            break;
+
+        case ReactionState::ChimeParked: {
+            const float sway = std::sin(static_cast<float>(nowMs % 900u) / 900.0f * kTwoPi);
+            target.eyeOffsetX = 0.14f;
+            target.eyeOffsetY = -0.06f;
+            target.eyeScaleX = 1.06f;
+            target.eyeScaleY = 1.12f;
+            target.lidTop = 0.0f;
+            target.lidBottom = 0.08f;
+            target.lidTilt = 0.18f;
+            target.bounceY = -0.08f * std::fabs(sway);
+            target.hudIntensity = 0.70f;
+            break;
+        }
+
+        case ReactionState::ChimeDriving:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = 0.16f;
+            target.eyeScaleX = 1.04f;
+            target.eyeScaleY = 1.08f;
+            target.lidTop = 0.12f;
+            target.lidBottom = 0.05f;
+            target.lidTilt = -0.35f;
+            target.bounceY = 0.0f;
+            target.hudIntensity = 0.90f;
             break;
 
         case ReactionState::HardBrake:
@@ -358,7 +385,8 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
     }
 
     const float micLevel = finiteOrZero(snap.micLevel);
-    const bool instantSurprised = (micLevel >= 0.85f && !snap.musicActive);
+    const bool chimeTrigger = (cfg.chimeEnabled && snap.chimeActive);
+    const bool instantSurprised = (micLevel >= 0.85f && !snap.musicActive && !chimeTrigger);
     const bool wasSurprised = surprisedHoldActive_;
     if (surprisedHoldActive_) {
         if (instantSurprised) {
@@ -379,9 +407,18 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         }
     }
 
+    const bool chimeDriving = (snap.gpsFix && speedKmh >= 8.0f);
+    if (chimeTrigger) {
+        chimeHoldActive_ = true;
+        chimeHoldState_ = chimeDriving ? ReactionState::ChimeDriving : ReactionState::ChimeParked;
+        chimeHoldStartMs_ = nowMs;
+    } else if (chimeHoldActive_ && static_cast<uint32_t>(nowMs - chimeHoldStartMs_) >= kChimeHoldMs) {
+        chimeHoldActive_ = false;
+    }
+
     const bool isMoving = snap.gpsFix && speedKmh >= 2.0f;
     const bool isDancing = cfg.danceEnabled && snap.musicActive;
-    if (holdActive_ || surprisedHoldActive_ || isMoving || isDancing) {
+    if (holdActive_ || surprisedHoldActive_ || chimeHoldActive_ || isMoving || isDancing) {
         stationarySinceMs_ = nowMs;
         sleepyLatched_ = false;
     } else if (static_cast<uint32_t>(nowMs - stationarySinceMs_) >= kSleepyIdleMs) {
@@ -392,6 +429,8 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         activeState = heldState_;
     } else if (surprisedHoldActive_) {
         activeState = ReactionState::Surprised;
+    } else if (chimeHoldActive_) {
+        activeState = chimeHoldState_;
     } else if (isDancing) {
         activeState = ReactionState::Dancing;
     } else if (snap.gpsFix && speedKmh >= highwayThresh) {

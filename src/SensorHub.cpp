@@ -37,8 +37,14 @@ constexpr float kQmiLsbPerG4g = 8192.0f;
 #endif
 constexpr uint16_t kI2cTimeoutMs = 50;
 
-constexpr uint32_t kMicIntervalMs = 25;
+#ifndef DOTTIE_BOARD_S3_185
+constexpr uint32_t kMicIntervalMs = 50;
 constexpr size_t kMicSampleCount = 64;
+constexpr uint32_t kAdcSamplePeriodUs = 125;  // 8000 Hz
+#else
+constexpr uint32_t kMicIntervalMs = 25;
+constexpr size_t kMicSampleCount = 128;
+#endif
 constexpr size_t kMaxGpsBytesPerTick = 256;
 
 constexpr uint32_t kBtnDebounceMs = 30;
@@ -175,6 +181,25 @@ ButtonAction SensorHub::pollButton(uint32_t nowMs) {
 
 SimulatorOverride& SensorHub::simulator() {
     return simulator_;
+}
+
+void SensorHub::startChimeLearn(uint32_t nowMs) {
+    chimeLearnCompleted_ = false;
+    chimeLearnedFreqHz_ = 0;
+    chimeDetector_.startLearn(nowMs);
+}
+
+bool SensorHub::isChimeLearning() const {
+    return chimeDetector_.isLearning();
+}
+
+bool SensorHub::consumeLearnedChime(uint16_t& outFreqHz) {
+    if (!chimeLearnCompleted_) {
+        return false;
+    }
+    outFreqHz = chimeLearnedFreqHz_;
+    chimeLearnCompleted_ = false;
+    return true;
 }
 
 #ifndef DOTTIE_BOARD_S3_185
@@ -417,7 +442,12 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
     uint16_t maxVal = 0;
     uint32_t sum = 0;
 
+    uint32_t nextSampleUs = micros();
     for (size_t i = 0; i < kMicSampleCount; ++i) {
+        while (static_cast<int32_t>(micros() - nextSampleUs) < 0) {
+            // Pace ADC reads at 8000 Hz for Goertzel chime detection
+        }
+        nextSampleUs += kAdcSamplePeriodUs;
         const uint16_t sample = static_cast<uint16_t>(analogRead(Pins::MIC_ADC));
         samples[i] = sample;
         if (sample < minVal) minVal = sample;
@@ -454,10 +484,20 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
         baseSnap_.micLevel = beat.level;
         baseSnap_.beatDetected = beat.beat;
         baseSnap_.musicActive = beat.musicActive;
+        const ChimeResult chime = chimeDetector_.processBlock(
+            samples, kMicSampleCount, 8000.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+        baseSnap_.chimeActive = chime.chimeActive;
+        baseSnap_.chimeFreqHz = chime.detectedFreqHz;
+        if (chime.learnCompleted) {
+            chimeLearnCompleted_ = true;
+            chimeLearnedFreqHz_ = chime.learnedFreqHz;
+        }
     } else {
         baseSnap_.micLevel = 0.0f;
         baseSnap_.beatDetected = false;
         baseSnap_.musicActive = false;
+        baseSnap_.chimeActive = false;
+        baseSnap_.chimeFreqHz = 0;
     }
 #else
     if (!s3MicReady_) {
@@ -488,6 +528,14 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
     baseSnap_.micLevel = beat.level;
     baseSnap_.beatDetected = beat.beat;
     baseSnap_.musicActive = beat.musicActive;
+    const ChimeResult chime = chimeDetector_.processBlock(
+        samples, count, 16000.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+    baseSnap_.chimeActive = chime.chimeActive;
+    baseSnap_.chimeFreqHz = chime.detectedFreqHz;
+    if (chime.learnCompleted) {
+        chimeLearnCompleted_ = true;
+        chimeLearnedFreqHz_ = chime.learnedFreqHz;
+    }
 #endif
 }
 

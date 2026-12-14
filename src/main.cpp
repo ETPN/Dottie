@@ -110,6 +110,14 @@ void loop() {
     }
     gSensors.update(gCfg, nowMs);
 
+    uint16_t learnedHz = 0;
+    if (gSensors.consumeLearnedChime(learnedHz) && learnedHz >= 750u && learnedHz <= 3500u) {
+        gCfg.chimeFreqHz = learnedHz;
+        gCfg.chimeEnabled = true;
+        gStore.save(gCfg);
+        gBuzzer.play(SoundEvent::CalibrateOk);
+    }
+
     const ButtonAction btn = gSensors.pollButton(nowMs);
     if (btn != ButtonAction::None) {
         gSleep.notifyActivity(nowMs);

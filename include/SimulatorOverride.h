@@ -11,6 +11,7 @@ public:
     void triggerCorner(float latG, uint32_t nowMs, uint32_t durationMs = 2000);
     void triggerScared(uint32_t nowMs, uint32_t durationMs = 2500);
     void triggerSurprised(uint32_t nowMs, uint32_t durationMs = 2200);
+    void triggerChime(uint32_t nowMs, uint32_t durationMs = 2800);
     void triggerDance(uint32_t nowMs, uint32_t durationMs = 6000);
     void setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs = 10000);
     void clear();
@@ -42,4 +43,8 @@ private:
     bool surprisedActive_ = false;
     uint32_t surprisedStartMs_ = 0;
     uint32_t surprisedDurationMs_ = 0;
+
+    bool chimeActive_ = false;
+    uint32_t chimeStartMs_ = 0;
+    uint32_t chimeDurationMs_ = 0;
 };

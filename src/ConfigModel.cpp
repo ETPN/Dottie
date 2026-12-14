@@ -65,6 +65,8 @@ DottieConfig makeDefaultConfig() {
 
     cfg.danceEnabled = true;
     cfg.micSensitivity = 1.0f;
+    cfg.chimeEnabled = true;
+    cfg.chimeFreqHz = 0;
 
     cfg.speedUnit = SpeedUnit::Mph;
     cfg.highwayThresholdKmh = 96.5f;
@@ -124,6 +126,9 @@ void sanitizeConfig(DottieConfig& cfg) {
     cfg.calBaseZ = finiteOrDefault(cfg.calBaseZ, 1.0f);
 
     cfg.micSensitivity = clampFloat(cfg.micSensitivity, 0.2f, 3.0f, 1.0f);
+    if (cfg.chimeFreqHz != 0u && (cfg.chimeFreqHz < 750u || cfg.chimeFreqHz > 3500u)) {
+        cfg.chimeFreqHz = 0u;
+    }
     cfg.highwayThresholdKmh = clampFloat(cfg.highwayThresholdKmh, 30.0f, 250.0f, 96.5f);
 }
 

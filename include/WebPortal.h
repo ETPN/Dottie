@@ -27,6 +27,7 @@ private:
     void handlePostConfig();
     void handleCalibrate();
     void handleSimulate();
+    void handleChimeLearn();
     void handleOtaFinish();
     void handleOtaUpload();
     void handleOtaCheck();

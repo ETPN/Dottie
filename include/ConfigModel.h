@@ -64,6 +64,8 @@ struct DottieConfig {
 
     bool danceEnabled;
     float micSensitivity;
+    bool chimeEnabled;
+    uint16_t chimeFreqHz;
 
     SpeedUnit speedUnit;
     float highwayThresholdKmh;

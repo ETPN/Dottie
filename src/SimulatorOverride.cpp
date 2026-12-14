@@ -41,6 +41,12 @@ void SimulatorOverride::triggerSurprised(uint32_t nowMs, uint32_t durationMs) {
     surprisedDurationMs_ = durationMs;
 }
 
+void SimulatorOverride::triggerChime(uint32_t nowMs, uint32_t durationMs) {
+    chimeActive_ = true;
+    chimeStartMs_ = nowMs;
+    chimeDurationMs_ = durationMs;
+}
+
 void SimulatorOverride::triggerDance(uint32_t nowMs, uint32_t durationMs) {
     danceActive_ = true;
     danceStartMs_ = nowMs;
@@ -72,6 +78,10 @@ void SimulatorOverride::clear() {
     surprisedActive_ = false;
     surprisedStartMs_ = 0;
     surprisedDurationMs_ = 0;
+
+    chimeActive_ = false;
+    chimeStartMs_ = 0;
+    chimeDurationMs_ = 0;
 }
 
 void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
@@ -115,6 +125,13 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
         snap.musicActive = false;
         snap.beatDetected = false;
         snap.micLevel = 0.95f;
+        snap.micPresent = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(chimeActive_, chimeStartMs_, chimeDurationMs_, nowMs)) {
+        snap.chimeActive = true;
+        snap.chimeFreqHz = 1000u;
         snap.micPresent = true;
         anyActive = true;
     }

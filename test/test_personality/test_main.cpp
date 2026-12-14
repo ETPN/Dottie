@@ -224,6 +224,38 @@ void test_scared_panic_stop_and_surprised_loud_noise() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(surpReleased.state));
 }
 
+void test_chime_parked_vs_driving_and_high_g_priority() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+
+    // Parked chime (0 km/h) -> ChimeParked
+    snap.chimeActive = true;
+    snap.chimeFreqHz = 1000;
+    snap.micLevel = 0.90f;  // chimeActive suppresses Surprised
+    PersonalityOutput parked = engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::ChimeParked), static_cast<uint8_t>(parked.state));
+
+    // Driving chime (gpsFix + 35 km/h) -> ChimeDriving
+    snap.gpsFix = true;
+    snap.speedKmh = 35.0f;
+    PersonalityOutput driving = engine.update(snap, cfg, 1200u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::ChimeDriving), static_cast<uint8_t>(driving.state));
+
+    // High-G HardBrake overrides ChimeDriving
+    snap.lonG = -0.70f;
+    PersonalityOutput brake = engine.update(snap, cfg, 1300u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardBrake), static_cast<uint8_t>(brake.state));
+
+    // Disabled chime does not trigger ChimeParked
+    PersonalityEngine engineOff;
+    cfg.chimeEnabled = false;
+    SensorSnapshot snapOff{};
+    snapOff.chimeActive = true;
+    PersonalityOutput offOut = engineOff.update(snapOff, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(offOut.state));
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -234,5 +266,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_dance_config_and_priority_accel_over_corner);
     RUN_TEST(test_mood_rotation_blink_and_rollover);
     RUN_TEST(test_scared_panic_stop_and_surprised_loud_noise);
+    RUN_TEST(test_chime_parked_vs_driving_and_high_g_priority);
     return UNITY_END();
 }

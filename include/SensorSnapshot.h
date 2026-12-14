@@ -8,6 +8,8 @@ struct SensorSnapshot {
     float micLevel = 0.0f;
     bool beatDetected = false;
     bool musicActive = false;
+    bool chimeActive = false;
+    uint16_t chimeFreqHz = 0;
     float speedKmh = 0.0f;
     bool gpsFix = false;
     uint8_t gpsSats = 0;

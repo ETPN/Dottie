@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "BeatDetector.h"
+#include "ChimeDetector.h"
 #include "ConfigModel.h"
 #include "ImuFilter.h"
 #include "SensorSnapshot.h"
@@ -24,6 +25,9 @@ public:
     bool calibrateImuNow(DottieConfig& cfg);
     ButtonAction pollButton(uint32_t nowMs);
     SimulatorOverride& simulator();
+    void startChimeLearn(uint32_t nowMs);
+    bool isChimeLearning() const;
+    bool consumeLearnedChime(uint16_t& outFreqHz);
 
 private:
     bool probeImu();
@@ -40,6 +44,7 @@ private:
 
     ImuFilter imuFilter_;
     BeatDetector beatDetector_;
+    ChimeDetector chimeDetector_;
     SimulatorOverride simulator_;
     TinyGPSPlus gps_;
 
@@ -51,6 +56,8 @@ private:
     uint32_t lastMicMs_ = 0;
     uint8_t micValidCount_ = 0;
     uint8_t micInvalidCount_ = 0;
+    bool chimeLearnCompleted_ = false;
+    uint16_t chimeLearnedFreqHz_ = 0;
 #ifdef DOTTIE_BOARD_S3_185
     bool s3MicReady_ = false;
     int s3MicPort_ = 1;

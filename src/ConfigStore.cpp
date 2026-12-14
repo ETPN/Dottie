@@ -56,6 +56,8 @@ bool ConfigStore::load(DottieConfig& cfg) {
 
     cfg.danceEnabled = prefs.getBool("danceEn", cfg.danceEnabled);
     cfg.micSensitivity = prefs.getFloat("micSens", cfg.micSensitivity);
+    cfg.chimeEnabled = prefs.getBool("chimeEn", cfg.chimeEnabled);
+    cfg.chimeFreqHz = prefs.getUShort("chimeHz", cfg.chimeFreqHz);
 
     cfg.speedUnit = static_cast<SpeedUnit>(prefs.getUChar("spdUnit", static_cast<uint8_t>(cfg.speedUnit)));
     cfg.highwayThresholdKmh = prefs.getFloat("hwyThr", cfg.highwayThresholdKmh);
@@ -104,6 +106,8 @@ bool ConfigStore::save(const DottieConfig& cfg) {
 
     prefs.putBool("danceEn", clean.danceEnabled);
     prefs.putFloat("micSens", clean.micSensitivity);
+    prefs.putBool("chimeEn", clean.chimeEnabled);
+    prefs.putUShort("chimeHz", clean.chimeFreqHz);
 
     prefs.putUChar("spdUnit", static_cast<uint8_t>(clean.speedUnit));
     prefs.putFloat("hwyThr", clean.highwayThresholdKmh);

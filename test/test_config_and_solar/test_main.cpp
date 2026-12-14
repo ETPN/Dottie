@@ -44,6 +44,8 @@ void test_default_config_values() {
 
     TEST_ASSERT_TRUE(cfg.danceEnabled);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, cfg.micSensitivity);
+    TEST_ASSERT_TRUE(cfg.chimeEnabled);
+    TEST_ASSERT_EQUAL_UINT16(0, cfg.chimeFreqHz);
 
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 96.5f, cfg.highwayThresholdKmh);
@@ -71,6 +73,7 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.dimMode = static_cast<DimMode>(99);
     cfg.speedUnit = static_cast<SpeedUnit>(99);
     cfg.micSensitivity = 10.0f;
+    cfg.chimeFreqHz = 500;
     cfg.highwayThresholdKmh = 5.0f;
     cfg.calBaseZ = std::numeric_limits<float>::quiet_NaN();
 
@@ -116,7 +119,12 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DimMode::Manual), static_cast<uint8_t>(cfg.dimMode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.0f, cfg.micSensitivity);
+    TEST_ASSERT_EQUAL_UINT16(0, cfg.chimeFreqHz);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 30.0f, cfg.highwayThresholdKmh);
+
+    cfg.chimeFreqHz = 1250;
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_UINT16(1250, cfg.chimeFreqHz);
     TEST_ASSERT_TRUE(std::isfinite(cfg.calBaseZ));
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, cfg.calBaseZ);
 }
@@ -142,6 +150,7 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("scared"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("surprised"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("chime"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName(nullptr));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("../etc"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("unknown"));
@@ -157,6 +166,8 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_EQUAL_STRING("brake", GifSlot::primarySlotFor(ReactionState::HardBrake, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("scared", GifSlot::primarySlotFor(ReactionState::Scared, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("surprised", GifSlot::primarySlotFor(ReactionState::Surprised, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("chime", GifSlot::primarySlotFor(ReactionState::ChimeParked, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("chime", GifSlot::primarySlotFor(ReactionState::ChimeDriving, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HardAccel, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HighSpeed, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("corner", GifSlot::primarySlotFor(ReactionState::HardCornerLeft, IdleMood::Chill));

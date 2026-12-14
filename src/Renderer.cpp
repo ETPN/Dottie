@@ -167,7 +167,9 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
     const uint16_t col = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
                              ? pal.alert
-                             : (p.state == ReactionState::Surprised ? pal.warn : pal.eye);
+                             : ((p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving)
+                                    ? pal.warn
+                                    : pal.eye);
 
     switch (p.state) {
         case ReactionState::Scared: {
@@ -199,6 +201,21 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
             const int16_t mh = scMin1(10.0f + 4.0f * p.pose.hudIntensity, scale);
             spr.fillSmoothRoundRect(mx - mw / 2, my - sc(2.0f, scale), mw, mh, mh / 2, col, pal.bg);
             spr.fillRect(mx - mw / 2 - 1, my - sc(4.0f, scale), mw + 2, mh / 2, pal.bg);
+            break;
+        }
+        case ReactionState::ChimeParked: {
+            const int16_t mr = scMin1(4.5f, scale);
+            spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, pal.accent, pal.bg);
+            spr.fillSmoothCircle(mx, my + sc(2.0f, scale), std::max<int16_t>(1, mr - scMin1(2.0f, scale)),
+                                 pal.bg, pal.accent);
+            break;
+        }
+        case ReactionState::ChimeDriving: {
+            // Concerned frown curve ("check dash!")
+            const int16_t hw = scMin1(10.0f, scale);
+            const int16_t dip = scMin1(4.0f, scale);
+            spr.drawWideLine(mx - hw, my + dip, mx, my - dip / 2, stroke, pal.warn, pal.bg);
+            spr.drawWideLine(mx, my - dip / 2, mx + hw, my + dip, stroke, pal.warn, pal.bg);
             break;
         }
         case ReactionState::Sleepy: {
@@ -260,13 +277,24 @@ void drawFaceIcons(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
             const int16_t dy = faceCy - sc(54.0f, faceScale);
             spr.drawWideLine(dx, dy, dx, dy + scMin1(12.0f, faceScale), dreadStroke, pal.muted, pal.bg);
         }
-    } else if (p.state == ReactionState::Surprised) {
+    } else if (p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving) {
         // Bold '!' exclamation mark beside head
         const int16_t ex = faceCx + sc(62.0f, faceScale);
         const int16_t ey = faceCy - sc(46.0f, faceScale);
         const float exStroke = static_cast<float>(scMin1(3.2f, faceScale));
         spr.drawWideLine(ex, ey, ex, ey + scMin1(14.0f, faceScale), exStroke, pal.warn, pal.bg);
         spr.fillSmoothCircle(ex, ey + scMin1(21.0f, faceScale), scMin1(2.5f, faceScale), pal.warn, pal.bg);
+    } else if (p.state == ReactionState::ChimeParked) {
+        // Pulsing curved sound-wave arcs beside head
+        const int16_t wx = faceCx + sc(56.0f, faceScale);
+        const int16_t wy = faceCy - sc(36.0f, faceScale);
+        const uint32_t pulse = (nowMs / 240u) % 2u;
+        spr.drawSmoothArc(wx, wy, scMin1(10.0f, faceScale), scMin1(8.0f, faceScale),
+                          220u, 320u, pal.accent, pal.bg, true);
+        if (pulse) {
+            spr.drawSmoothArc(wx, wy, scMin1(16.0f, faceScale), scMin1(14.0f, faceScale),
+                              220u, 320u, pal.accent, pal.bg, true);
+        }
     } else if (p.state == ReactionState::HardBrake ||
                p.state == ReactionState::HardCornerLeft ||
                p.state == ReactionState::HardCornerRight) {
@@ -596,7 +624,7 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const int16_t eyeY = faceCy - sc(10.0f, faceScale) + offY + bounceY;
 
     const bool isAlert = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared);
-    const bool isWarn = (p.state == ReactionState::Surprised);
+    const bool isWarn = (p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving);
     const uint16_t accentCol = isAlert ? pal.alert : (isWarn ? pal.warn : pal.accent);
     const uint16_t haloCol = dimColor565(accentCol, 0.50f);
     const uint16_t coreCol = isAlert ? pal.alert : (isWarn ? pal.warn : (useCustomEye ? pal.eye : pal.text));
@@ -720,6 +748,15 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         spr.drawWideLine(mouthX - sc(10.0f, faceScale), mouthY + sc(2.5f * dx, faceScale),
                          mouthX + sc(10.0f, faceScale), mouthY - sc(2.5f * dx, faceScale),
                          stroke, accentCol, pal.bg);
+    } else if (p.state == ReactionState::ChimeDriving) {
+        const int16_t hw = scMin1(10.0f, faceScale);
+        const int16_t dip = scMin1(4.0f, faceScale);
+        spr.drawWideLine(mouthX - hw, mouthY + dip, mouthX, mouthY - dip / 2, stroke, pal.warn, pal.bg);
+        spr.drawWideLine(mouthX, mouthY - dip / 2, mouthX + hw, mouthY + dip, stroke, pal.warn, pal.bg);
+    } else if (p.state == ReactionState::ChimeParked) {
+        const int16_t mr = scMin1(5.0f, faceScale);
+        spr.fillSmoothCircle(mouthX, mouthY, mr, pal.accent, pal.bg);
+        spr.fillSmoothCircle(mouthX, mouthY, std::max<int16_t>(1, mr - scMin1(2.0f, faceScale)), pal.bg, pal.accent);
     } else if (p.state == ReactionState::Sleepy) {
         spr.fillSmoothCircle(mouthX, mouthY, scMin1(3.0f, faceScale), pal.muted, pal.bg);
     } else {
@@ -767,7 +804,9 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
 
     const uint16_t eyeColor = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
                                   ? pal.alert
-                                  : (p.state == ReactionState::Surprised ? pal.warn : pal.eye);
+                                  : ((p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving)
+                                         ? pal.warn
+                                         : pal.eye);
 
     drawEye(spr, leftEyeX, eyeY, ew, eh, eyeRadius,
             p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
@@ -814,6 +853,14 @@ void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, 
         spr.drawSmoothArc(cx, cy, rOut, rIn, 60u, 300u, pulse ? pal.alert : pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::Surprised) {
         spr.drawSmoothArc(cx, cy, rOut, rIn, 120u, 240u, pal.warn, pal.bg, true);
+    } else if (p.state == ReactionState::ChimeDriving) {
+        const uint32_t pulse = (nowMs / 180u) % 2u;
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 135u, 225u, pulse ? pal.warn : pal.track, pal.bg, true);
+    } else if (p.state == ReactionState::ChimeParked) {
+        const uint32_t pulse = (nowMs / 240u) % 2u;
+        const uint16_t col = pulse ? pal.accent : dimColor565(pal.accent, 0.55f);
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 65u, 115u, col, pal.bg, true);
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 245u, 295u, col, pal.bg, true);
     } else if (p.state == ReactionState::HardBrake || snap.lonG < -0.20f) {
         const float mag = clampf(std::max(intensity, -snap.lonG), 0.15f, 1.0f);
         const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
