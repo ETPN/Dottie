@@ -118,7 +118,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <span class="badge" id="bSim">SIM</span>
     </div>
     <div class="row"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
-    <div class="row"><span class="sub">Wi-Fi STA</span><span id="staInfo" style="font-size:.82rem">AP Only (192.168.4.1)</span></div>
+    <div class="row"><span class="sub">Internet Wi-Fi</span><span id="staInfo" style="font-size:.82rem">Not connected (AP only)</span></div>
   </div>
 </div>
 
@@ -288,24 +288,33 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   </div>
 
   <div class="card">
-    <h2>Wi-Fi, Security &amp; Remote OTA</h2>
-    <div class="chk"><label for="cApOpen">Keep Dottie AP Open (No Password)</label><input type="checkbox" id="cApOpen"></div>
+    <h2>Dottie's Own Wi-Fi (AP)</h2>
+    <div class="hint" style="margin-top:0;margin-bottom:10px">The <b>"Dottie"</b> Wi-Fi network your phone connects to directly at <code>192.168.4.1</code>. Works offline in your car with no internet.</div>
+    <div class="chk"><label for="cApOpen">Keep Dottie Wi-Fi Open (No Password)</label><input type="checkbox" id="cApOpen"></div>
     <div class="field">
-      <div class="field-head"><span>Dottie AP Password (8+ chars)</span></div>
-      <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep unchanged" oninput="if(this.value.length>0)cApOpen.checked=false">
+      <div class="field-head"><span>Dottie Wi-Fi Password (8+ chars)</span></div>
+      <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep current" oninput="if(this.value.length>0)cApOpen.checked=false">
+    </div>
+    <div class="hint">Set an 8+ character password before leaving Dottie permanently in your car. Changing this reboots Dottie.</div>
+  </div>
+
+  <div class="card">
+    <h2>Internet Wi-Fi (Optional — Downloads &amp; OTA)</h2>
+    <div class="hint" style="margin-top:0;margin-bottom:10px">Optional. Enter your <b>home 2.4 GHz Wi-Fi</b> or <b>phone Personal Hotspot</b> so Dottie can download GitHub Face Packs and OTA firmware updates. Leave blank to use Dottie offline.</div>
+    <div class="field">
+      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Name (SSID)</span></div>
+      <input type="text" id="cStaSsid" maxlength="32" placeholder="e.g. MyHomeWiFi or Phone Hotspot (2.4 GHz)">
     </div>
     <div class="field">
-      <div class="field-head"><span>Hotspot / Router SSID</span></div>
-      <input type="text" id="cStaSsid" maxlength="32" placeholder="Leave blank for AP-only">
+      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Password</span></div>
+      <input type="password" id="cStaPass" maxlength="64" placeholder="Password for the Wi-Fi above (blank = unchanged)">
     </div>
-    <div class="field">
-      <div class="field-head"><span>Hotspot / Router Password</span></div>
-      <input type="password" id="cStaPass" maxlength="64" placeholder="Leave blank to keep unchanged">
+    <div class="hint">Must be <b>2.4 GHz</b> (ESP32 cannot join 5 GHz-only networks; on iPhone enable "Maximize Compatibility" in Personal Hotspot). Dottie's own "Dottie" Wi-Fi stays active at the same time — check the Live tab for its IP after saving.</div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-head"><span>OTA Manifest URL</span></div>
+      <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://github.com/ETPN/Dottie/...">
     </div>
-    <div class="field">
-      <div class="field-head"><span>OTA Check URL</span></div>
-      <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://example.com/dottie.json">
-    </div>
+    <div class="hint">Leave default to check official ETPN/Dottie GitHub Releases.</div>
   </div>
 
   <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Wi-Fi &amp; Security</button>
@@ -333,7 +342,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <div class="card">
     <h2>GitHub Face Packs (ETPN/Dottie)</h2>
     <button class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
-    <div id="ghPackList" class="sub" style="margin-top:8px">Connect STA Wi-Fi in Settings to download face packs without reflashing.</div>
+    <div id="ghPackList" class="sub" style="margin-top:8px">Optional: enter your home 2.4 GHz Wi-Fi or phone hotspot under Settings &rarr; Internet Wi-Fi to browse &amp; download face packs.</div>
   </div>
   <div class="card">
     <h2>Upload GIF to Reaction Slot</h2>
@@ -371,7 +380,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <h2>GitHub Releases OTA (ETPN/Dottie)</h2>
     <div class="row"><span class="sub">Installed</span><b id="otaCurVer" style="font-size:.82rem">--</b></div>
     <button class="primary" style="width:100%;margin-top:8px" onclick="checkOta()">Check GitHub Updates</button>
-    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires STA Wi-Fi connection in Settings.</div>
+    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires Internet Wi-Fi (home 2.4 GHz router or phone hotspot) in Settings.</div>
     <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
   </div>
   <div class="card">
@@ -469,7 +478,7 @@ async function pollStatus() {
     setBadge('bSim', s.simActive);
 
     document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
-    document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'AP Only (192.168.4.1)';
+    document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'Not connected (AP only)';
     const otaCur = document.getElementById('otaCurVer');
     if (otaCur && s.fwVersion) {
       otaCur.textContent = 'v' + s.fwVersion + ' (' + (s.boardTarget || s.board || '') + ')';
@@ -614,7 +623,7 @@ function saveConfig() {
     payload.apPass = cApPass.value;
   }
   if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
-  patchConfig(payload, 'Settings saved');
+  patchConfig(payload, payload.staSsid ? 'Wi-Fi saved — connecting...' : 'Wi-Fi & security saved');
 }
 
 async function calibrateImu() {

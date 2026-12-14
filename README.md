@@ -61,7 +61,7 @@ You only need **ONE** of the two hardware setups below:
 ## Build, Test & USB Flash (PlatformIO)
 
 ```powershell
-# Run Host Unit Tests (23 tests)
+# Run Host Unit Tests (24 tests)
 python -m platformio test -e native
 
 # Build & Flash ONLY the environment matching your board:
@@ -89,10 +89,9 @@ python -m platformio run -e esp32s3_185 -t upload
 
 ## Phone Wi-Fi Control (`http://192.168.4.1` / `http://dottie.local`)
 
-1. Join the **`Dottie`** Wi-Fi AP on your phone and open **`http://192.168.4.1`**.
-2. Tabs: **`Live | Simulate | Settings | GIFs | OTA`**.
-3. For GitHub Face Packs or GitHub Releases OTA, enter your phone hotspot/router in **Settings** and save.
-4. Set a WPA2 **Dottie AP Password** (8+ chars) in **Settings** before leaving Dottie permanently in your car.
+1. **Offline Car Control (Dottie's Own Wi-Fi / AP):** Join the **`Dottie`** Wi-Fi network on your phone and open **`http://192.168.4.1`**. Works completely offline with no internet. Set a WPA2 **Dottie Wi-Fi Password** (8+ chars) in **Settings → Dottie's Own Wi-Fi (AP)** before leaving Dottie permanently in your car.
+2. **Tabs:** **`Live | Simulate | Settings | GIFs | OTA`**.
+3. **Internet Wi-Fi (Optional — Downloads & OTA):** To download GitHub Face Packs or GitHub Releases OTA updates, open **Settings → Internet Wi-Fi** and enter your **home 2.4 GHz Wi-Fi** or **phone Personal Hotspot** name (SSID) and password, then tap **Save Wi-Fi & Security**. *(ESP32 requires 2.4 GHz — on iPhone, enable **Maximize Compatibility** in Personal Hotspot. Dottie's own `Dottie` Wi-Fi stays active at the same time.)*
 
 ---
 
@@ -109,7 +108,7 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 
 ```text
 ├── src/ & include/        # Firmware source (core logic, renderers, board adapters, Web UI)
-├── test/                  # 23 host Unity unit tests (pio test -e native)
+├── test/                  # 24 host Unity unit tests (pio test -e native)
 ├── packs/                 # 10 downloadable 9-slot animated GIF packs + generator/verifier
 ├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide
 ├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference
