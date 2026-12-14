@@ -9,6 +9,9 @@
 #include <WiFi.h>
 #include <cstring>
 
+#ifdef DOTTIE_BOARD_S3_185
+#include "BoardS3_185.h"
+#endif
 #include "GifSlot.h"
 #include "WebUiHtml.h"
 
@@ -111,6 +114,11 @@ void WebPortal::handleGetStatus() {
     doc["micPresent"] = snap.micPresent;
     doc["sdPresent"] = (gifPlayer_ != nullptr) && gifPlayer_->isSdActive();
     doc["gifStorage"] = (gifPlayer_ != nullptr) ? gifPlayer_->storageName() : "LittleFS";
+#ifdef DOTTIE_BOARD_S3_185
+    doc["board"] = BoardS3::boardTag();
+#else
+    doc["board"] = "ESP32-1.28";
+#endif
     doc["simActive"] = snap.simActive;
     doc["gpsFix"] = snap.gpsFix;
     doc["gpsSats"] = snap.gpsSats;

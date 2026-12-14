@@ -2,6 +2,8 @@
 
 Dottie is structured around a clean split between **portable core logic** and **thin hardware adapters**. Upgrading from the 1.28" ESP-WROOM-32 (`240×240`) build to an all-in-one **Waveshare 1.85" Round ESP32-S3 (`360×360`)** board requires changing only the 4 hardware-facing adapters while keeping all core logic, UI, and rendering math intact.
 
+> **Status: Implemented!** The `[env:esp32s3_185]` environment in `platformio.ini` is now built into this repository with full support for the 360×360 ST77916 QSPI display, QMI8658 IMU, SD_MMC + LittleFS, UART GPS, and automatic runtime **V1 (`PCM5101A` + MEMS mic)** vs **V2 (`ES8311` + `ES7210`)** audio detection (`python -m platformio run -e esp32s3_185 -t upload`).
+
 ## Modules That Port Unchanged
 
 The following modules have **zero** ESP-WROOM-32 pin or 240×240 hardcoded assumptions and port without modification:

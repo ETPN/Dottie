@@ -3,7 +3,11 @@
 #include "GifPlayer.h"
 
 #include <LittleFS.h>
+#ifndef DOTTIE_BOARD_S3_185
 #include <SD.h>
+#else
+#include <SD_MMC.h>
+#endif
 #include <algorithm>
 #include <cstring>
 
@@ -29,7 +33,7 @@
 namespace {
 
 struct GifDrawContext {
-    TFT_eSprite* spr;
+    DottieCanvas* spr;
     uint16_t bgColor;
     int16_t canvasH;
 };
@@ -85,7 +89,7 @@ int32_t gifSeekFile(GIFFILE* pFile, int32_t iPosition) {
 }
 
 void gifDrawCallback(GIFDRAW* pDraw) {
-    TFT_eSprite* spr = gDrawCtx.spr;
+    DottieCanvas* spr = gDrawCtx.spr;
     if (spr == nullptr || pDraw == nullptr || pDraw->pPixels == nullptr || pDraw->pPalette == nullptr) {
         return;
     }
@@ -143,6 +147,7 @@ bool GifPlayer::begin() {
         LittleFS.mkdir("/gifs");
     }
 
+#ifndef DOTTIE_BOARD_S3_185
     sdSpi_.begin(Pins::SD_SCK, Pins::SD_MISO, Pins::SD_MOSI, Pins::SD_CS);
     if (SD.begin(Pins::SD_CS, sdSpi_, 16000000) && SD.cardType() != CARD_NONE) {
         if (!SD.exists("/gifs")) {
@@ -155,6 +160,20 @@ bool GifPlayer::begin() {
         sdPresent_ = false;
         activeFs_ = littleFsReady_ ? static_cast<fs::FS*>(&LittleFS) : nullptr;
     }
+#else
+    SD_MMC.setPins(Pins::SD_MMC_CLK, Pins::SD_MMC_CMD, Pins::SD_MMC_D0);
+    if (SD_MMC.begin("/sdcard", true) && SD_MMC.cardType() != CARD_NONE) {
+        if (!SD_MMC.exists("/gifs")) {
+            SD_MMC.mkdir("/gifs");
+        }
+        sdPresent_ = true;
+        activeFs_ = &SD_MMC;
+    } else {
+        SD_MMC.end();
+        sdPresent_ = false;
+        activeFs_ = littleFsReady_ ? static_cast<fs::FS*>(&LittleFS) : nullptr;
+    }
+#endif
 
     gif_.begin(LITTLE_ENDIAN_PIXELS);
     gActiveFile = &file_;
@@ -165,14 +184,22 @@ bool GifPlayer::begin() {
 
 uint64_t GifPlayer::totalBytes() const {
     if (sdPresent_) {
+#ifndef DOTTIE_BOARD_S3_185
         return SD.totalBytes();
+#else
+        return SD_MMC.totalBytes();
+#endif
     }
     return littleFsReady_ ? static_cast<uint64_t>(LittleFS.totalBytes()) : 0ull;
 }
 
 uint64_t GifPlayer::usedBytes() const {
     if (sdPresent_) {
+#ifndef DOTTIE_BOARD_S3_185
         return SD.usedBytes();
+#else
+        return SD_MMC.usedBytes();
+#endif
     }
     return littleFsReady_ ? static_cast<uint64_t>(LittleFS.usedBytes()) : 0ull;
 }
@@ -201,7 +228,7 @@ bool GifPlayer::openPath(const char* path) {
     return true;
 }
 
-bool GifPlayer::renderToSprite(TFT_eSprite& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs) {
+bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs) {
     if (!fsReady_ || activeFs_ == nullptr) {
         return false;
     }

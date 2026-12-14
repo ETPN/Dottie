@@ -5,14 +5,15 @@
 #include <AnimatedGIF.h>
 #include <FS.h>
 #include <SPI.h>
-#include <TFT_eSPI.h>
 #include <cstdint>
+
+#include "DottieCanvas.h"
 
 class GifPlayer {
 public:
     bool begin();
     void closeActive();
-    bool renderToSprite(TFT_eSprite& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs);
+    bool renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs);
     bool isActive() const { return activeOpen_; }
 
     fs::FS* storageFs() const { return activeFs_; }

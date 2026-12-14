@@ -64,15 +64,18 @@ Dottie is a plug-and-play **ESP-WROOM-32** + **1.28" 240×240 round GC9A01** aut
 python -m platformio test -e native
 ```
 
-### Build Firmware (`esp32dev`, `partitions.csv` dual-OTA + 1.125 MB LittleFS)
-```powershell
-python -m platformio run -e esp32dev
-```
+### Build & Flash Over USB
 
-### Flash Over USB
+**1.28" ESP-WROOM-32 (`esp32dev`, `partitions.csv` dual-OTA + 1.125 MB LittleFS):**
 ```powershell
 python -m platformio run -e esp32dev -t upload
 ```
+
+**1.85" Waveshare ESP32-S3 (`esp32s3_185`, 360×360 ST77916, auto-detects V1 PCM5101 vs V2 ES8311):**
+```powershell
+python -m platformio run -e esp32s3_185 -t upload
+```
+*(For the 1.85" Waveshare board, only connect an optional UART GPS to the 4-pin header `TX→GPIO 44`, `RX→GPIO 43`, `3.3V`, `GND`; IMU, speaker, mic, and microSD are all built in, and `GPIO 0` BOOT acts as the Mode Button.)*
 
 ---
 

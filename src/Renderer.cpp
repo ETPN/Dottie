@@ -90,13 +90,13 @@ ThemePalette paletteFor(ThemeId theme, bool isNight) {
     return pal;
 }
 
-void drawFullRingTrack(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
+void drawFullRingTrack(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
                        uint16_t fg, uint16_t bg) {
     spr.drawSmoothArc(cx, cy, rOut, rIn, 0, 180, fg, bg, false);
     spr.drawSmoothArc(cx, cy, rOut, rIn, 180, 360, fg, bg, false);
 }
 
-void drawEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, int16_t radius,
+void drawEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, int16_t radius,
              float lidTop, float lidBottom, float lidTilt, bool isLeft, uint16_t eyeColor,
              uint16_t bgColor, float scale) {
     const int16_t left = ex - ew / 2;
@@ -151,7 +151,7 @@ void drawEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, i
     }
 }
 
-void drawMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
+void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                const ThemePalette& pal) {
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
     const uint16_t col = (p.state == ReactionState::HardBrake) ? pal.alert : pal.eye;
@@ -204,7 +204,7 @@ void drawMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const Pers
     }
 }
 
-void drawFaceIcons(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+void drawFaceIcons(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs) {
     const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(faceScale)));
     const int16_t iconBob = static_cast<int16_t>(std::lround(std::sin(static_cast<float>(nowMs % 1200u) / 1200.0f * kTwoPi) * 3.0f * faceScale));
@@ -230,7 +230,7 @@ void drawFaceIcons(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceS
     }
 }
 
-void drawFourPointStar(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t rOuter, int16_t rInner, uint16_t color) {
+void drawFourPointStar(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t rOuter, int16_t rInner, uint16_t color) {
     spr.fillTriangle(cx, cy - rOuter, cx + rInner, cy - rInner, cx - rInner, cy - rInner, color);
     spr.fillTriangle(cx, cy + rOuter, cx - rInner, cy + rInner, cx + rInner, cy + rInner, color);
     spr.fillTriangle(cx - rOuter, cy, cx - rInner, cy - rInner, cx - rInner, cy + rInner, color);
@@ -238,7 +238,7 @@ void drawFourPointStar(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t rOuter,
     spr.fillRect(cx - rInner, cy - rInner, rInner * 2 + 1, rInner * 2 + 1, color);
 }
 
-void drawAnimeBrow(TFT_eSprite& spr, int16_t ex, int16_t browY, float dir, float tilt, float scale,
+void drawAnimeBrow(DottieCanvas& spr, int16_t ex, int16_t browY, float dir, float tilt, float scale,
                    uint16_t col, uint16_t bgCol) {
     const float stroke = static_cast<float>(scMin1(2.2f, scale));
     const int16_t innerX = ex - static_cast<int16_t>(std::lround(dir * 16.0f * scale));
@@ -253,7 +253,7 @@ void drawAnimeBrow(TFT_eSprite& spr, int16_t ex, int16_t browY, float dir, float
     spr.drawWideLine(midX, y1, outerX, y2, stroke * 0.85f, col, bgCol);
 }
 
-void drawAnimeHappyEye(TFT_eSprite& spr, int16_t ex, int16_t ey, float dir, float scale,
+void drawAnimeHappyEye(DottieCanvas& spr, int16_t ex, int16_t ey, float dir, float scale,
                        uint16_t lashCol, uint16_t creaseCol, uint16_t bgCol) {
     // Upward curved happy crescent (^), thick upper lash, winged outer lashes, double-lid crease
     const float thick = static_cast<float>(scMin1(4.2f, scale));
@@ -291,7 +291,7 @@ void drawAnimeHappyEye(TFT_eSprite& spr, int16_t ex, int16_t ey, float dir, floa
                      thin, creaseCol, bgCol);
 }
 
-void drawAnimeOpenEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t irisOffX, int16_t irisOffY,
+void drawAnimeOpenEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t irisOffX, int16_t irisOffY,
                       float dir, float scale, float sparklePulse, bool shocked,
                       uint16_t scleraCol, uint16_t irisDark, uint16_t irisGlow,
                       uint16_t sparkleCol, uint16_t lashCol, uint16_t bgCol) {
@@ -369,7 +369,7 @@ void drawAnimeOpenEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t irisOffX
                      lashThin, lashCol, bgCol);
 }
 
-void drawAnimeMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
+void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                     const ThemePalette& pal, uint16_t scleraCol) {
     const uint16_t outlineCol = (p.state == ReactionState::HardBrake) ? pal.alert : pal.text;
     const uint16_t cavityCol = 0x8008;  // RGB332-safe dark berry
@@ -421,7 +421,7 @@ void drawAnimeMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const
                      stroke, outlineCol, pal.bg);
 }
 
-void drawAnimeFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
     const int16_t offX = sc(p.pose.eyeOffsetX * 14.0f, faceScale);
     const int16_t offY = sc(p.pose.eyeOffsetY * 10.0f, faceScale);
@@ -498,7 +498,7 @@ void drawAnimeFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceS
     }
 }
 
-void drawDottieFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                     const PersonalityOutput& p, const ThemePalette& pal, FaceStyle faceStyle,
                     uint32_t nowMs, bool drawIcons) {
     if (faceStyle == FaceStyle::Anime) {
@@ -545,7 +545,7 @@ void drawDottieFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float face
     }
 }
 
-void drawCompanionHudRing(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                           const PersonalityOutput& p, const SensorSnapshot& snap,
                           const ThemePalette& pal, uint32_t nowMs) {
     const int16_t rOut = r - scMin1(2.0f, scale);
@@ -589,7 +589,7 @@ void drawCompanionHudRing(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, f
     }
 }
 
-void drawSpeedPill(TFT_eSprite& spr, int16_t cx, int16_t cy, float scale,
+void drawSpeedPill(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
                    const SensorSnapshot& snap, const DottieConfig& cfg, const ThemePalette& pal) {
     if (!snap.gpsFix && !snap.simActive) {
         return;
@@ -607,14 +607,11 @@ void drawSpeedPill(TFT_eSprite& spr, int16_t cx, int16_t cy, float scale,
     const int16_t pillY = cy + sc(66.0f, scale);
     spr.fillSmoothRoundRect(cx - pillW / 2, pillY - pillH / 2, pillW, pillH, pillH / 2, pal.pillBg, pal.bg);
 
-    spr.setTextDatum(MC_DATUM);
-    spr.setTextFont(2);
-    spr.setTextSize(scale >= 1.35f ? 2 : 1);
-    spr.setTextColor(pal.text, pal.pillBg);
-    spr.drawString(buf, cx, pillY + 1);
+    const uint8_t textSize = (scale >= 1.35f) ? 2 : 1;
+    spr.drawCenteredText(buf, cx, pillY + 1, 2, textSize, pal.text, pal.pillBg);
 }
 
-void renderCompanion(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+void renderCompanion(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                      const PersonalityOutput& p, const SensorSnapshot& snap,
                      const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs,
                      GifPlayer* gifPlayer) {
@@ -633,7 +630,7 @@ void renderCompanion(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float 
     drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
 }
 
-void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float scale,
+void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                        const PersonalityOutput& p, const SensorSnapshot& snap,
                        const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
     // 270-degree arc: 45 deg (7:30) clockwise to 315 deg (4:30)
@@ -683,16 +680,9 @@ void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, floa
     const int speedInt = static_cast<int>(std::lround(displaySpeed));
     std::snprintf(speedBuf, sizeof(speedBuf), "%d", speedInt);
 
-    spr.setTextDatum(MC_DATUM);
-    spr.setTextFont(6);
-    spr.setTextSize(scale >= 1.35f ? 2 : 1);
-    spr.setTextColor(pal.text, pal.bg);
-    spr.drawString(speedBuf, cx, cy + sc(10.0f, scale));
-
-    spr.setTextFont(2);
-    spr.setTextSize(scale >= 1.35f ? 2 : 1);
-    spr.setTextColor(pal.muted, pal.bg);
-    spr.drawString(useMph ? "MPH" : "KM/H", cx, cy + sc(38.0f, scale));
+    const uint8_t textSize = (scale >= 1.35f) ? 2 : 1;
+    spr.drawCenteredText(speedBuf, cx, cy + sc(10.0f, scale), 6, textSize, pal.text, pal.bg);
+    spr.drawCenteredText(useMph ? "MPH" : "KM/H", cx, cy + sc(38.0f, scale), 2, textSize, pal.muted, pal.bg);
 
     // Live G-force horizontal bar at bottom
     const int16_t barW = scMin1(96.0f, scale);
@@ -711,10 +701,7 @@ void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, floa
     const int16_t iconW = static_cast<int16_t>(PixelIcons::kIconWidth * iconScale);
     const int16_t iconY = cy + sc(74.0f, scale);
     if (snap.simActive) {
-        spr.setTextFont(2);
-        spr.setTextSize(1);
-        spr.setTextColor(pal.warn, pal.bg);
-        spr.drawString("SIM", cx, iconY + sc(6.0f, scale));
+        spr.drawCenteredText("SIM", cx, iconY + sc(6.0f, scale), 2, 1, pal.warn, pal.bg);
     } else {
         const uint16_t gpsCol = snap.gpsFix ? pal.accent : pal.muted;
         PixelIcons::drawIcon1Bit(spr, cx - iconW / 2, iconY, PixelIcons::kIconGpsSat,
@@ -724,7 +711,7 @@ void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, floa
 
 }  // namespace
 
-void Renderer::drawBootSplash(TFT_eSprite& spr, float progress, ThemeId theme) {
+void Renderer::drawBootSplash(DottieCanvas& spr, float progress, ThemeId theme) {
     const int16_t w = spr.width();
     const int16_t h = spr.height();
     const int16_t cx = w / 2;
@@ -758,14 +745,10 @@ void Renderer::drawBootSplash(TFT_eSprite& spr, float progress, ThemeId theme) {
     drawEye(spr, cx + eyeSpread, eyeY, ew, eh, scMin1(9.0f, scale),
             lidTop, 0.12f, 0.0f, false, pal.eye, pal.bg, scale);
 
-    spr.setTextDatum(MC_DATUM);
-    spr.setTextFont(4);
-    spr.setTextSize(scale >= 1.35f ? 2 : 1);
-    spr.setTextColor(pal.text, pal.bg);
-    spr.drawString("DOTTIE", cx, cy + sc(38.0f, scale));
+    spr.drawCenteredText("DOTTIE", cx, cy + sc(38.0f, scale), 4, (scale >= 1.35f) ? 2 : 1, pal.text, pal.bg);
 }
 
-void Renderer::renderFrame(TFT_eSprite& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
+void Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
                            const DottieConfig& cfg, bool isNight, uint32_t nowMs,
                            GifPlayer* gifPlayer) {
     const int16_t w = spr.width();

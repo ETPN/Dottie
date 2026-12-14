@@ -18,4 +18,7 @@ private:
     BuzzerSequencer sequencer_;
     bool ready_ = false;
     uint16_t lastFreqHz_ = 0;
+#ifdef DOTTIE_BOARD_S3_185
+    float phase_ = 0.0f;
+#endif
 };

@@ -374,7 +374,7 @@ async function pollStatus() {
     setBadge('bSd', s.sdPresent);
     setBadge('bSim', s.simActive);
 
-    document.getElementById('sysInfo').textContent = s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB free';
+    document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
     document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'AP Only (192.168.4.1)';
   } catch (e) {}
 }

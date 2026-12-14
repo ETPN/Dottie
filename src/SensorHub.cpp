@@ -2,22 +2,39 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#ifndef DOTTIE_BOARD_S3_185
 // platformio.ini defines TFT_* pin macros for TFT_eSPI; undefine them before Pins.h
 #undef TFT_SCLK
 #undef TFT_MOSI
 #undef TFT_CS
 #undef TFT_DC
 #undef TFT_RST
+#else
+#include <algorithm>
+#include <driver/i2s.h>
+#include "BoardS3_185.h"
+#endif
 #include "Pins.h"
 
 namespace {
 
+#ifndef DOTTIE_BOARD_S3_185
 constexpr uint8_t kMpuAddrPrimary = 0x68;
 constexpr uint8_t kMpuAddrSecondary = 0x69;
 constexpr uint8_t kMpuRegPwrMgmt1 = 0x6B;
 constexpr uint8_t kMpuRegAccelConfig = 0x1C;
 constexpr uint8_t kMpuRegAccelXoutH = 0x3B;
 constexpr float kMpuLsbPerG4g = 8192.0f;
+#else
+constexpr uint8_t kQmiAddrPrimary = 0x6B;
+constexpr uint8_t kQmiAddrSecondary = 0x6A;
+constexpr uint8_t kQmiRegWhoAmI = 0x00;
+constexpr uint8_t kQmiRegCtrl1 = 0x02;
+constexpr uint8_t kQmiRegCtrl2 = 0x03;
+constexpr uint8_t kQmiRegCtrl7 = 0x08;
+constexpr uint8_t kQmiRegAxL = 0x35;
+constexpr float kQmiLsbPerG4g = 8192.0f;
+#endif
 constexpr uint16_t kI2cTimeoutMs = 50;
 
 constexpr uint32_t kMicIntervalMs = 25;
@@ -40,10 +57,15 @@ void SensorHub::begin(const DottieConfig& cfg) {
     imuFilter_.setCalibration(cfg.calBaseX, cfg.calBaseY, cfg.calBaseZ);
     baseSnap_.imuPresent = probeImu();
 
-    // Mic (ADC1)
+    // Mic
+#ifndef DOTTIE_BOARD_S3_185
     analogReadResolution(12);
     analogSetPinAttenuation(Pins::MIC_ADC, ADC_11db);
     baseSnap_.micPresent = false;
+#else
+    initS3Mic();
+    baseSnap_.micPresent = s3MicReady_;
+#endif
     lastMicMs_ = 0;
 
     // GPS (UART2)
@@ -155,6 +177,7 @@ SimulatorOverride& SensorHub::simulator() {
     return simulator_;
 }
 
+#ifndef DOTTIE_BOARD_S3_185
 bool SensorHub::probeImu() {
     if (initMpu6050(kMpuAddrPrimary)) {
         imuAddr_ = kMpuAddrPrimary;
@@ -226,6 +249,137 @@ bool SensorHub::readRawImu(float& xG, float& yG, float& zG) {
     zG = static_cast<float>(rawZ) / kMpuLsbPerG4g;
     return true;
 }
+#else
+bool SensorHub::probeImu() {
+    if (initQmi8658(kQmiAddrPrimary)) {
+        imuAddr_ = kQmiAddrPrimary;
+        imuFailCount_ = 0;
+        return true;
+    }
+    if (initQmi8658(kQmiAddrSecondary)) {
+        imuAddr_ = kQmiAddrSecondary;
+        imuFailCount_ = 0;
+        return true;
+    }
+    imuAddr_ = 0;
+    return false;
+}
+
+bool SensorHub::initQmi8658(uint8_t addr) {
+    Wire.beginTransmission(addr);
+    Wire.write(kQmiRegWhoAmI);
+    if (Wire.endTransmission(false) != 0) {
+        return false;
+    }
+    if (Wire.requestFrom(addr, static_cast<uint8_t>(1)) != 1) {
+        return false;
+    }
+    const uint8_t whoAmI = static_cast<uint8_t>(Wire.read());
+    if (whoAmI != 0x05) {
+        return false;
+    }
+
+    // CTRL1: auto-increment address
+    Wire.beginTransmission(addr);
+    Wire.write(kQmiRegCtrl1);
+    Wire.write(0x60);
+    if (Wire.endTransmission() != 0) {
+        return false;
+    }
+
+    // CTRL2: +/-4g (aFS=001 -> 8192 LSB/g), ODR 250 Hz (0x05) -> 0x15
+    Wire.beginTransmission(addr);
+    Wire.write(kQmiRegCtrl2);
+    Wire.write(0x15);
+    if (Wire.endTransmission() != 0) {
+        return false;
+    }
+
+    // CTRL7: enable accelerometer
+    Wire.beginTransmission(addr);
+    Wire.write(kQmiRegCtrl7);
+    Wire.write(0x01);
+    if (Wire.endTransmission() != 0) {
+        return false;
+    }
+
+    return true;
+}
+
+bool SensorHub::readRawImu(float& xG, float& yG, float& zG) {
+    if (imuAddr_ == 0) {
+        return false;
+    }
+
+    Wire.beginTransmission(imuAddr_);
+    Wire.write(kQmiRegAxL);
+    if (Wire.endTransmission(false) != 0) {
+        return false;
+    }
+    if (Wire.requestFrom(imuAddr_, static_cast<uint8_t>(6)) != 6) {
+        return false;
+    }
+
+    const uint8_t axLo = static_cast<uint8_t>(Wire.read());
+    const uint8_t axHi = static_cast<uint8_t>(Wire.read());
+    const uint8_t ayLo = static_cast<uint8_t>(Wire.read());
+    const uint8_t ayHi = static_cast<uint8_t>(Wire.read());
+    const uint8_t azLo = static_cast<uint8_t>(Wire.read());
+    const uint8_t azHi = static_cast<uint8_t>(Wire.read());
+
+    const int16_t rawX = static_cast<int16_t>((static_cast<uint16_t>(axHi) << 8) | axLo);
+    const int16_t rawY = static_cast<int16_t>((static_cast<uint16_t>(ayHi) << 8) | ayLo);
+    const int16_t rawZ = static_cast<int16_t>((static_cast<uint16_t>(azHi) << 8) | azLo);
+
+    xG = static_cast<float>(rawX) / kQmiLsbPerG4g;
+    yG = static_cast<float>(rawY) / kQmiLsbPerG4g;
+    zG = static_cast<float>(rawZ) / kQmiLsbPerG4g;
+    return true;
+}
+
+void SensorHub::initS3Mic() {
+    const BoardS3::S3AudioRev rev = BoardS3::detectAndInitAudioCodec();
+    if (rev == BoardS3::S3AudioRev::V2_ES8311) {
+        // V2 shares full-duplex I2S_NUM_0 initialized by BuzzerAudio::begin()
+        s3MicPort_ = I2S_NUM_0;
+        s3MicReady_ = true;
+        return;
+    }
+
+    // V1 uses dedicated I2S_NUM_1 RX for digital MEMS microphone
+    i2s_config_t cfg{};
+    cfg.mode = static_cast<i2s_mode_t>(I2S_MODE_MASTER | I2S_MODE_RX);
+    cfg.sample_rate = 16000;
+    cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+    cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
+    cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+    cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+    cfg.dma_buf_count = 4;
+    cfg.dma_buf_len = 128;
+    cfg.use_apll = false;
+
+    if (i2s_driver_install(I2S_NUM_1, &cfg, 0, nullptr) != ESP_OK) {
+        s3MicReady_ = false;
+        return;
+    }
+
+    i2s_pin_config_t pins{};
+    pins.mck_io_num = I2S_PIN_NO_CHANGE;
+    pins.bck_io_num = Pins::V1_MIC_SCK;
+    pins.ws_io_num = Pins::V1_MIC_WS;
+    pins.data_out_num = I2S_PIN_NO_CHANGE;
+    pins.data_in_num = Pins::I2S_DIN;
+
+    if (i2s_set_pin(I2S_NUM_1, &pins) != ESP_OK) {
+        i2s_driver_uninstall(I2S_NUM_1);
+        s3MicReady_ = false;
+        return;
+    }
+
+    s3MicPort_ = I2S_NUM_1;
+    s3MicReady_ = true;
+}
+#endif
 
 void SensorHub::updateImu(const DottieConfig& cfg) {
     if (!baseSnap_.imuPresent) {
@@ -258,6 +412,7 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
     lastMicMs_ = nowMs;
 
     uint16_t samples[kMicSampleCount];
+#ifndef DOTTIE_BOARD_S3_185
     uint16_t minVal = 4095;
     uint16_t maxVal = 0;
     uint32_t sum = 0;
@@ -304,6 +459,36 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs) {
         baseSnap_.beatDetected = false;
         baseSnap_.musicActive = false;
     }
+#else
+    if (!s3MicReady_) {
+        baseSnap_.micPresent = false;
+        baseSnap_.micLevel = 0.0f;
+        baseSnap_.beatDetected = false;
+        baseSnap_.musicActive = false;
+        return;
+    }
+
+    int16_t rawPcm[kMicSampleCount * 2];
+    const bool stereoRx = (s3MicPort_ == I2S_NUM_0);
+    const size_t reqBytes = kMicSampleCount * (stereoRx ? 2u : 1u) * sizeof(int16_t);
+    size_t bytesRead = 0;
+    if (i2s_read(static_cast<i2s_port_t>(s3MicPort_), rawPcm, reqBytes, &bytesRead, 0) != ESP_OK ||
+        bytesRead < sizeof(int16_t) * 16) {
+        return;
+    }
+
+    const size_t step = stereoRx ? 2u : 1u;
+    const size_t count = std::min<size_t>(kMicSampleCount, bytesRead / (sizeof(int16_t) * step));
+    for (size_t i = 0; i < count; ++i) {
+        const int32_t mapped = (static_cast<int32_t>(rawPcm[i * step]) >> 4) + 2048;
+        samples[i] = static_cast<uint16_t>(std::max<int32_t>(0, std::min<int32_t>(4095, mapped)));
+    }
+    baseSnap_.micPresent = true;
+    const BeatResult beat = beatDetector_.processBlock(samples, count, cfg.micSensitivity, nowMs);
+    baseSnap_.micLevel = beat.level;
+    baseSnap_.beatDetected = beat.beat;
+    baseSnap_.musicActive = beat.musicActive;
+#endif
 }
 
 void SensorHub::updateGps() {

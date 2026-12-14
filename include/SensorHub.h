@@ -27,7 +27,12 @@ public:
 
 private:
     bool probeImu();
+#ifndef DOTTIE_BOARD_S3_185
     bool initMpu6050(uint8_t addr);
+#else
+    bool initQmi8658(uint8_t addr);
+    void initS3Mic();
+#endif
     bool readRawImu(float& xG, float& yG, float& zG);
     void updateImu(const DottieConfig& cfg);
     void updateMic(const DottieConfig& cfg, uint32_t nowMs);
@@ -46,6 +51,10 @@ private:
     uint32_t lastMicMs_ = 0;
     uint8_t micValidCount_ = 0;
     uint8_t micInvalidCount_ = 0;
+#ifdef DOTTIE_BOARD_S3_185
+    bool s3MicReady_ = false;
+    int s3MicPort_ = 1;
+#endif
 
     // Button debounce & multi-action state
     bool lastRawPressed_ = false;

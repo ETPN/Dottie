@@ -1,7 +1,9 @@
 #pragma once
 
+#include <Arduino.h>
 #include <cstdint>
-#include <TFT_eSPI.h>
+
+#include "DottieCanvas.h"
 
 namespace PixelIcons {
 
@@ -108,7 +110,7 @@ static const uint8_t kIconGpsSat[32] PROGMEM = {
     0x00, 0x00
 };
 
-inline void drawIcon1Bit(TFT_eSprite& spr, int16_t x, int16_t y, const uint8_t* bmp,
+inline void drawIcon1Bit(DottieCanvas& spr, int16_t x, int16_t y, const uint8_t* bmp,
                          uint8_t w, uint8_t h, uint16_t color, uint8_t scale = 1) {
     if (bmp == nullptr || w == 0 || h == 0 || scale == 0) {
         return;

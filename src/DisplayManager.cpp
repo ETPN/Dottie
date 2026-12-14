@@ -1,6 +1,8 @@
 #include "DisplayManager.h"
 
 #include <Arduino.h>
+
+#ifndef DOTTIE_BOARD_S3_185
 // platformio.ini defines TFT_* pin macros for TFT_eSPI; undefine them before Pins.h
 #undef TFT_SCLK
 #undef TFT_MOSI
@@ -30,8 +32,8 @@ bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
     return true;
 }
 
-TFT_eSprite& DisplayManager::canvas() {
-    return sprite_;
+DottieCanvas& DisplayManager::canvas() {
+    return canvas_;
 }
 
 void DisplayManager::pushFrame() {
@@ -50,3 +52,63 @@ void DisplayManager::setRotation(uint8_t rotation) {
     const uint8_t clamped = static_cast<uint8_t>(rotation & 0x03u);
     tft_.setRotation(clamped);
 }
+
+#else
+
+#include "BoardS3_185.h"
+#include "Pins.h"
+
+bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
+    BoardS3::initExpanderAndResetLcd();
+
+    ledcSetup(kBacklightChannel, kBacklightFreqHz, kBacklightResolutionBits);
+    ledcAttachPin(Pins::TFT_BLK, kBacklightChannel);
+    backlightReady_ = true;
+    setBrightness(brightness);
+
+    bus_ = new Arduino_ESP32QSPI(
+        Pins::LCD_CS,
+        Pins::LCD_SCK,
+        Pins::LCD_D0,
+        Pins::LCD_D1,
+        Pins::LCD_D2,
+        Pins::LCD_D3,
+        false);
+    panel_ = new Arduino_ST77916(bus_, -1, static_cast<uint8_t>(rotation & 0x03u), true, 360, 360);
+    fb_ = new Arduino_Canvas(360, 360, panel_);
+
+    if (!fb_->begin()) {
+        spriteCreated_ = false;
+        return false;
+    }
+
+    canvas_.attach(fb_);
+    spriteCreated_ = true;
+    fb_->fillScreen(BLACK);
+    fb_->flush();
+    return true;
+}
+
+DottieCanvas& DisplayManager::canvas() {
+    return canvas_;
+}
+
+void DisplayManager::pushFrame() {
+    if (spriteCreated_ && fb_ != nullptr) {
+        fb_->flush();
+    }
+}
+
+void DisplayManager::setBrightness(uint8_t level) {
+    if (backlightReady_) {
+        ledcWrite(kBacklightChannel, level);
+    }
+}
+
+void DisplayManager::setRotation(uint8_t rotation) {
+    if (fb_ != nullptr) {
+        fb_->setRotation(static_cast<uint8_t>(rotation & 0x03u));
+    }
+}
+
+#endif
