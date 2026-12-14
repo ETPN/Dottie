@@ -47,7 +47,7 @@ You only need **ONE** of the two hardware setups below:
 | **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Used with the MicroSD reader |
 | **NEO-6M** or **NEO-M8N** UART GPS Module + Antenna (9600 baud) | 1 | Optional | Digital speedometer, High-Speed eyes, Auto-Sunset night mode |
 | **12 mm Passive Piezo Buzzer** (*passive*, not active) | 1 | Optional | Startup jingles, chimes & alert tones |
-| **7 mm Panel-Mount Momentary Push Button** (or 6×6 mm tactile switch) | 1 | Optional | Mode / Night / Mute / Wake button (fits `Ø 7.2 mm` rear cap hole) |
+| **3×6×5 mm 2-Pin DIP Micro Tactile Push Button** | 1 | Optional | Mode / Night / Mute / Wake button — press-fits into the `6.3×3.8 mm` rear cap socket |
 
 ### Option B — All-in-One 1.85" Build (`esp32s3_185`)
 | Part | Qty | Required? | Notes |

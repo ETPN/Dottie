@@ -636,8 +636,8 @@ def build_128_rear_cap() -> List[Tri]:
     holes.append(rect_pts(0.0, -10.0, 12.0, 8.0, ccw=False))
     # MicroSD slot access (upper-left)
     holes.append(rect_pts(-5.5, 8.5, 14.0, 3.4, ccw=False))
-    # MODE button (upper-right)
-    holes.append(circle_pts(8.5, 8.5, 3.6, segs=24, ccw=False))
+    # MODE button: 3x6x5mm 2-pin DIP tact switch press-fit socket (6.3x3.8mm)
+    holes.append(rect_pts(8.5, 8.5, 6.3, 3.8, ccw=False))
     # GPS pass-through (top)
     holes.append(circle_pts(0.0, 14.2, 2.25, segs=20, ccw=False))
     # Acoustic vent slots

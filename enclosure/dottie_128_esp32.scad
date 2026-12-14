@@ -171,9 +171,9 @@ module dottie_128_rear_cap() {
         translate([-12.5, 6.8, -1])
             cube([14.0, 3.4, cap_t + 2]);
 
-        // MODE button hole (upper-right)
-        translate([8.5, 8.5, -1])
-            cylinder(d = 7.2, h = cap_t + 2);
+        // MODE button socket (3x6x5mm 2-pin DIP tact switch, 6.3x3.8mm press-fit)
+        translate([8.5 - 3.15, 8.5 - 1.9, -1])
+            cube([6.3, 3.8, cap_t + 2]);
 
         // GPS UART cable pass-through (top)
         translate([0, 14.2, -1])

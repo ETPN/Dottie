@@ -17,7 +17,7 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 | :--- | :--- | :--- | :--- |
 | `dottie_128_body.stl` | 1.28" ESP32 | `67.0 × 67.0 × 74.0` | Deep 52 mm barrel, `Ø 32.8` chamfered bezel, `Ø 39.4` keyhole display pocket + `29.0 × 27.8` 7-pin tab & Dupont wire relief bay, axial sled rails, 4 internal bayonet ledges |
 | `dottie_128_pcb_sled.stl` | 1.28" ESP32 | `45.0 × 19.3 × 57.6` | Dual-deck carrier: lower bay for **ESP-WROOM-32**, upper mezzanine for **MPU6050**, **WWZMDiB SD**, **MAX4466 mic**, & **12 mm buzzer** |
-| `dottie_128_rear_cap.stl` | 1.28" ESP32 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with USB cutout, MicroSD slot, `Ø 7.2` MODE button hole, GPS pass-through, acoustic slots |
+| `dottie_128_rear_cap.stl` | 1.28" ESP32 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with USB cutout, MicroSD slot, `6.3×3.8 mm` MODE button socket (`3×6×5 mm` tact switch), GPS pass-through, acoustic slots |
 | `dottie_185_body.stl` | 1.85" S3 | `58.6 × 58.6 × 36.5` | Compact stepped 52 mm shell: `Ø 45.8` bezel, `Ø 50.6` front PCB pocket, rear chamber for `20×30 mm` 8Ω 2W speaker, bayonet ledges |
 | `dottie_185_rear_cap.stl` | 1.85" S3 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with speaker acoustic grille, bottom USB-C slot, top GPS pass-through |
 | `dottie_dash_stand.stl` | Shared | `59.2 × 37.7 × 68.3` | Tool-free 282° snap-in C-clip 52 mm pedestal (`Ø 51.2 mm` ID) with **12° driver tilt** |
