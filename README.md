@@ -1,4 +1,4 @@
-# Dottie — 52mm Round AI Car Companion & Gauge
+# Dottie — 52mm Round Car Companion Bot & Gauge
 
 Dottie is a plug-and-play **ESP-WROOM-32 (1.28" GC9A01)** and **Waveshare ESP32-S3 (1.85" ST77916)** automotive companion gauge. She reacts to real-time braking, acceleration, cornering, music beats, car chimes, and GPS speed with expressive animated faces, a digital speedometer mode, day/night auto-dimming, auto screen-off, sound effects, and an offline-capable mobile Web UI with Wi-Fi OTA updates.
 
