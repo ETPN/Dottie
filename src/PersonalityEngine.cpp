@@ -43,6 +43,8 @@ bool isOppositeCorner(ReactionState current, ReactionState incoming) {
 
 uint8_t PersonalityEngine::highGPriority(ReactionState state) {
     switch (state) {
+        case ReactionState::Scared:
+            return 4u;
         case ReactionState::HardBrake:
             return 3u;
         case ReactionState::HardAccel:
@@ -60,7 +62,7 @@ bool PersonalityEngine::isHighGState(ReactionState state) {
 }
 
 void PersonalityEngine::updateBlink(ReactionState state, uint32_t nowMs) {
-    if (isHighGState(state)) {
+    if (isHighGState(state) || state == ReactionState::Surprised) {
         blinking_ = false;
         return;
     }
@@ -99,6 +101,30 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
     target.blinking = blinking;
 
     switch (state) {
+        case ReactionState::Scared:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = -0.05f;
+            target.eyeScaleX = 1.18f;
+            target.eyeScaleY = 1.24f;
+            target.lidTop = 0.0f;
+            target.lidBottom = 0.0f;
+            target.lidTilt = -0.45f;
+            target.bounceY = 0.0f;
+            target.hudIntensity = 1.0f;
+            break;
+
+        case ReactionState::Surprised:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = -0.08f;
+            target.eyeScaleX = 1.10f;
+            target.eyeScaleY = 1.28f;
+            target.lidTop = 0.0f;
+            target.lidBottom = 0.0f;
+            target.lidTilt = -0.15f;
+            target.bounceY = -0.12f;
+            target.hudIntensity = 0.85f;
+            break;
+
         case ReactionState::HardBrake:
             target.eyeOffsetX = 0.0f;
             target.eyeOffsetY = 0.22f;
@@ -275,7 +301,9 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
     const float highwayThresh = positiveOr(cfg.highwayThresholdKmh, 96.5f);
 
     ReactionState instantHighG = ReactionState::Idle;
-    if (lonG <= -brakeThresh) {
+    if (lonG <= -(brakeThresh * 1.8f)) {
+        instantHighG = ReactionState::Scared;
+    } else if (lonG <= -brakeThresh) {
         instantHighG = ReactionState::HardBrake;
     } else if (lonG >= accelThresh) {
         instantHighG = ReactionState::HardAccel;
@@ -314,7 +342,7 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
 
     const bool enteredNewHighG = holdActive_ && (!wasHolding || heldState_ != prevHeld);
     if (enteredNewHighG) {
-        if (heldState_ == ReactionState::HardBrake) {
+        if (heldState_ == ReactionState::HardBrake || heldState_ == ReactionState::Scared) {
             if (!hasBrakeSound_ || static_cast<uint32_t>(nowMs - lastBrakeSoundMs_) >= kSoundCooldownMs) {
                 emittedSound = SoundEvent::HardBrake;
                 hasBrakeSound_ = true;
@@ -329,9 +357,31 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         }
     }
 
+    const float micLevel = finiteOrZero(snap.micLevel);
+    const bool instantSurprised = (micLevel >= 0.85f && !snap.musicActive);
+    const bool wasSurprised = surprisedHoldActive_;
+    if (surprisedHoldActive_) {
+        if (instantSurprised) {
+            surprisedHoldStartMs_ = nowMs;
+        } else if (static_cast<uint32_t>(nowMs - surprisedHoldStartMs_) >= kReactionHoldMs) {
+            surprisedHoldActive_ = false;
+        }
+    } else if (instantSurprised) {
+        surprisedHoldActive_ = true;
+        surprisedHoldStartMs_ = nowMs;
+    }
+
+    if (!holdActive_ && surprisedHoldActive_ && !wasSurprised && emittedSound == SoundEvent::None) {
+        if (!hasSurprisedSound_ || static_cast<uint32_t>(nowMs - lastSurprisedSoundMs_) >= kSoundCooldownMs) {
+            emittedSound = SoundEvent::ModeClick;
+            hasSurprisedSound_ = true;
+            lastSurprisedSoundMs_ = nowMs;
+        }
+    }
+
     const bool isMoving = snap.gpsFix && speedKmh >= 2.0f;
     const bool isDancing = cfg.danceEnabled && snap.musicActive;
-    if (holdActive_ || isMoving || isDancing) {
+    if (holdActive_ || surprisedHoldActive_ || isMoving || isDancing) {
         stationarySinceMs_ = nowMs;
         sleepyLatched_ = false;
     } else if (static_cast<uint32_t>(nowMs - stationarySinceMs_) >= kSleepyIdleMs) {
@@ -340,6 +390,8 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
 
     if (holdActive_) {
         activeState = heldState_;
+    } else if (surprisedHoldActive_) {
+        activeState = ReactionState::Surprised;
     } else if (isDancing) {
         activeState = ReactionState::Dancing;
     } else if (snap.gpsFix && speedKmh >= highwayThresh) {

@@ -9,6 +9,8 @@ public:
     void triggerBrake(uint32_t nowMs, uint32_t durationMs = 2000);
     void triggerAccel(uint32_t nowMs, uint32_t durationMs = 2000);
     void triggerCorner(float latG, uint32_t nowMs, uint32_t durationMs = 2000);
+    void triggerScared(uint32_t nowMs, uint32_t durationMs = 2500);
+    void triggerSurprised(uint32_t nowMs, uint32_t durationMs = 2200);
     void triggerDance(uint32_t nowMs, uint32_t durationMs = 6000);
     void setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs = 10000);
     void clear();
@@ -19,7 +21,8 @@ private:
         None = 0,
         Brake,
         Accel,
-        Corner
+        Corner,
+        Scared
     };
 
     GMode gMode_ = GMode::None;
@@ -35,4 +38,8 @@ private:
     float speedKmh_ = 0.0f;
     uint32_t speedStartMs_ = 0;
     uint32_t speedDurationMs_ = 0;
+
+    bool surprisedActive_ = false;
+    uint32_t surprisedStartMs_ = 0;
+    uint32_t surprisedDurationMs_ = 0;
 };

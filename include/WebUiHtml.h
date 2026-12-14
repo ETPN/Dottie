@@ -131,6 +131,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <button onclick="sim('left')">Left Turn</button>
       <button onclick="sim('right')">Right Turn</button>
       <button class="primary" onclick="sim('dance')">Music Dance</button>
+      <button class="danger" onclick="sim('scared')">Scared</button>
+      <button class="warn" onclick="sim('surprised')">Surprised</button>
       <button onclick="sim('clear')">Clear</button>
     </div>
   </div>
@@ -270,6 +272,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="accel">accel (Hard Accel / Highway)</option>
         <option value="corner">corner (Hard Cornering)</option>
         <option value="dance">dance (Music Beat)</option>
+        <option value="scared">scared (Panic Stop)</option>
+        <option value="surprised">surprised (Loud Noise)</option>
       </select>
     </div>
     <div class="field">

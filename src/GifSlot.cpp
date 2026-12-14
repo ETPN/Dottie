@@ -8,7 +8,7 @@ namespace GifSlot {
 namespace {
 
 constexpr const char* kSlotNames[kSlotCount] = {
-    "idle", "happy", "brake", "accel", "corner", "dance"
+    "idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised"
 };
 
 }  // namespace
@@ -42,6 +42,10 @@ bool isValidGifHeader(const uint8_t* data, size_t len) {
 
 const char* primarySlotFor(ReactionState state, IdleMood mood) {
     switch (state) {
+        case ReactionState::Scared:
+            return "scared";
+        case ReactionState::Surprised:
+            return "surprised";
         case ReactionState::HardBrake:
             return "brake";
         case ReactionState::HardAccel:

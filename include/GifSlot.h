@@ -7,7 +7,7 @@
 
 namespace GifSlot {
 
-constexpr size_t kSlotCount = 6;
+constexpr size_t kSlotCount = 8;
 
 const char* slotName(size_t index);
 bool isValidSlotName(const char* name);

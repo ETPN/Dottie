@@ -111,6 +111,8 @@ void test_solar_unfixed_or_invalid_date_defaults_to_day() {
 void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("idle"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("scared"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("surprised"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName(nullptr));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("../etc"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("unknown"));
@@ -124,6 +126,8 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_FALSE(GifSlot::isValidGifHeader(gif89, 5));
 
     TEST_ASSERT_EQUAL_STRING("brake", GifSlot::primarySlotFor(ReactionState::HardBrake, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("scared", GifSlot::primarySlotFor(ReactionState::Scared, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("surprised", GifSlot::primarySlotFor(ReactionState::Surprised, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HardAccel, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HighSpeed, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("corner", GifSlot::primarySlotFor(ReactionState::HardCornerLeft, IdleMood::Chill));

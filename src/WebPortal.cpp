@@ -304,6 +304,10 @@ void WebPortal::handleSimulate() {
 
     if (std::strcmp(action, "brake") == 0) {
         sim.triggerBrake(nowMs);
+    } else if (std::strcmp(action, "scared") == 0) {
+        sim.triggerScared(nowMs);
+    } else if (std::strcmp(action, "surprised") == 0) {
+        sim.triggerSurprised(nowMs);
     } else if (std::strcmp(action, "accel") == 0) {
         sim.triggerAccel(nowMs);
     } else if (std::strcmp(action, "left") == 0) {
@@ -666,6 +670,8 @@ const char* WebPortal::stateName(ReactionState state) {
         case ReactionState::HardCornerRight: return "Hard Right";
         case ReactionState::HardAccel:       return "Hard Accel";
         case ReactionState::HardBrake:       return "Hard Brake";
+        case ReactionState::Surprised:       return "Surprised";
+        case ReactionState::Scared:          return "Scared";
         default:                             return "Idle";
     }
 }

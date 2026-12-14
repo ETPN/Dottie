@@ -14,7 +14,9 @@ enum class ReactionState : uint8_t {
     HardCornerLeft,
     HardCornerRight,
     HardAccel,
-    HardBrake
+    HardBrake,
+    Surprised,
+    Scared
 };
 
 enum class IdleMood : uint8_t {
@@ -70,6 +72,10 @@ private:
     uint32_t lastBrakeSoundMs_ = 0;
     bool hasAccelSound_ = false;
     uint32_t lastAccelSoundMs_ = 0;
+    bool surprisedHoldActive_ = false;
+    uint32_t surprisedHoldStartMs_ = 0;
+    bool hasSurprisedSound_ = false;
+    uint32_t lastSurprisedSoundMs_ = 0;
 
     uint32_t stationarySinceMs_ = 0;
     bool sleepyLatched_ = false;

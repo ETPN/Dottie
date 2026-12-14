@@ -29,6 +29,18 @@ void SimulatorOverride::triggerCorner(float latG, uint32_t nowMs, uint32_t durat
     gDurationMs_ = durationMs;
 }
 
+void SimulatorOverride::triggerScared(uint32_t nowMs, uint32_t durationMs) {
+    gMode_ = GMode::Scared;
+    gStartMs_ = nowMs;
+    gDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::triggerSurprised(uint32_t nowMs, uint32_t durationMs) {
+    surprisedActive_ = true;
+    surprisedStartMs_ = nowMs;
+    surprisedDurationMs_ = durationMs;
+}
+
 void SimulatorOverride::triggerDance(uint32_t nowMs, uint32_t durationMs) {
     danceActive_ = true;
     danceStartMs_ = nowMs;
@@ -56,6 +68,10 @@ void SimulatorOverride::clear() {
     speedKmh_ = 0.0f;
     speedStartMs_ = 0;
     speedDurationMs_ = 0;
+
+    surprisedActive_ = false;
+    surprisedStartMs_ = 0;
+    surprisedDurationMs_ = 0;
 }
 
 void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
@@ -75,6 +91,10 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
                 snap.lonG = 0.0f;
                 snap.latG = cornerLatG_;
                 break;
+            case GMode::Scared:
+                snap.lonG = -1.15f;
+                snap.latG = 0.0f;
+                break;
             case GMode::None:
                 break;
         }
@@ -87,6 +107,14 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
         snap.musicActive = true;
         snap.beatDetected = (elapsed % 480u) < 120u;
         snap.micLevel = snap.beatDetected ? 0.9f : 0.55f;
+        snap.micPresent = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(surprisedActive_, surprisedStartMs_, surprisedDurationMs_, nowMs)) {
+        snap.musicActive = false;
+        snap.beatDetected = false;
+        snap.micLevel = 0.95f;
         snap.micPresent = true;
         anyActive = true;
     }

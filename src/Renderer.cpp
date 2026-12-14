@@ -154,12 +154,28 @@ void drawEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, 
 void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                const ThemePalette& pal) {
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
-    const uint16_t col = (p.state == ReactionState::HardBrake) ? pal.alert : pal.eye;
+    const uint16_t col = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
+                             ? pal.alert
+                             : (p.state == ReactionState::Surprised ? pal.warn : pal.eye);
 
     switch (p.state) {
+        case ReactionState::Scared: {
+            // Wavy terrified zigzag mouth
+            const int16_t segW = scMin1(5.0f, scale);
+            const int16_t amp = scMin1(4.5f, scale);
+            for (int i = -2; i < 2; ++i) {
+                const int16_t x0 = mx + i * segW;
+                const int16_t x1 = mx + (i + 1) * segW;
+                const int16_t y0 = my + ((i & 1) ? amp : -amp);
+                const int16_t y1 = my + ((i & 1) ? -amp : amp);
+                spr.drawWideLine(x0, y0, x1, y1, stroke, col, pal.bg);
+            }
+            break;
+        }
+        case ReactionState::Surprised:
         case ReactionState::HardBrake: {
-            // Bracing open 'O' mouth
-            const int16_t mr = scMin1(7.0f, scale);
+            // Surprised / Bracing open 'O' mouth
+            const int16_t mr = scMin1(p.state == ReactionState::Surprised ? 8.5f : 7.0f, scale);
             spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, col, pal.bg);
             spr.fillSmoothCircle(mx, my + sc(2.0f, scale), std::max<int16_t>(1, mr - scMin1(2.5f, scale)),
                                  pal.bg, col);
@@ -221,6 +237,25 @@ void drawFaceIcons(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         PixelIcons::drawIcon1Bit(spr, faceCx + sc(48.0f, faceScale), faceCy - sc(56.0f, faceScale) - std::abs(iconBob),
                                  PixelIcons::kIconZzz, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
                                  pal.muted, iconScale);
+    } else if (p.state == ReactionState::Scared) {
+        const int16_t rapidBob = static_cast<int16_t>(std::lround(std::sin(static_cast<float>(nowMs % 300u) / 300.0f * kTwoPi) * 3.0f * faceScale));
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(54.0f, faceScale), faceCy - sc(48.0f, faceScale) + rapidBob,
+                                 PixelIcons::kIconSweatDrop, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.accent, iconScale);
+        // Vertical anime dread lines across top forehead
+        const float dreadStroke = static_cast<float>(scMin1(1.6f, faceScale));
+        for (int i = -1; i <= 1; ++i) {
+            const int16_t dx = faceCx + sc(static_cast<float>(i) * 14.0f, faceScale);
+            const int16_t dy = faceCy - sc(54.0f, faceScale);
+            spr.drawWideLine(dx, dy, dx, dy + scMin1(12.0f, faceScale), dreadStroke, pal.muted, pal.bg);
+        }
+    } else if (p.state == ReactionState::Surprised) {
+        // Bold '!' exclamation mark beside head
+        const int16_t ex = faceCx + sc(62.0f, faceScale);
+        const int16_t ey = faceCy - sc(46.0f, faceScale);
+        const float exStroke = static_cast<float>(scMin1(3.2f, faceScale));
+        spr.drawWideLine(ex, ey, ex, ey + scMin1(14.0f, faceScale), exStroke, pal.warn, pal.bg);
+        spr.fillSmoothCircle(ex, ey + scMin1(21.0f, faceScale), scMin1(2.5f, faceScale), pal.warn, pal.bg);
     } else if (p.state == ReactionState::HardBrake ||
                p.state == ReactionState::HardCornerLeft ||
                p.state == ReactionState::HardCornerRight) {
@@ -371,10 +406,39 @@ void drawAnimeOpenEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t irisOff
 
 void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                     const ThemePalette& pal, uint16_t scleraCol) {
-    const uint16_t outlineCol = (p.state == ReactionState::HardBrake) ? pal.alert : pal.text;
+    const uint16_t outlineCol = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
+                                    ? pal.alert
+                                    : (p.state == ReactionState::Surprised ? pal.warn : pal.text);
     const uint16_t cavityCol = 0x8008;  // RGB332-safe dark berry
     const uint16_t tongueCol = pal.blush;
     const float stroke = static_cast<float>(scMin1(2.0f, scale));
+
+    if (p.state == ReactionState::Scared) {
+        // Wavy panicked open anime mouth
+        const int16_t mw = scMin1(24.0f, scale);
+        const int16_t mh = scMin1(13.0f, scale);
+        spr.fillSmoothRoundRect(mx - mw / 2, my - sc(2.0f, scale), mw, mh, mh / 2, cavityCol, pal.bg);
+        const int16_t segW = scMin1(5.0f, scale);
+        for (int i = -2; i < 2; ++i) {
+            const int16_t x0 = mx + i * segW;
+            const int16_t x1 = mx + (i + 1) * segW;
+            const int16_t y0 = my + sc(2.0f, scale) + ((i & 1) ? 2 : -2);
+            const int16_t y1 = my + sc(2.0f, scale) + ((i & 1) ? -2 : 2);
+            spr.drawWideLine(x0, y0, x1, y1, stroke, outlineCol, cavityCol);
+        }
+        return;
+    }
+
+    if (p.state == ReactionState::Surprised) {
+        // Tall startled anime gasp mouth with tiny tongue
+        const int16_t mw = scMin1(16.0f, scale);
+        const int16_t mh = scMin1(19.0f, scale);
+        spr.fillSmoothRoundRect(mx - mw / 2, my - sc(3.0f, scale), mw, mh, mw / 2, cavityCol, pal.bg);
+        spr.fillSmoothCircle(mx, my + sc(8.0f, scale), scMin1(4.5f, scale), tongueCol, cavityCol);
+        spr.drawWideLine(mx - mw / 3, my - sc(3.0f, scale), mx + mw / 3, my - sc(3.0f, scale),
+                         stroke, outlineCol, pal.bg);
+        return;
+    }
 
     if (p.state == ReactionState::HardBrake) {
         const int16_t mr = scMin1(8.0f, scale);
@@ -423,7 +487,10 @@ void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, cons
 
 void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
-    const int16_t offX = sc(p.pose.eyeOffsetX * 14.0f, faceScale);
+    const int16_t jitterX = (p.state == ReactionState::Scared)
+                              ? sc(std::sin(static_cast<float>(nowMs) * 0.055f) * 3.5f, faceScale)
+                              : 0;
+    const int16_t offX = sc(p.pose.eyeOffsetX * 14.0f, faceScale) + jitterX;
     const int16_t offY = sc(p.pose.eyeOffsetY * 10.0f, faceScale);
     const int16_t bounceY = sc(p.pose.bounceY * 12.0f, faceScale);
 
@@ -431,12 +498,14 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const int16_t leftEyeX = faceCx - eyeSpread + offX / 2;
     const int16_t rightEyeX = faceCx + eyeSpread + offX / 2;
     const int16_t eyeY = faceCy - sc(10.0f, faceScale) + offY / 2 + bounceY;
-    const int16_t browY = eyeY - sc(27.0f, faceScale);
+    const int16_t browY = eyeY - sc(p.state == ReactionState::Surprised ? 31.0f : 27.0f, faceScale);
 
     const uint16_t scleraCol = pal.text;  // 0xFFFF day, 0xCE79 night (RGB332-safe)
     const uint16_t irisDark = 0x0118;     // RGB332-safe midnight navy-blue
     const uint16_t sparkleCol = 0xFFE0;   // golden-yellow
-    const uint16_t lashCol = (p.state == ReactionState::HardBrake) ? pal.alert : pal.accent;
+    const uint16_t lashCol = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
+                                 ? pal.alert
+                                 : (p.state == ReactionState::Surprised ? pal.warn : pal.accent);
 
     // Eyebrows
     drawAnimeBrow(spr, leftEyeX, browY, -1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
@@ -458,7 +527,7 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         drawAnimeHappyEye(spr, rightEyeX, eyeY, 1.0f, faceScale, lashCol, pal.muted, pal.bg);
     } else {
         const float pulse = 0.92f + 0.12f * std::sin(static_cast<float>(nowMs % 900u) / 900.0f * kTwoPi);
-        const bool shocked = (p.state == ReactionState::HardBrake);
+        const bool shocked = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared);
         drawAnimeOpenEye(spr, leftEyeX, eyeY, offX, offY, -1.0f, faceScale, pulse, shocked,
                          scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
         drawAnimeOpenEye(spr, rightEyeX, eyeY, offX, offY, 1.0f, faceScale, pulse, shocked,
@@ -506,7 +575,10 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
         return;
     }
 
-    const int16_t offX = sc(p.pose.eyeOffsetX * 16.0f, faceScale);
+    const int16_t jitterX = (p.state == ReactionState::Scared)
+                              ? sc(std::sin(static_cast<float>(nowMs) * 0.055f) * 3.5f, faceScale)
+                              : 0;
+    const int16_t offX = sc(p.pose.eyeOffsetX * 16.0f, faceScale) + jitterX;
     const int16_t offY = sc(p.pose.eyeOffsetY * 12.0f, faceScale);
     const int16_t bounceY = sc(p.pose.bounceY * 14.0f, faceScale);
 
@@ -519,12 +591,21 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
     const int16_t rightEyeX = faceCx + eyeSpread + offX;
     const int16_t eyeY = faceCy - sc(8.0f, faceScale) + offY + bounceY;
 
-    const uint16_t eyeColor = (p.state == ReactionState::HardBrake) ? pal.alert : pal.eye;
+    const uint16_t eyeColor = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
+                                  ? pal.alert
+                                  : (p.state == ReactionState::Surprised ? pal.warn : pal.eye);
 
     drawEye(spr, leftEyeX, eyeY, ew, eh, eyeRadius,
             p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
     drawEye(spr, rightEyeX, eyeY, ew, eh, eyeRadius,
             p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
+
+    // Tiny trembling dark pupils inside wide eyes when Scared
+    if (p.state == ReactionState::Scared) {
+        const int16_t pr = scMin1(4.5f, faceScale);
+        spr.fillSmoothCircle(leftEyeX, eyeY, pr, pal.bg, eyeColor);
+        spr.fillSmoothCircle(rightEyeX, eyeY, pr, pal.bg, eyeColor);
+    }
 
     // Blush cheeks on happy/dancing/curious states
     if (p.state == ReactionState::Dancing ||
@@ -554,7 +635,12 @@ void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, 
 
     const float intensity = clampf(p.pose.hudIntensity, 0.0f, 1.0f);
 
-    if (p.state == ReactionState::HardBrake || snap.lonG < -0.20f) {
+    if (p.state == ReactionState::Scared) {
+        const uint32_t pulse = (nowMs / 120u) % 2u;
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 60u, 300u, pulse ? pal.alert : pal.warn, pal.bg, true);
+    } else if (p.state == ReactionState::Surprised) {
+        spr.drawSmoothArc(cx, cy, rOut, rIn, 120u, 240u, pal.warn, pal.bg, true);
+    } else if (p.state == ReactionState::HardBrake || snap.lonG < -0.20f) {
         const float mag = clampf(std::max(intensity, -snap.lonG), 0.15f, 1.0f);
         const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
         spr.drawSmoothArc(cx, cy, rOut, rIn, 180u - halfSpan, 180u + halfSpan, pal.alert, pal.bg, true);

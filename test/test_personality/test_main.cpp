@@ -194,6 +194,36 @@ void test_mood_rotation_blink_and_rollover() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(released.state));
 }
 
+void test_scared_panic_stop_and_surprised_loud_noise() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+
+    // Extreme panic braking triggers Scared (default brakeThresholdG = 0.45 -> >= 0.81g)
+    snap.lonG = -0.95f;
+    PersonalityOutput scared = engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Scared), static_cast<uint8_t>(scared.state));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SoundEvent::HardBrake), static_cast<uint8_t>(scared.sound));
+
+    // Release after hold window
+    snap.lonG = 0.0f;
+    PersonalityOutput afterScared = engine.update(snap, cfg, 2000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(afterScared.state));
+
+    // Sudden loud non-music noise triggers Surprised and holds 900 ms
+    snap.micLevel = 0.92f;
+    snap.musicActive = false;
+    PersonalityOutput surp = engine.update(snap, cfg, 3000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Surprised), static_cast<uint8_t>(surp.state));
+
+    snap.micLevel = 0.05f;
+    PersonalityOutput surpHeld = engine.update(snap, cfg, 3300u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Surprised), static_cast<uint8_t>(surpHeld.state));
+
+    PersonalityOutput surpReleased = engine.update(snap, cfg, 4000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(surpReleased.state));
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -203,5 +233,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_high_speed_and_prolonged_idle_sleepy);
     RUN_TEST(test_dance_config_and_priority_accel_over_corner);
     RUN_TEST(test_mood_rotation_blink_and_rollover);
+    RUN_TEST(test_scared_panic_stop_and_surprised_loud_noise);
     return UNITY_END();
 }
