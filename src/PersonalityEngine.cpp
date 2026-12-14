@@ -1,0 +1,380 @@
+#include "PersonalityEngine.h"
+
+#include <cmath>
+
+namespace {
+
+constexpr uint32_t kReactionHoldMs = 900u;
+constexpr uint32_t kSoundCooldownMs = 1500u;
+constexpr uint32_t kSleepyIdleMs = 120000u;
+constexpr uint32_t kMoodRotateMs = 1800000u;
+constexpr uint32_t kBlinkDurationMs = 140u;
+constexpr uint32_t kGlanceIntervalMs = 4200u;
+constexpr float kTwoPi = 6.28318530717958647692f;
+
+float finiteOrZero(float v) {
+    return std::isfinite(v) ? v : 0.0f;
+}
+
+float positiveOr(float v, float fallback) {
+    return (std::isfinite(v) && v > 0.0f) ? v : fallback;
+}
+
+float clampf(float v, float lo, float hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+float lerpf(float current, float target, float alpha) {
+    return current + (target - current) * alpha;
+}
+
+bool isOppositeCorner(ReactionState current, ReactionState incoming) {
+    return (current == ReactionState::HardCornerRight && incoming == ReactionState::HardCornerLeft) ||
+           (current == ReactionState::HardCornerLeft && incoming == ReactionState::HardCornerRight);
+}
+
+}  // namespace
+
+uint8_t PersonalityEngine::highGPriority(ReactionState state) {
+    switch (state) {
+        case ReactionState::HardBrake:
+            return 3u;
+        case ReactionState::HardAccel:
+            return 2u;
+        case ReactionState::HardCornerLeft:
+        case ReactionState::HardCornerRight:
+            return 1u;
+        default:
+            return 0u;
+    }
+}
+
+bool PersonalityEngine::isHighGState(ReactionState state) {
+    return highGPriority(state) > 0u;
+}
+
+void PersonalityEngine::updateBlink(ReactionState state, uint32_t nowMs) {
+    if (isHighGState(state)) {
+        blinking_ = false;
+        return;
+    }
+
+    if (blinking_) {
+        if (static_cast<uint32_t>(nowMs - blinkStartMs_) >= kBlinkDurationMs) {
+            blinking_ = false;
+            lastBlinkMs_ = nowMs;
+            ++blinkCount_;
+            nextBlinkIntervalMs_ = 3200u + ((blinkCount_ * 733u) % 2400u);
+        }
+        return;
+    }
+
+    if (static_cast<uint32_t>(nowMs - lastBlinkMs_) >= nextBlinkIntervalMs_) {
+        blinking_ = true;
+        blinkStartMs_ = nowMs;
+    }
+}
+
+void PersonalityEngine::updateGlance(uint32_t nowMs) {
+    static constexpr float kGlanceTableX[6] = {0.0f, 0.25f, -0.22f, 0.15f, 0.0f, -0.28f};
+    static constexpr float kGlanceTableY[6] = {0.0f, -0.08f, 0.05f, 0.10f, -0.06f, 0.0f};
+
+    if (static_cast<uint32_t>(nowMs - glanceStartMs_) >= kGlanceIntervalMs) {
+        glanceStartMs_ = nowMs;
+        glanceStep_ = (glanceStep_ + 1u) % 6u;
+        glanceX_ = kGlanceTableX[glanceStep_];
+        glanceY_ = kGlanceTableY[glanceStep_];
+    }
+}
+
+FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood, const SensorSnapshot& snap,
+                                              uint32_t nowMs, bool blinking) const {
+    FacePose target{};
+    target.blinking = blinking;
+
+    switch (state) {
+        case ReactionState::HardBrake:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = 0.22f;
+            target.eyeScaleX = 0.88f;
+            target.eyeScaleY = 1.20f;
+            target.lidTop = 0.24f;
+            target.lidBottom = 0.22f;
+            target.lidTilt = 0.55f;
+            target.bounceY = 0.12f;
+            target.hudIntensity = 1.0f;
+            break;
+
+        case ReactionState::HardAccel:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = -0.16f;
+            target.eyeScaleX = 1.12f;
+            target.eyeScaleY = 1.16f;
+            target.lidTop = 0.0f;
+            target.lidBottom = 0.15f;
+            target.lidTilt = 0.20f;
+            target.bounceY = -0.10f;
+            target.hudIntensity = 0.95f;
+            break;
+
+        case ReactionState::HardCornerRight:
+        case ReactionState::HardCornerLeft: {
+            const float activeLatG = std::fabs(finiteOrZero(snap.latG)) > 0.1f ? finiteOrZero(snap.latG) : heldLatG_;
+            const float mag = clampf(std::fabs(activeLatG) / 1.1f, 0.35f, 1.0f);
+            const float dir = (state == ReactionState::HardCornerRight) ? 1.0f : -1.0f;
+            target.eyeOffsetX = dir * mag;
+            target.eyeOffsetY = 0.04f;
+            target.eyeScaleX = 0.95f;
+            target.eyeScaleY = 1.05f;
+            target.lidTop = 0.12f;
+            target.lidBottom = 0.08f;
+            target.lidTilt = 0.25f * dir;
+            target.bounceY = 0.0f;
+            target.hudIntensity = 0.85f;
+            break;
+        }
+
+        case ReactionState::Dancing: {
+            const float phase = static_cast<float>(nowMs % 480u) / 480.0f;
+            const float sway = std::sin(phase * kTwoPi);
+            float beatPop = 0.0f;
+            if (hasBeat_) {
+                const uint32_t sinceBeat = static_cast<uint32_t>(nowMs - lastBeatMs_);
+                if (sinceBeat < 180u) {
+                    beatPop = 1.0f - (static_cast<float>(sinceBeat) / 180.0f);
+                }
+            }
+            target.eyeOffsetX = sway * 0.22f;
+            target.eyeOffsetY = -0.05f * beatPop;
+            target.eyeScaleX = 1.05f + 0.10f * beatPop;
+            target.eyeScaleY = 1.02f + 0.12f * beatPop;
+            target.lidTop = 0.02f;
+            target.lidBottom = 0.22f;
+            target.lidTilt = 0.12f * sway;
+            target.bounceY = -0.35f * beatPop + 0.12f * std::cos(phase * kTwoPi);
+            target.hudIntensity = 0.65f + 0.35f * beatPop;
+            break;
+        }
+
+        case ReactionState::HighSpeed:
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = -0.04f;
+            target.eyeScaleX = 1.08f;
+            target.eyeScaleY = 0.82f;
+            target.lidTop = 0.22f;
+            target.lidBottom = 0.12f;
+            target.lidTilt = 0.35f;
+            target.bounceY = 0.0f;
+            target.hudIntensity = 0.80f;
+            break;
+
+        case ReactionState::Sleepy: {
+            const float breathPhase = static_cast<float>(nowMs % 4000u) / 4000.0f;
+            target.eyeOffsetX = 0.0f;
+            target.eyeOffsetY = 0.12f;
+            target.eyeScaleX = 1.0f;
+            target.eyeScaleY = 0.74f;
+            target.lidTop = 0.65f;
+            target.lidBottom = 0.10f;
+            target.lidTilt = -0.25f;
+            target.bounceY = 0.06f * std::sin(breathPhase * kTwoPi);
+            target.hudIntensity = 0.10f;
+            break;
+        }
+
+        case ReactionState::Idle:
+        default:
+            target.eyeOffsetX = glanceX_;
+            target.eyeOffsetY = glanceY_;
+            switch (mood) {
+                case IdleMood::Happy:
+                    target.eyeScaleX = 1.0f;
+                    target.eyeScaleY = 1.0f;
+                    target.lidTop = 0.0f;
+                    target.lidBottom = 0.15f;
+                    target.lidTilt = 0.0f;
+                    target.hudIntensity = 0.35f;
+                    break;
+                case IdleMood::Chill:
+                    target.eyeScaleX = 1.0f;
+                    target.eyeScaleY = 0.92f;
+                    target.lidTop = 0.20f;
+                    target.lidBottom = 0.05f;
+                    target.lidTilt = 0.0f;
+                    target.hudIntensity = 0.25f;
+                    break;
+                case IdleMood::Curious:
+                    target.eyeScaleX = 1.05f;
+                    target.eyeScaleY = 1.08f;
+                    target.lidTop = 0.0f;
+                    target.lidBottom = 0.0f;
+                    target.lidTilt = 0.15f;
+                    target.hudIntensity = 0.40f;
+                    break;
+                case IdleMood::Mischievous:
+                    target.eyeScaleX = 1.05f;
+                    target.eyeScaleY = 0.95f;
+                    target.lidTop = 0.12f;
+                    target.lidBottom = 0.10f;
+                    target.lidTilt = 0.35f;
+                    target.hudIntensity = 0.45f;
+                    break;
+                case IdleMood::Sleepy:
+                    target.eyeScaleX = 1.0f;
+                    target.eyeScaleY = 0.85f;
+                    target.lidTop = 0.45f;
+                    target.lidBottom = 0.05f;
+                    target.lidTilt = -0.15f;
+                    target.hudIntensity = 0.15f;
+                    break;
+            }
+            break;
+    }
+
+    if (blinking) {
+        target.lidTop = 0.95f;
+        target.lidBottom = 0.15f;
+    }
+
+    return target;
+}
+
+PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const DottieConfig& cfg, uint32_t nowMs) {
+    float dtSec = 0.05f;
+    if (!initialized_) {
+        initialized_ = true;
+        lastUpdateMs_ = nowMs;
+        stationarySinceMs_ = nowMs;
+        moodStartMs_ = nowMs;
+        lastBlinkMs_ = nowMs;
+        glanceStartMs_ = nowMs;
+    } else {
+        const uint32_t dtMs = static_cast<uint32_t>(nowMs - lastUpdateMs_);
+        dtSec = clampf(static_cast<float>(dtMs) * 0.001f, 0.0f, 0.25f);
+        lastUpdateMs_ = nowMs;
+    }
+
+    const float lonG = finiteOrZero(snap.lonG);
+    const float latG = finiteOrZero(snap.latG);
+    const float speedKmh = finiteOrZero(snap.speedKmh);
+
+    if (snap.beatDetected) {
+        hasBeat_ = true;
+        lastBeatMs_ = nowMs;
+    }
+
+    const float brakeThresh = positiveOr(cfg.brakeThresholdG, 0.45f);
+    const float accelThresh = positiveOr(cfg.accelThresholdG, 0.40f);
+    const float cornerThresh = positiveOr(cfg.cornerThresholdG, 0.45f);
+    const float highwayThresh = positiveOr(cfg.highwayThresholdKmh, 96.5f);
+
+    ReactionState instantHighG = ReactionState::Idle;
+    if (lonG <= -brakeThresh) {
+        instantHighG = ReactionState::HardBrake;
+    } else if (lonG >= accelThresh) {
+        instantHighG = ReactionState::HardAccel;
+    } else if (latG >= cornerThresh) {
+        instantHighG = ReactionState::HardCornerRight;
+    } else if (latG <= -cornerThresh) {
+        instantHighG = ReactionState::HardCornerLeft;
+    }
+
+    ReactionState activeState = ReactionState::Idle;
+    SoundEvent emittedSound = SoundEvent::None;
+    const ReactionState prevHeld = heldState_;
+    const bool wasHolding = holdActive_;
+
+    if (holdActive_) {
+        const uint8_t heldRank = highGPriority(heldState_);
+        const uint8_t incomingRank = highGPriority(instantHighG);
+        if (incomingRank > heldRank || isOppositeCorner(heldState_, instantHighG) || instantHighG == heldState_) {
+            heldState_ = instantHighG;
+            holdStartMs_ = nowMs;
+        } else if (static_cast<uint32_t>(nowMs - holdStartMs_) >= kReactionHoldMs) {
+            holdActive_ = false;
+            heldState_ = ReactionState::Idle;
+        }
+    } else if (isHighGState(instantHighG)) {
+        holdActive_ = true;
+        heldState_ = instantHighG;
+        holdStartMs_ = nowMs;
+    }
+
+    if (holdActive_ &&
+        (instantHighG == ReactionState::HardCornerRight || instantHighG == ReactionState::HardCornerLeft) &&
+        heldState_ == instantHighG) {
+        heldLatG_ = latG;
+    }
+
+    const bool enteredNewHighG = holdActive_ && (!wasHolding || heldState_ != prevHeld);
+    if (enteredNewHighG) {
+        if (heldState_ == ReactionState::HardBrake) {
+            if (!hasBrakeSound_ || static_cast<uint32_t>(nowMs - lastBrakeSoundMs_) >= kSoundCooldownMs) {
+                emittedSound = SoundEvent::HardBrake;
+                hasBrakeSound_ = true;
+                lastBrakeSoundMs_ = nowMs;
+            }
+        } else if (heldState_ == ReactionState::HardAccel) {
+            if (!hasAccelSound_ || static_cast<uint32_t>(nowMs - lastAccelSoundMs_) >= kSoundCooldownMs) {
+                emittedSound = SoundEvent::HardAccel;
+                hasAccelSound_ = true;
+                lastAccelSoundMs_ = nowMs;
+            }
+        }
+    }
+
+    const bool isMoving = snap.gpsFix && speedKmh >= 2.0f;
+    const bool isDancing = cfg.danceEnabled && snap.musicActive;
+    if (holdActive_ || isMoving || isDancing) {
+        stationarySinceMs_ = nowMs;
+        sleepyLatched_ = false;
+    } else if (static_cast<uint32_t>(nowMs - stationarySinceMs_) >= kSleepyIdleMs) {
+        sleepyLatched_ = true;
+    }
+
+    if (holdActive_) {
+        activeState = heldState_;
+    } else if (isDancing) {
+        activeState = ReactionState::Dancing;
+    } else if (snap.gpsFix && speedKmh >= highwayThresh) {
+        activeState = ReactionState::HighSpeed;
+    } else if (sleepyLatched_) {
+        activeState = ReactionState::Sleepy;
+    } else {
+        activeState = ReactionState::Idle;
+    }
+
+    const uint32_t moodElapsed = static_cast<uint32_t>(nowMs - moodStartMs_);
+    const IdleMood mood = static_cast<IdleMood>((moodElapsed / kMoodRotateMs) % 5u);
+
+    updateBlink(activeState, nowMs);
+    updateGlance(nowMs);
+
+    const FacePose target = computeTargetPose(activeState, mood, snap, nowMs, blinking_);
+    const float rate = isHighGState(activeState) ? 16.0f : (blinking_ ? 24.0f : 9.0f);
+    const float alpha = 1.0f - std::exp(-rate * dtSec);
+
+    pose_.eyeOffsetX = lerpf(pose_.eyeOffsetX, target.eyeOffsetX, alpha);
+    pose_.eyeOffsetY = lerpf(pose_.eyeOffsetY, target.eyeOffsetY, alpha);
+    pose_.eyeScaleX = lerpf(pose_.eyeScaleX, target.eyeScaleX, alpha);
+    pose_.eyeScaleY = lerpf(pose_.eyeScaleY, target.eyeScaleY, alpha);
+    pose_.lidTop = lerpf(pose_.lidTop, target.lidTop, alpha);
+    pose_.lidBottom = lerpf(pose_.lidBottom, target.lidBottom, alpha);
+    pose_.lidTilt = lerpf(pose_.lidTilt, target.lidTilt, alpha);
+    pose_.bounceY = lerpf(pose_.bounceY, target.bounceY, alpha);
+    pose_.hudIntensity = lerpf(pose_.hudIntensity, target.hudIntensity, alpha);
+    pose_.blinking = target.blinking;
+
+    PersonalityOutput out{};
+    out.state = activeState;
+    out.mood = mood;
+    out.pose = pose_;
+    out.sound = emittedSound;
+    return out;
+}
