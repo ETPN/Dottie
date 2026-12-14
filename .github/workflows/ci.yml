@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Run Native Unit Tests
+        run: pio test -e native
+
+      - name: Verify GIF Face Packs
+        run: python packs/generate_packs.py
+
+      - name: Verify Watertight 3D STLs
+        run: python enclosure/build_stls.py
+
+      - name: Build ESP32-WROOM-32 1.28" (esp32dev)
+        run: pio run -e esp32dev
+
+      - name: Build Waveshare ESP32-S3 1.85" (esp32s3_185)
+        run: pio run -e esp32s3_185

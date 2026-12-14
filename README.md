@@ -11,7 +11,7 @@ Dottie is a plug-and-play automotive companion gauge supporting **either** an **
   - **Buddy (Default):** Minimalist glowing pill eyes + reactive status/equalizer bar (`olli-ai/BuddyFace` style)
   - **Classic:** Expressive procedural eyes, blush, and reactive mouths
   - **Anime:** Glossy starry sparkle eyes, winged lashes, and animated expressions
-  - **Custom GIF / GitHub Face Packs:** Upload individual `.gif` files or download full 9-slot packs directly from [ETPN/Dottie](https://github.com/ETPN/Dottie) (`idle`, `happy`, `brake`, `accel`, `corner`, `dance`, `scared`, `surprised`, `chime`)
+  - **Custom GIF / 10 GitHub Face Packs:** Upload individual `.gif` files or download any of **10 built-in 9-slot packs** directly from [`packs/`](packs/README.md) (`idle`, `happy`, `brake`, `accel`, `corner`, `dance`, `scared`, `surprised`, `chime`)
 - **Custom Color Themes:** 5 presets (*Cyber Cyan*, *JDM Red*, *Sakura Pink*, *Matrix Green*, *Amber*) + **Custom Colors** (Accent & Eyes pickers)
 - **Car Chime Detection:** Lightweight Goertzel narrowband tone + cadence detector (`750–3500 Hz`) with **Auto (Any Car)** mode and a 4-second **Learn Chime** button. Distinguishes **`Chime (Parked)`** (curious door/key alert) vs. **`Chime (Alert)`** (`>= 5 MPH` amber dash warning)
 - **Auto Screen-Off:** Turns off backlight & screen after 5 minutes of zero gyro/GPS motion (configurable `Off` / `2–30 min`) for always-on car USB ports; wakes on motion, speed, button, or Web UI
@@ -28,7 +28,7 @@ You only need **ONE** of the two hardware setups below:
 - **Optional Add-Ons (auto-detected):** MPU6050 IMU, MAX4466/9814 Mic, NEO-6M/M8N GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
 
 ### Option B — All-in-One 1.85" Build (`esp32s3_185`)
-- **Core:** Waveshare ESP32-S3-LCD-1.85 Without Touch (16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI)
+- **Core:** Waveshare ESP32-S3-LCD-1.85 Without Touch (16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI) — see [1.85" Hardware & Pin Reference](docs/porting-1.85-esp32-s3.md)
 - **Built-In:** `QMI8658` IMU, `SD_MMC` microSD slot, V1/V2 audio codec + 20×30 mm 8Ω 2W speaker + mic, `GPIO 0` BOOT button
 - **Optional Add-On:** UART GPS (`TX→GPIO 44`, `RX→GPIO 43`, `3.3V`, `GND`)
 
@@ -54,6 +54,8 @@ You only need **ONE** of the two hardware setups below:
 | **MicroSD (HSPI)** | `VCC` / `GND` | `5V (VIN)` / `GND` | Use `5V` on 5V-regulated modules (WWZMDiB) |
 | | `CS` / `SCK` / `MOSI` / `MISO` | `4` / `33` / `13` / `19` | Dedicated HSPI (isolated from GC9A01 VSPI) |
 
+> **Breadboard Tip:** `GPIO 34` has no internal pull-down resistor. If you are testing `esp32dev` without a microphone attached, tie `GPIO 34` to `GND` to prevent floating-pin noise.
+
 ---
 
 ## Build, Test & USB Flash (PlatformIO)
@@ -74,6 +76,17 @@ python -m platformio run -e esp32s3_185 -t upload
 
 ---
 
+## Physical Button Controls
+
+| Action | Behavior |
+| :--- | :--- |
+| **Any Press (when asleep)** | Wakes the screen from Auto Screen-Off without changing mode or settings |
+| **Short Press** | Toggles **Companion Mode ↔ Speedometer Mode** |
+| **Long Press (`1.2 s`)** | Toggles **Day ↔ Night** theme |
+| **Double Press** | Mutes / unmutes **Buzzer / Speaker** sound effects |
+
+---
+
 ## Phone Wi-Fi Control (`http://192.168.4.1` / `http://dottie.local`)
 
 1. Join the **`Dottie`** Wi-Fi AP on your phone and open **`http://192.168.4.1`**.
@@ -89,3 +102,16 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 - **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + MAX4466 mic + 12 mm buzzer, and bayonet rear cap.
 - **Option B — 1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board, rear 20×30 mm 8Ω 2W speaker, and bayonet rear cap (also supports `60mm` JDM pod mode in OpenSCAD).
 - **Shared Dash Stand (`dottie_dash_stand.stl`):** Snap-in C-clip 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).
+
+---
+
+## Repository Structure
+
+```text
+├── src/ & include/        # Firmware source (core logic, renderers, board adapters, Web UI)
+├── test/                  # 23 host Unity unit tests (pio test -e native)
+├── packs/                 # 10 downloadable 9-slot animated GIF packs + generator/verifier
+├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide
+├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference
+└── .github/workflows/     # CI (native tests, packs, STLs, builds) & tagged OTA releases
+```
