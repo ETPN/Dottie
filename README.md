@@ -74,3 +74,12 @@ python -m platformio run -e esp32s3_185 -t upload
 2. Tabs: **`Live | Simulate | Settings | GIFs | OTA`**.
 3. For GitHub Face Packs or GitHub Releases OTA, enter your phone hotspot/router in **Settings** and save.
 4. Set a WPA2 **Dottie AP Password** (8+ chars) in **Settings** before leaving Dottie permanently in your car.
+
+---
+
+## 3D-Printable Gauge Enclosures
+
+Ready-to-slice binary `.stl` files and parametric OpenSCAD sources for both hardware builds (plus a shared detachable 12° on-dash stand) are in [`enclosure/`](enclosure/README.md):
+- **1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + MAX4466 mic + 12 mm buzzer, and rear cap.
+- **1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board and rear 20×30 mm 8Ω 2W speaker (also supports `60mm` JDM pod mode in OpenSCAD).
+- **Shared Dash Stand (`dottie_dash_stand.stl`):** Split-clamp 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).
