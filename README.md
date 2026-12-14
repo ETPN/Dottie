@@ -1,8 +1,8 @@
 # Dottie — 52mm Round Car Companion Bot & Gauge
 
-Dottie is a plug-and-play **ESP-WROOM-32 (1.28" GC9A01)** and **Waveshare ESP32-S3 (1.85" ST77916)** automotive companion gauge. She reacts to real-time braking, acceleration, cornering, music beats, car chimes, and GPS speed with expressive animated faces, a digital speedometer mode, day/night auto-dimming, auto screen-off, sound effects, and an offline-capable mobile Web UI with Wi-Fi OTA updates.
+Dottie is a plug-and-play automotive companion gauge supporting **either** an **ESP-WROOM-32 (1.28" GC9A01)** **or** a **Waveshare ESP32-S3-LCD-1.85 (1.85" ST77916)** — you only need **one** of the two boards. She reacts to real-time braking, acceleration, cornering, music beats, car chimes, and GPS speed with expressive animated faces, a digital speedometer mode, day/night auto-dimming, auto screen-off, sound effects, and an offline-capable mobile Web UI with Wi-Fi OTA updates.
 
-> **Plug-and-Play Startup:** Dottie boots and runs smoothly at ~50 FPS with **only** the ESP32 + display wired. Missing IMU, microphone, GPS, SD card, or button hardware is detected automatically without hanging or crashing.
+> **Plug-and-Play Startup:** Dottie boots and runs smoothly at 60 FPS with **only** your chosen ESP32 + display. Missing IMU, microphone, GPS, SD card, or button hardware is detected automatically without hanging or crashing.
 
 ---
 
@@ -19,13 +19,18 @@ Dottie is a plug-and-play **ESP-WROOM-32 (1.28" GC9A01)** and **Waveshare ESP32-
 
 ---
 
-## Bill of Materials
+## Supported Hardware (Choose One)
 
-| Board / Add-On | Notes |
-|---|---|
-| **ESP-WROOM-32 + 1.28" 240×240 GC9A01** (`esp32dev`) | 4 MB Flash (`partitions.csv`), 8-bit `TFT_eSprite` framebuffer (`57.6 KB`) |
-| **Waveshare ESP32-S3-LCD-1.85** (`esp32s3_185`) | 16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI, onboard `QMI8658` IMU, `SD_MMC`, auto V1/V2 audio |
-| **Optional (1.28" rig):** MPU6050 IMU, MAX4466/9814 Mic, NEO-6M/M8N GPS, Passive Buzzer, Push Button, SPI MicroSD | All auto-detected at boot |
+You only need **ONE** of the two hardware setups below:
+
+### Option A — DIY 1.28" Build (`esp32dev`)
+- **Core:** ESP-WROOM-32 (4 MB Flash, `partitions.csv`) + 1.28" 240×240 GC9A01 Round SPI LCD (`TFT_eSPI` 8-bit sprite, `57.6 KB`)
+- **Optional Add-Ons (auto-detected):** MPU6050 IMU, MAX4466/9814 Mic, NEO-6M/M8N GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
+
+### Option B — All-in-One 1.85" Build (`esp32s3_185`)
+- **Core:** Waveshare ESP32-S3-LCD-1.85 Without Touch (16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI)
+- **Built-In:** `QMI8658` IMU, `SD_MMC` microSD slot, V1/V2 audio codec + 20×30 mm 8Ω 2W speaker + mic, `GPIO 0` BOOT button
+- **Optional Add-On:** UART GPS (`TX→GPIO 44`, `RX→GPIO 43`, `3.3V`, `GND`)
 
 ---
 
@@ -57,10 +62,11 @@ Dottie is a plug-and-play **ESP-WROOM-32 (1.28" GC9A01)** and **Waveshare ESP32-
 # Run Host Unit Tests (23 tests)
 python -m platformio test -e native
 
-# Build & Flash 1.28" ESP-WROOM-32
+# Build & Flash ONLY the environment matching your board:
+# Option A: 1.28" ESP-WROOM-32
 python -m platformio run -e esp32dev -t upload
 
-# Build & Flash 1.85" Waveshare ESP32-S3
+# Option B: 1.85" Waveshare ESP32-S3
 python -m platformio run -e esp32s3_185 -t upload
 ```
 
@@ -79,7 +85,7 @@ python -m platformio run -e esp32s3_185 -t upload
 
 ## 3D-Printable Gauge Enclosures
 
-Ready-to-slice binary `.stl` files and parametric OpenSCAD sources for both hardware builds (plus a shared detachable 12° on-dash stand) are in [`enclosure/`](enclosure/README.md) — **100% tool-free assembly** (4-lug 30° bayonet twist-lock rear caps + snap-in C-clip stand):
-- **1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + MAX4466 mic + 12 mm buzzer, and rear cap.
-- **1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board and rear 20×30 mm 8Ω 2W speaker (also supports `60mm` JDM pod mode in OpenSCAD).
-- **Shared Dash Stand (`dottie_dash_stand.stl`):** Split-clamp 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).
+Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`enclosure/`](enclosure/README.md) — **100% tool-free assembly** (4-lug 30° bayonet twist-lock rear caps + snap-in C-clip stand). Print the shell for your chosen board (Option A **or** Option B) plus the shared stand:
+- **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + MAX4466 mic + 12 mm buzzer, and bayonet rear cap.
+- **Option B — 1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board, rear 20×30 mm 8Ω 2W speaker, and bayonet rear cap (also supports `60mm` JDM pod mode in OpenSCAD).
+- **Shared Dash Stand (`dottie_dash_stand.stl`):** Snap-in C-clip 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).

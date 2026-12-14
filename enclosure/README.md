@@ -9,6 +9,8 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 
 ## Files
 
+> Print **only** the shell set matching your build (`dottie_128_*` **OR** `dottie_185_*`), plus the optional shared `dottie_dash_stand.stl`.
+
 ### Ready-to-Slice Binary STLs (`enclosure/stl/`)
 
 | File | Build | Dimensions (mm) | Purpose |
