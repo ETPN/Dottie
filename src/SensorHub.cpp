@@ -476,15 +476,14 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
     const uint32_t avg = sum / static_cast<uint32_t>(kMicSampleCount);
     const uint16_t span = (maxVal > minVal) ? (maxVal - minVal) : 0;
 
-    // Detect valid mid-rail bias or non-rail signal activity with hysteresis; ignore floating/railed pins near 0 or 4095
-    const bool validBias = (avg >= 700 && avg <= 3400);
-    const bool nonRailActivity = (span >= 40 && avg > 50 && avg < 4045);
-    if (validBias || nonRailActivity) {
+    // Detect valid mid-rail electret bias with hysteresis; ignore floating/railed pins near 0 or 4095
+    const bool validBias = (avg >= 1050u && avg <= 3050u && span < 3500u && minVal > 10u && maxVal < 4085u);
+    if (validBias) {
         micInvalidCount_ = 0;
-        if (micValidCount_ < 4) {
+        if (micValidCount_ < 8) {
             ++micValidCount_;
         }
-        if (micValidCount_ >= 4) {
+        if (micValidCount_ >= 8) {
             baseSnap_.micPresent = true;
         }
     } else {

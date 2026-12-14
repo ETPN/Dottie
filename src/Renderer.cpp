@@ -198,6 +198,40 @@ void drawDanceRaveWave(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
     }
 }
 
+void drawBracingFrown(DottieCanvas& spr, int16_t mx, int16_t my, float scale, uint32_t nowMs,
+                      uint16_t col, uint16_t bgCol) {
+    const float stroke = static_cast<float>(scMin1(2.5f, scale));
+    const int16_t hw = scMin1(14.0f, scale);
+    const int16_t mw = scMin1(5.0f, scale);
+    const int16_t rise = scMin1(6.0f, scale);
+    const int16_t pulseY = sc(std::sin(static_cast<float>(nowMs % 240u) / 240.0f * kTwoPi) * 1.2f, scale);
+    spr.drawWideLine(mx - hw, my + rise + pulseY, mx - mw, my - rise / 2 + pulseY,
+                     stroke * 1.15f, col, bgCol);
+    spr.drawWideLine(mx - mw, my - rise / 2 + pulseY, mx + mw, my - rise / 2 + pulseY,
+                     stroke * 1.15f, col, bgCol);
+    spr.drawWideLine(mx + mw, my - rise / 2 + pulseY, mx + hw, my + rise + pulseY,
+                     stroke * 1.15f, col, bgCol);
+}
+
+void drawScaredMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale,
+                     uint16_t col, uint16_t bgCol) {
+    const float stroke = static_cast<float>(scMin1(2.5f, scale));
+    const int16_t mw = scMin1(22.0f, scale);
+    const int16_t mh = scMin1(16.0f, scale);
+    const int16_t rad = scMin1(8.0f, scale);
+    const int16_t mTop = my - sc(6.0f, scale);
+    const int16_t padM = scMin1(3.0f, scale);
+    const int16_t lipY = my + sc(5.0f, scale);
+    spr.fillSmoothRoundRect(mx - mw / 2, mTop, mw, mh, rad, col, bgCol);
+    spr.fillSmoothRoundRect(mx - mw / 2 + padM, mTop + padM, mw - padM * 2, mh - padM * 2,
+                            std::max<int16_t>(1, rad - padM), bgCol, col);
+    spr.fillRect(mx - mw / 2 - 1, lipY, mw + 2, std::max<int16_t>(1, (mTop + mh) - lipY + 2), bgCol);
+    spr.drawWideLine(mx - mw / 2 + sc(1.0f, scale), lipY + sc(1.0f, scale),
+                     mx, lipY - sc(2.0f, scale), stroke, col, bgCol);
+    spr.drawWideLine(mx, lipY - sc(2.0f, scale),
+                     mx + mw / 2 - sc(1.0f, scale), lipY + sc(1.0f, scale), stroke, col, bgCol);
+}
+
 void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
                const ThemePalette& pal, uint32_t nowMs) {
     const float stroke = static_cast<float>(scMin1(2.5f, scale));
@@ -209,25 +243,20 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
 
     switch (p.state) {
         case ReactionState::Scared: {
-            // Wavy terrified zigzag mouth
-            const int16_t segW = scMin1(5.0f, scale);
-            const int16_t amp = scMin1(4.5f, scale);
-            for (int i = -2; i < 2; ++i) {
-                const int16_t x0 = mx + i * segW;
-                const int16_t x1 = mx + (i + 1) * segW;
-                const int16_t y0 = my + ((i & 1) ? -amp : amp);
-                const int16_t y1 = my + ((i & 1) ? amp : -amp);
-                spr.drawWideLine(x0, y0, x1, y1, stroke, col, pal.bg);
-            }
+            drawScaredMouth(spr, mx, my + sc(2.0f, scale), scale, col, pal.bg);
             break;
         }
-        case ReactionState::Surprised:
-        case ReactionState::HardBrake: {
-            // Surprised / Bracing open 'O' mouth
-            const int16_t mr = scMin1(p.state == ReactionState::Surprised ? 8.5f : 7.0f, scale);
+        case ReactionState::Surprised: {
+            // Surprised open 'O' mouth
+            const int16_t mr = scMin1(8.5f, scale);
             spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, col, pal.bg);
             spr.fillSmoothCircle(mx, my + sc(2.0f, scale), std::max<int16_t>(1, mr - scMin1(2.5f, scale)),
                                  pal.bg, col);
+            break;
+        }
+        case ReactionState::HardBrake: {
+            // Bold downturned bracing frown (/‾\)
+            drawBracingFrown(spr, mx, my + sc(2.0f, scale), scale, nowMs, col, pal.bg);
             break;
         }
         case ReactionState::Dancing:
@@ -275,12 +304,19 @@ void drawMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, const Per
             break;
         }
         case ReactionState::HardCornerLeft:
-        case ReactionState::HardCornerRight:
+        case ReactionState::HardCornerRight: {
+            // Sharp G-force cornering grimace angled toward the turn
+            const float dx = (p.state == ReactionState::HardCornerLeft) ? -1.0f : 1.0f;
+            spr.drawWideLine(mx - sc(12.0f, scale), my + sc(2.5f * dx, scale),
+                             mx, my + sc(1.5f, scale), stroke, col, pal.bg);
+            spr.drawWideLine(mx, my + sc(1.5f, scale),
+                             mx + sc(12.0f, scale), my - sc(3.5f * dx, scale), stroke, col, pal.bg);
+            break;
+        }
         case ReactionState::HighSpeed: {
             // Confident smirk
-            const float dx = (p.state == ReactionState::HardCornerLeft) ? -1.0f : 1.0f;
-            spr.drawWideLine(mx - sc(9.0f, scale), my + sc(2.0f * dx, scale),
-                             mx + sc(9.0f, scale), my - sc(3.0f * dx, scale),
+            spr.drawWideLine(mx - sc(9.0f, scale), my + sc(2.0f, scale),
+                             mx + sc(9.0f, scale), my - sc(3.0f, scale),
                              stroke, col, pal.bg);
             break;
         }
@@ -723,8 +759,25 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     for (int i = 0; i < 2; ++i) {
         const int16_t ex = eyeXs[i];
         const bool isLeft = (i == 0);
+        const bool narrowTurn = (p.state == ReactionState::HardCornerLeft && isLeft) ||
+                                (p.state == ReactionState::HardCornerRight && !isLeft);
+        const int16_t eyeH = narrowTurn ? std::max<int16_t>(4, static_cast<int16_t>(std::lround(eh * 0.85f))) : eh;
         const int16_t left = ex - ew / 2;
-        const int16_t top = eyeY - eh / 2;
+        const int16_t top = eyeY - eyeH / 2;
+
+        if (p.state == ReactionState::HardBrake) {
+            // Bold > < bracing chevron eyes in alert red — unmistakable from any angle
+            const int16_t cw = scMin1(11.0f, faceScale);
+            const int16_t ch = scMin1(10.0f, faceScale);
+            const float chevStroke = static_cast<float>(scMin1(4.2f, faceScale));
+            const int16_t tipX = isLeft ? (ex + cw / 2) : (ex - cw / 2);
+            const int16_t armX = isLeft ? (ex - cw / 2) : (ex + cw / 2);
+            spr.drawWideLine(armX, eyeY - ch, tipX, eyeY, chevStroke + 2.0f, haloCol, pal.bg);
+            spr.drawWideLine(armX, eyeY + ch, tipX, eyeY, chevStroke + 2.0f, haloCol, pal.bg);
+            spr.drawWideLine(armX, eyeY - ch, tipX, eyeY, chevStroke, coreCol, haloCol);
+            spr.drawWideLine(armX, eyeY + ch, tipX, eyeY, chevStroke, coreCol, haloCol);
+            continue;
+        }
 
         if (p.pose.lidTop >= 0.85f || (grooveWink && !isLeft)) {
             const int16_t barH = scMin1(4.0f, faceScale);
@@ -734,19 +787,21 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
 
         // Soft theme-colored glow halo + crisp core pill
         const uint16_t eyeHalo = (raveStars && ((nowMs / 180u) & 1u)) ? pal.warn : haloCol;
-        spr.fillSmoothRoundRect(left - pad, top - pad, ew + pad * 2, eh + pad * 2, haloRad, eyeHalo, pal.bg);
-        spr.fillSmoothRoundRect(left, top, ew, eh, pillRad, coreCol, eyeHalo);
+        const int16_t curPillRad = std::max<int16_t>(1, std::min(ew, eyeH) / 2);
+        const int16_t curHaloRad = std::max<int16_t>(1, std::min<int16_t>(ew + pad * 2, eyeH + pad * 2) / 2);
+        spr.fillSmoothRoundRect(left - pad, top - pad, ew + pad * 2, eyeH + pad * 2, curHaloRad, eyeHalo, pal.bg);
+        spr.fillSmoothRoundRect(left, top, ew, eyeH, curPillRad, coreCol, eyeHalo);
 
         // Top eyelid cutout
         if (p.pose.lidTop > 0.05f) {
-            const int16_t coverH = static_cast<int16_t>(std::lround(clampf(p.pose.lidTop, 0.0f, 1.0f) * eh));
+            const int16_t coverH = static_cast<int16_t>(std::lround(clampf(p.pose.lidTop, 0.0f, 1.0f) * eyeH));
             spr.fillRect(left - pad - 1, top - pad - 1, ew + pad * 2 + 2, coverH + pad + 1, pal.bg);
         }
 
         // Angled brow/lid tilt cutout
         if (std::fabs(p.pose.lidTilt) > 0.05f) {
-            const float tiltPx = clampf(p.pose.lidTilt, -0.6f, 0.6f) * static_cast<float>(eh) * 0.45f;
-            const int16_t lidBaseY = top + static_cast<int16_t>(std::lround(clampf(p.pose.lidTop, 0.0f, 0.8f) * eh));
+            const float tiltPx = clampf(p.pose.lidTilt, -0.6f, 0.6f) * static_cast<float>(eyeH) * 0.45f;
+            const int16_t lidBaseY = top + static_cast<int16_t>(std::lround(clampf(p.pose.lidTop, 0.0f, 0.8f) * eyeH));
             const int16_t innerX = isLeft ? (left + ew + pad + 1) : (left - pad - 1);
             const int16_t outerX = isLeft ? (left - pad - 1) : (left + ew + pad + 1);
             const int16_t drop = static_cast<int16_t>(std::lround(std::fabs(tiltPx)));
@@ -759,10 +814,10 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
 
         // Bottom cheek push-up cutout for happy squint (never on alert states)
         if (p.pose.lidBottom > 0.08f && !isAlert) {
-            const int16_t pushH = static_cast<int16_t>(std::lround(clampf(p.pose.lidBottom, 0.0f, 0.5f) * eh));
-            const int16_t maskY = top + eh - pushH;
-            spr.fillSmoothRoundRect(left - pad - 1, maskY, ew + pad * 2 + 2, pushH + pad + pillRad + 2,
-                                    pillRad, pal.bg, pal.bg);
+            const int16_t pushH = static_cast<int16_t>(std::lround(clampf(p.pose.lidBottom, 0.0f, 0.5f) * eyeH));
+            const int16_t maskY = top + eyeH - pushH;
+            spr.fillSmoothRoundRect(left - pad - 1, maskY, ew + pad * 2 + 2, pushH + pad + curPillRad + 2,
+                                    curPillRad, pal.bg, pal.bg);
         }
 
         // Dark trembling pupil dot when Scared, or 4-point star glint during Rave dance
@@ -806,38 +861,23 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
             spr.fillSmoothCircle(mouthX + i * spacing, mouthY, dotR, dotCol, pal.bg);
         }
     } else if (p.state == ReactionState::Scared) {
-        // Trembling horrified open frown (arched dome top, dark open scream, downturned corners)
-        const int16_t mw = scMin1(22.0f, faceScale);
-        const int16_t mh = scMin1(16.0f, faceScale);
-        const int16_t rad = scMin1(8.0f, faceScale);
-        const int16_t mTop = mouthY - sc(6.0f, faceScale);
-        const int16_t padM = scMin1(3.0f, faceScale);
-        const int16_t lipY = mouthY + sc(5.0f, faceScale);
-        spr.fillSmoothRoundRect(mouthX - mw / 2, mTop, mw, mh, rad, pal.alert, pal.bg);
-        spr.fillSmoothRoundRect(mouthX - mw / 2 + padM, mTop + padM, mw - padM * 2, mh - padM * 2,
-                                std::max<int16_t>(1, rad - padM), pal.bg, pal.alert);
-        spr.fillRect(mouthX - mw / 2 - 1, lipY, mw + 2, mh, pal.bg);
-        spr.drawWideLine(mouthX - mw / 2 + sc(1.0f, faceScale), lipY + sc(1.0f, faceScale),
-                         mouthX, lipY - sc(2.0f, faceScale), stroke, pal.alert, pal.bg);
-        spr.drawWideLine(mouthX, lipY - sc(2.0f, faceScale),
-                         mouthX + mw / 2 - sc(1.0f, faceScale), lipY + sc(1.0f, faceScale), stroke, pal.alert, pal.bg);
+        drawScaredMouth(spr, mouthX, mouthY, faceScale, pal.alert, pal.bg);
     } else if (p.state == ReactionState::Surprised) {
         const int16_t mr = scMin1(7.5f, faceScale);
         spr.fillSmoothCircle(mouthX, mouthY, mr, pal.warn, pal.bg);
         spr.fillSmoothCircle(mouthX, mouthY, std::max<int16_t>(1, mr - scMin1(2.5f, faceScale)), pal.bg, pal.warn);
     } else if (p.state == ReactionState::HardBrake) {
-        // Bold downturned bracing frown (/‾\) — opposite of idle smile
-        const int16_t hw = scMin1(14.0f, faceScale);
-        const int16_t mw = scMin1(5.0f, faceScale);
-        const int16_t rise = scMin1(6.0f, faceScale);
-        const int16_t pulseY = sc(std::sin(static_cast<float>(nowMs % 240u) / 240.0f * kTwoPi) * 1.2f, faceScale);
-        spr.drawWideLine(mouthX - hw, mouthY + rise + pulseY, mouthX - mw, mouthY - rise / 2 + pulseY,
-                         stroke * 1.15f, pal.alert, pal.bg);
-        spr.drawWideLine(mouthX - mw, mouthY - rise / 2 + pulseY, mouthX + mw, mouthY - rise / 2 + pulseY,
-                         stroke * 1.15f, pal.alert, pal.bg);
-        spr.drawWideLine(mouthX + mw, mouthY - rise / 2 + pulseY, mouthX + hw, mouthY + rise + pulseY,
-                         stroke * 1.15f, pal.alert, pal.bg);
-    } else if (p.state == ReactionState::HardAccel || p.state == ReactionState::HighSpeed) {
+        drawBracingFrown(spr, mouthX, mouthY, faceScale, nowMs, pal.alert, pal.bg);
+    } else if (p.state == ReactionState::HardAccel) {
+        // Pulsing 3-segment turbo boost bar
+        const int16_t barW = scMin1(28.0f + 12.0f * clampf(p.pose.hudIntensity, 0.0f, 1.0f), faceScale);
+        const int16_t barH = scMin1(6.0f, faceScale);
+        const uint16_t pulseCol = ((nowMs / 120u) & 1u) ? pal.warn : accentCol;
+        spr.fillSmoothRoundRect(mouthX - barW / 2, mouthY - barH / 2, barW, barH,
+                                std::max<int16_t>(1, barH / 2), accentCol, pal.bg);
+        spr.fillSmoothRoundRect(mouthX - barW / 4, mouthY - barH / 2, barW / 2, barH,
+                                std::max<int16_t>(1, barH / 2), pulseCol, accentCol);
+    } else if (p.state == ReactionState::HighSpeed) {
         const int16_t barW = scMin1(24.0f + 16.0f * clampf(p.pose.hudIntensity, 0.0f, 1.0f), faceScale);
         const int16_t barH = scMin1(5.0f, faceScale);
         spr.fillSmoothRoundRect(mouthX - barW / 2, mouthY - barH / 2, barW, barH,
@@ -901,18 +941,27 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
     const int16_t rightEyeX = faceCx + eyeSpread + offX;
     const int16_t eyeY = faceCy - sc(8.0f, faceScale) + offY + bounceY;
 
-    const uint16_t eyeColor = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
+    const bool isAlert = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared);
+    const uint16_t eyeColor = isAlert
                                   ? pal.alert
                                   : ((p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving)
                                          ? pal.warn
                                          : pal.eye);
 
+    const float lidBot = isAlert ? 0.0f : p.pose.lidBottom;
+    const int16_t leftEh = (p.state == ReactionState::HardCornerLeft)
+                               ? std::max<int16_t>(4, static_cast<int16_t>(std::lround(eh * 0.86f)))
+                               : eh;
+    const int16_t rightEh = (p.state == ReactionState::HardCornerRight)
+                                ? std::max<int16_t>(4, static_cast<int16_t>(std::lround(eh * 0.86f)))
+                                : eh;
+
     const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
                              ((nowMs / 480u) % 4u == 2u));
-    drawEye(spr, leftEyeX, eyeY, ew, eh, eyeRadius,
-            p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
-    drawEye(spr, rightEyeX, eyeY, ew, eh, eyeRadius,
-            grooveWink ? 0.95f : p.pose.lidTop, p.pose.lidBottom, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
+    drawEye(spr, leftEyeX, eyeY, ew, leftEh, eyeRadius,
+            p.pose.lidTop, lidBot, p.pose.lidTilt, true, eyeColor, pal.bg, faceScale);
+    drawEye(spr, rightEyeX, eyeY, ew, rightEh, eyeRadius,
+            grooveWink ? 0.95f : p.pose.lidTop, lidBot, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
 
     // Tiny trembling dark pupils when Scared, or golden sparkle stars during Rave dance
     if (p.state == ReactionState::Scared) {
@@ -1204,6 +1253,7 @@ uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& s
     h = fnvHash(h, static_cast<uint32_t>(cfg.faceStyle));
     h = fnvHash(h, static_cast<uint32_t>(cfg.speedUnit));
     h = fnvHash(h, static_cast<uint32_t>(p.state));
+    h = fnvHash(h, static_cast<uint32_t>(p.mood));
     h = fnvHash(h, static_cast<uint32_t>(p.danceVariant));
     h = fnvHash(h, snap.gpsFix ? 1u : 0u);
     h = fnvHash(h, snap.simActive ? 1u : 0u);

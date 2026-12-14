@@ -158,7 +158,7 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
             target.eyeScaleX = 0.88f;
             target.eyeScaleY = 1.20f;
             target.lidTop = 0.24f;
-            target.lidBottom = 0.22f;
+            target.lidBottom = 0.0f;
             target.lidTilt = 0.55f;
             target.bounceY = 0.12f;
             target.hudIntensity = 1.0f;
@@ -169,9 +169,9 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
             target.eyeOffsetY = -0.16f;
             target.eyeScaleX = 1.12f;
             target.eyeScaleY = 1.16f;
-            target.lidTop = 0.0f;
-            target.lidBottom = 0.15f;
-            target.lidTilt = 0.20f;
+            target.lidTop = 0.16f;
+            target.lidBottom = 0.0f;
+            target.lidTilt = 0.38f;
             target.bounceY = -0.10f;
             target.hudIntensity = 0.95f;
             break;
@@ -185,9 +185,9 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
             target.eyeOffsetY = 0.04f;
             target.eyeScaleX = 0.95f;
             target.eyeScaleY = 1.05f;
-            target.lidTop = 0.12f;
-            target.lidBottom = 0.08f;
-            target.lidTilt = 0.25f * dir;
+            target.lidTop = 0.14f;
+            target.lidBottom = 0.0f;
+            target.lidTilt = 0.28f;
             target.bounceY = 0.0f;
             target.hudIntensity = 0.85f;
             break;
@@ -322,6 +322,17 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
     }
 
     return target;
+}
+
+void PersonalityEngine::resetReactionHold() {
+    holdActive_ = false;
+    heldState_ = ReactionState::Idle;
+    holdStartMs_ = 0u;
+    surprisedHoldActive_ = false;
+    surprisedHoldStartMs_ = 0u;
+    chimeHoldActive_ = false;
+    chimeHoldStartMs_ = 0u;
+    sleepyLatched_ = false;
 }
 
 PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const DottieConfig& cfg, uint32_t nowMs) {

@@ -53,6 +53,7 @@ struct PersonalityOutput {
 class PersonalityEngine {
 public:
     PersonalityOutput update(const SensorSnapshot& snap, const DottieConfig& cfg, uint32_t nowMs);
+    void resetReactionHold();
 
 private:
     static uint8_t highGPriority(ReactionState state);

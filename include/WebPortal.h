@@ -19,6 +19,7 @@ public:
     void handleClient();
     void setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps, bool screenOff = false);
     bool consumeActivity();
+    bool consumeSimReset();
 
 private:
     void handleRoot();
@@ -58,6 +59,7 @@ private:
     uint32_t runtimeFps_ = 0;
     bool runtimeScreenOff_ = false;
     bool activityFlag_ = false;
+    bool simResetFlag_ = false;
 
     bool otaMagicChecked_ = false;
     bool otaStarted_ = false;

@@ -399,6 +399,12 @@ void WebPortal::handleCalibrate() {
     }
 }
 
+bool WebPortal::consumeSimReset() {
+    const bool r = simResetFlag_;
+    simResetFlag_ = false;
+    return r;
+}
+
 void WebPortal::handleSimulate() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
@@ -417,25 +423,41 @@ void WebPortal::handleSimulate() {
     SimulatorOverride& sim = sensors_->simulator();
 
     if (std::strcmp(action, "brake") == 0) {
-        sim.triggerBrake(nowMs);
+        sim.clearReactions();
+        simResetFlag_ = true;
+        sim.triggerBrake(nowMs, 2000u, -std::max(0.8f, cfg_->brakeThresholdG * 1.35f));
     } else if (std::strcmp(action, "scared") == 0) {
-        sim.triggerScared(nowMs);
+        sim.clearReactions();
+        simResetFlag_ = true;
+        sim.triggerScared(nowMs, 2500u, -std::max(1.15f, cfg_->brakeThresholdG * 2.1f));
     } else if (std::strcmp(action, "surprised") == 0) {
+        sim.clearReactions();
+        simResetFlag_ = true;
         sim.triggerSurprised(nowMs);
     } else if (std::strcmp(action, "chime") == 0) {
+        sim.clearReactions();
+        simResetFlag_ = true;
         sim.triggerChime(nowMs);
     } else if (std::strcmp(action, "accel") == 0) {
-        sim.triggerAccel(nowMs);
+        sim.clearReactions();
+        simResetFlag_ = true;
+        sim.triggerAccel(nowMs, 2000u, std::max(0.7f, cfg_->accelThresholdG * 1.35f));
     } else if (std::strcmp(action, "left") == 0) {
-        sim.triggerCorner(-0.95f, nowMs);
+        sim.clearReactions();
+        simResetFlag_ = true;
+        sim.triggerCorner(-std::max(0.95f, cfg_->cornerThresholdG * 1.35f), nowMs);
     } else if (std::strcmp(action, "right") == 0) {
-        sim.triggerCorner(0.95f, nowMs);
+        sim.clearReactions();
+        simResetFlag_ = true;
+        sim.triggerCorner(std::max(0.95f, cfg_->cornerThresholdG * 1.35f), nowMs);
     } else if (std::strcmp(action, "dance") == 0) {
         if (!doc["danceStyle"].isNull()) {
             cfg_->danceStyle = static_cast<DanceStyle>(doc["danceStyle"].as<uint8_t>());
             sanitizeConfig(*cfg_);
             store_->save(*cfg_);
         }
+        sim.clearReactions();
+        simResetFlag_ = true;
         sim.triggerDance(nowMs);
     } else if (std::strcmp(action, "speed") == 0) {
         float kmh = 0.0f;
@@ -447,6 +469,7 @@ void WebPortal::handleSimulate() {
         sim.setSpeedKmh(kmh, nowMs);
     } else if (std::strcmp(action, "clear") == 0) {
         sim.clear();
+        simResetFlag_ = true;
     } else {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Unknown simulate action\"}");
         return;

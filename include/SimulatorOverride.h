@@ -6,14 +6,15 @@
 
 class SimulatorOverride {
 public:
-    void triggerBrake(uint32_t nowMs, uint32_t durationMs = 2000);
-    void triggerAccel(uint32_t nowMs, uint32_t durationMs = 2000);
+    void triggerBrake(uint32_t nowMs, uint32_t durationMs = 2000, float brakeG = -0.8f);
+    void triggerAccel(uint32_t nowMs, uint32_t durationMs = 2000, float accelG = 0.7f);
     void triggerCorner(float latG, uint32_t nowMs, uint32_t durationMs = 2000);
-    void triggerScared(uint32_t nowMs, uint32_t durationMs = 2500);
+    void triggerScared(uint32_t nowMs, uint32_t durationMs = 2500, float scaredG = -1.15f);
     void triggerSurprised(uint32_t nowMs, uint32_t durationMs = 2200);
     void triggerChime(uint32_t nowMs, uint32_t durationMs = 2800);
     void triggerDance(uint32_t nowMs, uint32_t durationMs = 6000);
     void setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs = 10000);
+    void clearReactions();
     void clear();
     void apply(SensorSnapshot& snap, uint32_t nowMs) const;
 
@@ -27,6 +28,7 @@ private:
     };
 
     GMode gMode_ = GMode::None;
+    float lonGValue_ = 0.0f;
     float cornerLatG_ = 0.0f;
     uint32_t gStartMs_ = 0;
     uint32_t gDurationMs_ = 0;

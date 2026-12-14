@@ -110,6 +110,9 @@ void loop() {
     if (gPortal.consumeActivity()) {
         gSleep.notifyActivity(nowMs);
     }
+    if (gPortal.consumeSimReset()) {
+        gPersonality.resetReactionHold();
+    }
     gSensors.update(gCfg, nowMs, gBuzzer.isPlaying());
 
     uint16_t learnedHz = 0;
@@ -168,6 +171,7 @@ void loop() {
     }
     if (gCfg.mode != gLastMode || gCfg.faceStyle != gLastFaceStyle) {
         gGifPlayer.closeActive();
+        gRenderer.invalidateCache();
         gLastMode = gCfg.mode;
         gLastFaceStyle = gCfg.faceStyle;
     }

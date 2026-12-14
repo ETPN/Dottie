@@ -148,6 +148,14 @@ void test_simulator_override_modes_and_clear() {
     TEST_ASSERT_TRUE(snap.gpsFix);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 115.0f, snap.speedKmh);
 
+    sim.clearReactions();
+    SensorSnapshot afterReactClear{};
+    sim.apply(afterReactClear, 250);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, afterReactClear.lonG);
+    TEST_ASSERT_FALSE(afterReactClear.musicActive);
+    TEST_ASSERT_TRUE(afterReactClear.gpsFix);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 115.0f, afterReactClear.speedKmh);
+
     sim.triggerCorner(-0.75f, 300, 1000);
     SensorSnapshot cornerSnap{};
     sim.apply(cornerSnap, 400);

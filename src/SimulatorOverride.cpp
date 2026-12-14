@@ -10,14 +10,16 @@ bool isWindowActive(bool enabled, uint32_t startMs, uint32_t durationMs, uint32_
 
 }  // namespace
 
-void SimulatorOverride::triggerBrake(uint32_t nowMs, uint32_t durationMs) {
+void SimulatorOverride::triggerBrake(uint32_t nowMs, uint32_t durationMs, float brakeG) {
     gMode_ = GMode::Brake;
+    lonGValue_ = std::isfinite(brakeG) ? brakeG : -0.8f;
     gStartMs_ = nowMs;
     gDurationMs_ = durationMs;
 }
 
-void SimulatorOverride::triggerAccel(uint32_t nowMs, uint32_t durationMs) {
+void SimulatorOverride::triggerAccel(uint32_t nowMs, uint32_t durationMs, float accelG) {
     gMode_ = GMode::Accel;
+    lonGValue_ = std::isfinite(accelG) ? accelG : 0.7f;
     gStartMs_ = nowMs;
     gDurationMs_ = durationMs;
 }
@@ -29,8 +31,9 @@ void SimulatorOverride::triggerCorner(float latG, uint32_t nowMs, uint32_t durat
     gDurationMs_ = durationMs;
 }
 
-void SimulatorOverride::triggerScared(uint32_t nowMs, uint32_t durationMs) {
+void SimulatorOverride::triggerScared(uint32_t nowMs, uint32_t durationMs, float scaredG) {
     gMode_ = GMode::Scared;
+    lonGValue_ = std::isfinite(scaredG) ? scaredG : -1.15f;
     gStartMs_ = nowMs;
     gDurationMs_ = durationMs;
 }
@@ -61,8 +64,9 @@ void SimulatorOverride::setSpeedKmh(float kmh, uint32_t nowMs, uint32_t duration
     speedDurationMs_ = durationMs;
 }
 
-void SimulatorOverride::clear() {
+void SimulatorOverride::clearReactions() {
     gMode_ = GMode::None;
+    lonGValue_ = 0.0f;
     cornerLatG_ = 0.0f;
     gStartMs_ = 0;
     gDurationMs_ = 0;
@@ -70,11 +74,6 @@ void SimulatorOverride::clear() {
     danceActive_ = false;
     danceStartMs_ = 0;
     danceDurationMs_ = 0;
-
-    speedActive_ = false;
-    speedKmh_ = 0.0f;
-    speedStartMs_ = 0;
-    speedDurationMs_ = 0;
 
     surprisedActive_ = false;
     surprisedStartMs_ = 0;
@@ -85,17 +84,26 @@ void SimulatorOverride::clear() {
     chimeDurationMs_ = 0;
 }
 
+void SimulatorOverride::clear() {
+    clearReactions();
+
+    speedActive_ = false;
+    speedKmh_ = 0.0f;
+    speedStartMs_ = 0;
+    speedDurationMs_ = 0;
+}
+
 void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
     bool anyActive = false;
 
     if (isWindowActive(gMode_ != GMode::None, gStartMs_, gDurationMs_, nowMs)) {
         switch (gMode_) {
             case GMode::Brake:
-                snap.lonG = -0.8f;
+                snap.lonG = lonGValue_;
                 snap.latG = 0.0f;
                 break;
             case GMode::Accel:
-                snap.lonG = 0.7f;
+                snap.lonG = lonGValue_;
                 snap.latG = 0.0f;
                 break;
             case GMode::Corner:
@@ -103,7 +111,7 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
                 snap.latG = cornerLatG_;
                 break;
             case GMode::Scared:
-                snap.lonG = -1.15f;
+                snap.lonG = lonGValue_;
                 snap.latG = 0.0f;
                 break;
             case GMode::None:

@@ -67,6 +67,7 @@ void test_cornering_leans_eyes_proportionally() {
         PersonalityOutput out = engine.update(snap, cfg, 100);
         TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardCornerRight), static_cast<uint8_t>(out.state));
         TEST_ASSERT_TRUE(out.pose.eyeOffsetX > 0.0f);
+        TEST_ASSERT_TRUE(out.pose.lidTilt > 0.0f);
 
         // Settle right lean at +0.55g vs +0.95g to verify proportional magnitude
         snap.latG = 0.55f;
@@ -90,6 +91,20 @@ void test_cornering_leans_eyes_proportionally() {
         PersonalityOutput out = engine.update(snap, cfg, 100);
         TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardCornerLeft), static_cast<uint8_t>(out.state));
         TEST_ASSERT_TRUE(out.pose.eyeOffsetX < 0.0f);
+        TEST_ASSERT_TRUE(out.pose.lidTilt > 0.0f);
+    }
+
+    {
+        PersonalityEngine engine;
+        SensorSnapshot snap{};
+        snap.lonG = -0.8f;
+        PersonalityOutput brk = engine.update(snap, cfg, 100);
+        TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardBrake), static_cast<uint8_t>(brk.state));
+
+        snap.lonG = 0.0f;
+        engine.resetReactionHold();
+        PersonalityOutput cleared = engine.update(snap, cfg, 150);
+        TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(cleared.state));
     }
 }
 
