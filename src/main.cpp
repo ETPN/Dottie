@@ -182,7 +182,9 @@ void loop() {
     const uint32_t elapsedUs = static_cast<uint32_t>(nowUs - gLastFrameUs);
     if (elapsedUs >= kFramePeriodUs) {
         gLastFrameUs = (elapsedUs > (kFramePeriodUs * 2u)) ? nowUs : (gLastFrameUs + kFramePeriodUs);
-        ++gFrameCount;
+        if (!screenOff) {
+            ++gFrameCount;
+        }
 
         const uint32_t fpsElapsed = nowMs - gFpsWindowStartMs;
         if (fpsElapsed >= 1000u) {
@@ -191,13 +193,15 @@ void loop() {
             gFpsWindowStartMs = nowMs;
         }
 
-        gPortal.setRuntimeState(p, isNight, gCurrentFps, screenOff);
+        gPortal.setRuntimeState(p, isNight, screenOff ? 0u : gCurrentFps, screenOff);
         if (!screenOff) {
             const DirtyRect dirty = gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
-            if (dirty.fullScreen) {
-                gDisplay.pushFrame();
-            } else {
-                gDisplay.pushRegion(dirty.x, dirty.y, dirty.w, dirty.h);
+            if (!dirty.skipPush) {
+                if (dirty.fullScreen) {
+                    gDisplay.pushFrame();
+                } else {
+                    gDisplay.pushRegion(dirty.x, dirty.y, dirty.w, dirty.h);
+                }
             }
         }
     }

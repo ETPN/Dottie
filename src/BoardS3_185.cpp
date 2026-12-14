@@ -22,6 +22,7 @@ constexpr uint8_t kEs7210AddrAlt = 0x41;
 bool gI2cStarted = false;
 uint8_t gExioOut = 0xFF;
 S3AudioRev gAudioRev = S3AudioRev::Unknown;
+bool gI2s0Ready = false;
 
 void ensureI2c() {
     if (gI2cStarted) {
@@ -146,6 +147,14 @@ S3AudioRev detectAndInitAudioCodec() {
 
 S3AudioRev audioRev() {
     return gAudioRev;
+}
+
+void setI2s0Ready(bool ready) {
+    gI2s0Ready = ready;
+}
+
+bool isI2s0Ready() {
+    return gI2s0Ready;
 }
 
 const char* boardTag() {

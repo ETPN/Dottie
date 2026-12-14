@@ -229,7 +229,10 @@ bool GifPlayer::openPath(const char* path) {
 }
 
 bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
-                               const char* activePack) {
+                               const char* activePack, bool* outFrameDrawn) {
+    if (outFrameDrawn != nullptr) {
+        *outFrameDrawn = false;
+    }
     if (!fsReady_ || activeFs_ == nullptr) {
         return false;
     }
@@ -308,6 +311,9 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
     }
     lastFrameMs_ = nowMs;
     nextDelayMs_ = static_cast<uint32_t>(delayMs);
+    if (outFrameDrawn != nullptr) {
+        *outFrameDrawn = true;
+    }
     return true;
 }
 

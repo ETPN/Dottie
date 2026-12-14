@@ -65,11 +65,13 @@ void BuzzerAudio::begin() {
     cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
     cfg.dma_buf_count = 6;
     cfg.dma_buf_len = 128;
-    cfg.use_apll = isV2;
+    cfg.use_apll = false;
     cfg.tx_desc_auto_clear = true;
     cfg.fixed_mclk = 0;
+    cfg.mclk_multiple = I2S_MCLK_MULTIPLE_256;
 
     if (i2s_driver_install(I2S_NUM_0, &cfg, 0, nullptr) != ESP_OK) {
+        BoardS3::setI2s0Ready(false);
         ready_ = false;
         return;
     }
@@ -83,11 +85,13 @@ void BuzzerAudio::begin() {
 
     if (i2s_set_pin(I2S_NUM_0, &pins) != ESP_OK) {
         i2s_driver_uninstall(I2S_NUM_0);
+        BoardS3::setI2s0Ready(false);
         ready_ = false;
         return;
     }
 
     i2s_zero_dma_buffer(I2S_NUM_0);
+    BoardS3::setI2s0Ready(true);
     ready_ = true;
     lastFreqHz_ = 0;
     phase_ = 0.0f;

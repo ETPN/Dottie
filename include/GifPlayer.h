@@ -14,7 +14,7 @@ public:
     bool begin();
     void closeActive();
     bool renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
-                        const char* activePack = "");
+                        const char* activePack = "", bool* outFrameDrawn = nullptr);
     bool isActive() const { return activeOpen_; }
 
     fs::FS* storageFs() const { return activeFs_; }

@@ -237,6 +237,14 @@ void WebPortal::handlePostConfig() {
         return;
     }
 
+    char prevApSsid[33];
+    std::strncpy(prevApSsid, cfg_->apSsid, sizeof(prevApSsid) - 1);
+    prevApSsid[sizeof(prevApSsid) - 1] = '\0';
+
+    char prevApPass[65];
+    std::strncpy(prevApPass, cfg_->apPass, sizeof(prevApPass) - 1);
+    prevApPass[sizeof(prevApPass) - 1] = '\0';
+
     char prevStaSsid[33];
     std::strncpy(prevStaSsid, cfg_->staSsid, sizeof(prevStaSsid) - 1);
     prevStaSsid[sizeof(prevStaSsid) - 1] = '\0';
@@ -347,11 +355,20 @@ void WebPortal::handlePostConfig() {
     sanitizeConfig(*cfg_);
     store_->save(*cfg_);
 
+    const bool apChanged = (std::strcmp(prevApSsid, cfg_->apSsid) != 0) ||
+                           (std::strcmp(prevApPass, cfg_->apPass) != 0);
+
     if (std::strcmp(prevStaSsid, cfg_->staSsid) != 0 || !doc["staPass"].isNull()) {
         applyStaConnection();
     }
 
-    server_.send(200, "application/json", "{\"ok\":true}");
+    if (apChanged) {
+        server_.send(200, "application/json", "{\"ok\":true,\"rebooting\":true}");
+        pendingReboot_ = true;
+        rebootAtMs_ = millis() + 800u;
+    } else {
+        server_.send(200, "application/json", "{\"ok\":true}");
+    }
 }
 
 void WebPortal::applyStaConnection() {
@@ -688,7 +705,7 @@ void WebPortal::handleOtaRemoteInstall() {
     uint32_t lastDataMs = millis();
     int remaining = contentLen;
 
-    while (http.connected() && (remaining > 0 || remaining == -1)) {
+    while ((http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
         const size_t avail = static_cast<size_t>(stream->available());
         if (avail > 0u) {
             const size_t toRead = std::min(avail, sizeof(buf));
@@ -723,6 +740,10 @@ void WebPortal::handleOtaRemoteInstall() {
         }
     }
 
+    if (ok && contentLen > 0 && remaining > 0) {
+        ok = false;
+        errMsg = "Incomplete firmware download";
+    }
     if (ok && !magicChecked) {
         ok = false;
         errMsg = "Empty firmware response";
@@ -734,6 +755,7 @@ void WebPortal::handleOtaRemoteInstall() {
         Update.abort();
     }
     http.end();
+    tlsClient.stop();
 
     if (ok) {
         doc["ok"] = true;
@@ -789,7 +811,11 @@ void WebPortal::handleGetGifs() {
         GifSlot::formatPackGifPath(cfg_->gifPack, name, path, sizeof(path));
         JsonObject obj = arr.add<JsonObject>();
         obj["name"] = name;
-        const bool exists = (fs != nullptr) && (path[0] != '\0') && fs->exists(path);
+        bool exists = (fs != nullptr) && (path[0] != '\0') && fs->exists(path);
+        if (!exists && fs != nullptr && cfg_->gifPack[0] == '\0' && gifPlayer_ != nullptr && gifPlayer_->isSdActive()) {
+            std::snprintf(path, sizeof(path), "/%s.gif", name);
+            exists = fs->exists(path);
+        }
         obj["exists"] = exists;
         if (exists) {
             fs::File f = fs->open(path, "r");
@@ -964,6 +990,11 @@ void WebPortal::handleGifDelete() {
     GifSlot::formatGifPath(slot, path, sizeof(path));
     if (fs != nullptr && fs->exists(path)) {
         fs->remove(path);
+    } else if (fs != nullptr && cfg_->gifPack[0] == '\0' && gifPlayer_ != nullptr && gifPlayer_->isSdActive()) {
+        std::snprintf(path, sizeof(path), "/%s.gif", slot);
+        if (fs->exists(path)) {
+            fs->remove(path);
+        }
     }
     server_.send(200, "application/json", "{\"ok\":true}");
 }
@@ -1095,12 +1126,20 @@ void WebPortal::handlePacksInstall() {
         server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Low contiguous RAM for HTTPS. Reboot Dottie and retry.\"}");
         return;
     }
+    const uint64_t tot = gifPlayer_->totalBytes();
+    const uint64_t used = gifPlayer_->usedBytes();
+    const uint64_t freeBytes = (tot > used) ? (tot - used) : 0ull;
+    if (freeBytes < 32768ull) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Not enough free storage for GIF pack\"}");
+        return;
+    }
     if (!fs->exists("/gifs")) {
         fs->mkdir("/gifs");
     }
     char dirPath[40];
     std::snprintf(dirPath, sizeof(dirPath), "/gifs/%s", packId);
-    if (!fs->exists(dirPath)) {
+    const bool dirExisted = fs->exists(dirPath);
+    if (!dirExisted) {
         fs->mkdir(dirPath);
     }
 
@@ -1128,6 +1167,7 @@ void WebPortal::handlePacksInstall() {
         const int code = http.GET();
         if (code != HTTP_CODE_OK) {
             http.end();
+            tlsClient.stop();
             ++failed;
             continue;
         }
@@ -1140,18 +1180,20 @@ void WebPortal::handlePacksInstall() {
         fs::File f = fs->open(tmpPath, "w");
         if (!f) {
             http.end();
+            tlsClient.stop();
             ++failed;
             continue;
         }
 
         WiFiClient* stream = http.getStreamPtr();
-        int remaining = http.getSize();
+        const int contentLen = http.getSize();
+        int remaining = contentLen;
         uint8_t buf[1024];
         bool headerChecked = false;
         bool slotOk = (stream != nullptr);
         uint32_t lastDataMs = millis();
 
-        while (slotOk && http.connected() && (remaining > 0 || remaining == -1)) {
+        while (slotOk && (http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
             const size_t avail = static_cast<size_t>(stream->available());
             if (avail > 0u) {
                 const size_t toRead = std::min(avail, sizeof(buf));
@@ -1182,8 +1224,12 @@ void WebPortal::handlePacksInstall() {
                 delay(2);
             }
         }
+        if (contentLen > 0 && remaining > 0) {
+            slotOk = false;
+        }
         f.close();
         http.end();
+        tlsClient.stop();
 
         if (slotOk && headerChecked) {
             if (fs->exists(dstPath)) {
@@ -1215,6 +1261,9 @@ void WebPortal::handlePacksInstall() {
         serializeJson(doc, out);
         server_.send(200, "application/json", out);
     } else {
+        if (!dirExisted && fs->exists(dirPath)) {
+            fs->rmdir(dirPath);
+        }
         doc["ok"] = false;
         doc["error"] = "Failed to download pack GIFs.";
         String out;

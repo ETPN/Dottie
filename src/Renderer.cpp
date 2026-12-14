@@ -1057,10 +1057,12 @@ void Renderer::drawBootSplash(DottieCanvas& spr, float progress, const DottieCon
 
     spr.drawCenteredText("DOTTIE", cx, cy + sc(38.0f, scale), 4, (scale >= 1.35f) ? 2 : 1, pal.text, pal.bg);
     hudCacheValid_ = false;
+    lastGifSpeedPill_ = false;
 }
 
 void Renderer::invalidateCache() {
     hudCacheValid_ = false;
+    lastGifSpeedPill_ = false;
 }
 
 namespace {
@@ -1121,8 +1123,34 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
                                p.state == ReactionState::Scared ||
                                p.state == ReactionState::ChimeDriving ||
                                p.state == ReactionState::ChimeParked);
-    const bool usingGif = (cfg.mode == DisplayMode::Companion && cfg.faceStyle == FaceStyle::CustomGif);
-    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing || usingGif;
+
+    if (cfg.mode == DisplayMode::Companion && cfg.faceStyle == FaceStyle::CustomGif && gifPlayer != nullptr) {
+        bool gifFrameDrawn = false;
+        const bool gifRendered = gifPlayer->renderToSprite(
+            spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs, cfg.gifPack, &gifFrameDrawn);
+        if (gifRendered) {
+            const bool hudChanged = !hudCacheValid_ || (hudSig != lastHudSig_);
+            const bool pillVisible = (snap.gpsFix || snap.simActive);
+            if (!gifFrameDrawn && !hudChanged && !animatedRing) {
+                return {0, 0, 0, 0, false, true};
+            }
+            if (!pillVisible && lastGifSpeedPill_) {
+                const int16_t pillW = scMin1(88.0f, scale);
+                const int16_t pillH = scMin1(24.0f, scale);
+                const int16_t pillY = cy + sc(66.0f, scale);
+                spr.fillRect(cx - pillW / 2 - 1, pillY - pillH / 2 - 1, pillW + 2, pillH + 2, pal.bg);
+            }
+            drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
+            drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
+            lastGifSpeedPill_ = pillVisible;
+            hudCacheValid_ = true;
+            lastHudSig_ = hudSig;
+            return {0, 0, w, h, true, false};
+        }
+    }
+    lastGifSpeedPill_ = false;
+
+    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing;
 
     if (!needFull) {
         if (cfg.mode == DisplayMode::Speedometer) {
@@ -1134,7 +1162,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
             drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
                            cfg.theme == ThemeId::Custom);
-            return {rx, ry, rw, rh, false};
+            return {rx, ry, rw, rh, false, false};
         } else {
             const int16_t rx = sc(40.0f, scale);
             const int16_t ry = sc(50.0f, scale);
@@ -1143,7 +1171,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             spr.fillRect(rx, ry, rw, rh, pal.bg);
             drawDottieFace(spr, cx, cy, scale, p, pal, cfg.faceStyle, nowMs, true,
                            cfg.theme == ThemeId::Custom);
-            return {rx, ry, rw, rh, false};
+            return {rx, ry, rw, rh, false, false};
         }
     }
 
@@ -1151,10 +1179,10 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
         spr.fillSprite(pal.bg);
         renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
     } else {
-        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, gifPlayer);
+        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, nullptr);
     }
 
     hudCacheValid_ = true;
     lastHudSig_ = hudSig;
-    return {0, 0, w, h, true};
+    return {0, 0, w, h, true, false};
 }

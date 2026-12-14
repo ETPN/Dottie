@@ -67,7 +67,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <div class="sub" id="hdrMood">Idle • Happy</div>
     </div>
   </div>
-  <div class="pill" id="hdrState">DAY • 50 FPS</div>
+  <div class="pill" id="hdrState">DAY • 60 FPS</div>
 </header>
 
 <div class="tabs">
@@ -373,6 +373,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 
 <script>
 let curCfg = {};
+let lastStatus = {};
 let spdTimer = null;
 
 function toast(msg) {
@@ -400,6 +401,11 @@ async function pollStatus() {
     const r = await fetch('/api/status');
     if (!r.ok) return;
     const s = await r.json();
+    lastStatus = s;
+    curCfg.mode = s.mode;
+    curCfg.faceStyle = s.faceStyle;
+    curCfg.manualNight = !!s.manualNight;
+    curCfg.dimMode = s.dimMode;
     document.getElementById('hdrMood').textContent = s.stateName + ' • ' + s.moodName;
     document.getElementById('hdrState').textContent = (s.screenOff ? 'SLEEP' : (s.isNight ? 'NIGHT' : 'DAY')) + ' • ' + s.fps + ' FPS';
 
@@ -482,7 +488,17 @@ async function loadConfig() {
     cApPass.value = '';
     cStaSsid.value = curCfg.staSsid || '';
     cOtaUrl.value = curCfg.otaCheckUrl || '';
+    syncSimSpeedUnit();
   } catch (e) {}
+}
+
+function syncSimSpeedUnit() {
+  const isKmh = (curCfg.speedUnit === 1);
+  simSpd.max = isKmh ? 200 : 120;
+  if (Number(simSpd.value) > Number(simSpd.max)) {
+    simSpd.value = simSpd.max;
+  }
+  simSpdLbl.textContent = simSpd.value + (isKmh ? ' KM/H' : ' MPH');
 }
 
 async function patchConfig(obj, msg) {
@@ -493,6 +509,10 @@ async function patchConfig(obj, msg) {
   });
   const j = await r.json();
   if (j.ok) {
+    if (j.rebooting) {
+      toast('AP security updated — rebooting Dottie...');
+      return;
+    }
     await loadConfig();
     if (msg) toast(msg);
   } else {
@@ -501,18 +521,20 @@ async function patchConfig(obj, msg) {
 }
 
 function toggleMode() {
-  const next = (curCfg.mode === 1) ? 0 : 1;
+  const cur = (lastStatus.mode !== undefined) ? lastStatus.mode : (curCfg.mode || 0);
+  const next = (cur === 1) ? 0 : 1;
   patchConfig({mode: next}, next === 1 ? 'Speedometer Mode' : 'Companion Mode');
 }
 
 function toggleNight() {
-  const next = !curCfg.manualNight;
+  const curNight = (lastStatus.isNight !== undefined) ? !!lastStatus.isNight : !!curCfg.manualNight;
+  const next = !curNight;
   patchConfig({manualNight: next, dimMode: 0}, next ? 'Night Theme' : 'Day Theme');
 }
 
 function toggleFace() {
   const order = [0, 1, 3, 2];
-  const cur = Number(curCfg.faceStyle || 0);
+  const cur = Number(lastStatus.faceStyle ?? curCfg.faceStyle ?? 3);
   const idx = order.indexOf(cur);
   const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
   const names = ['Classic Face', 'Anime Face', 'Custom GIF Face', 'Buddy Face'];
@@ -580,15 +602,16 @@ async function sim(action, extra) {
   });
   if (action === 'clear') {
     simSpd.value = 0;
-    simSpdLbl.textContent = '0 MPH';
+    syncSimSpeedUnit();
   }
   toast('Sim: ' + action);
 }
 
 function onSimSpeed(val) {
-  simSpdLbl.textContent = val + ' MPH';
+  const isKmh = (curCfg.speedUnit === 1);
+  simSpdLbl.textContent = val + (isKmh ? ' KM/H' : ' MPH');
   clearTimeout(spdTimer);
-  spdTimer = setTimeout(() => sim('speed', {speedMph: Number(val)}), 120);
+  spdTimer = setTimeout(() => sim('speed', isKmh ? {speedKmh: Number(val)} : {speedMph: Number(val)}), 120);
 }
 
 function uploadOta() {
@@ -806,6 +829,7 @@ function uploadGif() {
       if (xhr.status === 200 && j.ok) {
         document.getElementById('gifStatus').textContent = 'Saved to slot: ' + j.slot;
         toast('Uploaded ' + j.slot + '.gif');
+        loadConfig();
         loadGifs();
       } else {
         document.getElementById('gifStatus').textContent = 'Error: ' + (j.error || 'Upload failed');

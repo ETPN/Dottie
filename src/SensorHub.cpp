@@ -375,7 +375,7 @@ void SensorHub::initS3Mic() {
     if (rev == BoardS3::S3AudioRev::V2_ES8311) {
         // V2 shares full-duplex I2S_NUM_0 initialized by BuzzerAudio::begin()
         s3MicPort_ = I2S_NUM_0;
-        s3MicReady_ = true;
+        s3MicReady_ = BoardS3::isI2s0Ready();
         return;
     }
 
@@ -477,7 +477,7 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
     const uint16_t span = (maxVal > minVal) ? (maxVal - minVal) : 0;
 
     // Detect valid mid-rail bias or non-rail signal activity with hysteresis; ignore floating/railed pins near 0 or 4095
-    const bool validBias = (avg >= 200 && avg <= 3895);
+    const bool validBias = (avg >= 700 && avg <= 3400);
     const bool nonRailActivity = (span >= 40 && avg > 50 && avg < 4045);
     if (validBias || nonRailActivity) {
         micInvalidCount_ = 0;
@@ -497,8 +497,8 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
         }
     }
 
-    const BeatResult beat = beatDetector_.processBlock(samples, kMicSampleCount, cfg.micSensitivity, nowMs);
     if (baseSnap_.micPresent) {
+        const BeatResult beat = beatDetector_.processBlock(samples, kMicSampleCount, cfg.micSensitivity, nowMs);
         baseSnap_.micLevel = beat.level;
         baseSnap_.beatDetected = beat.beat;
         baseSnap_.musicActive = beat.musicActive;
