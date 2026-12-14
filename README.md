@@ -34,6 +34,39 @@ You only need **ONE** of the two hardware setups below:
 
 ---
 
+## Parts List (BOM)
+
+### Option A — DIY 1.28" Build (`esp32dev`)
+| Part | Qty | Required? | Notes |
+| :--- | :---: | :---: | :--- |
+| **ESP-WROOM-32 Dev Board** (30-pin or 38-pin, 4 MB Flash) | 1 | **Required** | Dual-core 240 MHz + 2.4 GHz Wi-Fi; fits `dottie_128_pcb_sled` |
+| **1.28" Round 240×240 GC9A01 IPS TFT LCD** (4-wire SPI, 7-pin) | 1 | **Required** | e.g., Teyleten Robot (`38.0 × 45.5 mm` round PCB + 7-pin tab) |
+| **GY-521 MPU6050** 6-Axis IMU (I2C, 3.3V) | 1 | Optional | Braking, accel, cornering, scared & auto-wake reactions |
+| **MAX4466** (or **MAX9814**) Analog Electret Mic Amp | 1 | Optional | Music Dance mode & Car Chime detection |
+| **WWZMDiB 6-Pin SPI MicroSD TF Card Reader** (5V-regulated w/ level shifter) | 1 | Optional | Extra storage for all 10+ GIF face packs |
+| **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Used with the MicroSD reader |
+| **NEO-6M** or **NEO-M8N** UART GPS Module + Antenna (9600 baud) | 1 | Optional | Digital speedometer, High-Speed eyes, Auto-Sunset night mode |
+| **12 mm Passive Piezo Buzzer** (*passive*, not active) | 1 | Optional | Startup jingles, chimes & alert tones |
+| **7 mm Panel-Mount Momentary Push Button** (or 6×6 mm tactile switch) | 1 | Optional | Mode / Night / Mute / Wake button (fits `Ø 7.2 mm` rear cap hole) |
+
+### Option B — All-in-One 1.85" Build (`esp32s3_185`)
+| Part | Qty | Required? | Notes |
+| :--- | :---: | :---: | :--- |
+| **Waveshare ESP32-S3-LCD-1.85 (Without Touch)** | 1 | **Required** | 360×360 `ST77916` QSPI LCD, 16 MB Flash, 8 MB OPI PSRAM, built-in `QMI8658` IMU, `SD_MMC` slot, V1/V2 audio codec + mic, `GPIO 0` button, included `20×30 mm` 8Ω 2W speaker & JST cables |
+| **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Drops straight into the built-in `SD_MMC` slot |
+| **NEO-6M** or **NEO-M8N** UART GPS Module + Antenna (9600 baud) | 1 | Optional | Connects to Waveshare UART header (`TX→GPIO 44`, `RX→GPIO 43`) |
+
+### Shared Power, Wiring & Mounting (Both Builds)
+| Item | Notes |
+| :--- | :--- |
+| **USB Data Cable** (Micro-USB or USB-C matching your board) | Must be **data-capable** for initial USB flash; right-angle plug recommended for dash install |
+| **Car 12V → 5V USB Power Adapter** (or 12V-to-5V buck converter) | Auto Screen-Off safely handles always-on cigarette lighter / USB ports |
+| **Female-to-Female Dupont Jumper Wires** (10 cm ideal) or 26–28 AWG silicone wire | Connects display & optional sensors inside the 1.28" shell |
+| **3D-Printed Gauge Shell** ([`enclosure/stl/`](enclosure/stl/)) | Print in **ASA** or **ABS** (or **PETG** for shaded dash; avoid PLA in hot cars) |
+| **3M VHB Automotive Double-Sided Tape** + thin foam/Kapton tape | Mounts the dash stand and secures optional sensors onto the 1.28" sled |
+
+---
+
 ## Wiring Table (`ESP-WROOM-32` / `esp32dev`)
 
 | Module | Module Pin | ESP32 GPIO | Notes |
