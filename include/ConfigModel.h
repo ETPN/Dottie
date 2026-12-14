@@ -50,6 +50,7 @@ struct DottieConfig {
     uint32_t customAccentRgb;
     uint32_t customEyeRgb;
     FaceStyle faceStyle;
+    char gifPack[25];
     uint8_t rotation;
     uint16_t autoOffMinutes;
 

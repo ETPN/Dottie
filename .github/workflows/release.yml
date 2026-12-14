@@ -1,0 +1,77 @@
+name: Release Dottie Firmware
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Run Native Unit Tests
+        run: pio test -e native
+
+      - name: Build ESP32-WROOM-32 1.28" (esp32dev)
+        run: pio run -e esp32dev
+
+      - name: Build Waveshare ESP32-S3 1.85" (esp32s3_185)
+        run: pio run -e esp32s3_185
+
+      - name: Package Release Assets & manifest.json
+        shell: python {0}
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          import json, os, re, shutil
+
+          os.makedirs('dist', exist_ok=True)
+          shutil.copy2('.pio/build/esp32dev/firmware.bin', 'dist/dottie-esp32dev.bin')
+          shutil.copy2('.pio/build/esp32s3_185/firmware.bin', 'dist/dottie-esp32s3_185.bin')
+
+          with open('include/AppVersion.h', 'r', encoding='utf-8') as f:
+              m = re.search(r'kFirmwareVersion\s*=\s*"([^"]+)"', f.read())
+          app_ver = m.group(1) if m else '0.5.0'
+          ref = os.environ.get('GITHUB_REF_NAME', '')
+          ver = ref.lstrip('v') if ref.startswith('v') else app_ver
+
+          base = 'https://github.com/ETPN/Dottie/releases/latest/download'
+          manifest = {
+              'version': ver,
+              'notes': f'Dottie v{ver} firmware release',
+              'targets': {
+                  'esp32dev': {
+                      'url': f'{base}/dottie-esp32dev.bin',
+                      'size': os.path.getsize('dist/dottie-esp32dev.bin')
+                  },
+                  'esp32s3_185': {
+                      'url': f'{base}/dottie-esp32s3_185.bin',
+                      'size': os.path.getsize('dist/dottie-esp32s3_185.bin')
+                  }
+              }
+          }
+          with open('dist/manifest.json', 'w', encoding='utf-8') as f:
+              json.dump(manifest, f, indent=2)
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/manifest.json
+            dist/dottie-esp32dev.bin
+            dist/dottie-esp32s3_185.bin

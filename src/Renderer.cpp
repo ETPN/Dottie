@@ -924,7 +924,8 @@ void renderCompanion(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float
                      GifPlayer* gifPlayer) {
     bool gifRendered = false;
     if (cfg.faceStyle == FaceStyle::CustomGif && gifPlayer != nullptr) {
-        gifRendered = gifPlayer->renderToSprite(spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs);
+        gifRendered = gifPlayer->renderToSprite(spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs,
+                                                cfg.gifPack);
     }
 
     if (!gifRendered) {

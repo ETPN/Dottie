@@ -32,6 +32,28 @@ bool isValidSlotName(const char* name) {
     return false;
 }
 
+bool isValidPackId(const char* packId) {
+    if (packId == nullptr || packId[0] == '\0') {
+        return false;
+    }
+    const size_t len = std::strlen(packId);
+    if (len > 24u) {
+        return false;
+    }
+    const char first = packId[0];
+    if (!((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9'))) {
+        return false;
+    }
+    for (size_t i = 1; i < len; ++i) {
+        const char ch = packId[i];
+        const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool isValidGifHeader(const uint8_t* data, size_t len) {
     if (data == nullptr || len < 6) {
         return false;
@@ -76,6 +98,21 @@ void formatGifPath(const char* slot, char* out, size_t outSize) {
         return;
     }
     std::snprintf(out, outSize, "/gifs/%s.gif", slot);
+}
+
+void formatPackGifPath(const char* packId, const char* slot, char* out, size_t outSize) {
+    if (out == nullptr || outSize == 0) {
+        return;
+    }
+    if (packId == nullptr || packId[0] == '\0') {
+        formatGifPath(slot, out, outSize);
+        return;
+    }
+    if (!isValidPackId(packId) || !isValidSlotName(slot)) {
+        out[0] = '\0';
+        return;
+    }
+    std::snprintf(out, outSize, "/gifs/%s/%s.gif", packId, slot);
 }
 
 }  // namespace GifSlot

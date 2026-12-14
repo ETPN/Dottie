@@ -1,0 +1,10 @@
+{
+  "packs": [
+    {
+      "id": "neon-pulse",
+      "name": "Neon Pulse",
+      "desc": "Starter 9-slot cyber-face animated GIF pack",
+      "slots": ["idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime"]
+    }
+  ]
+}

@@ -13,7 +13,8 @@ class GifPlayer {
 public:
     bool begin();
     void closeActive();
-    bool renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs);
+    bool renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
+                        const char* activePack = "");
     bool isActive() const { return activeOpen_; }
 
     fs::FS* storageFs() const { return activeFs_; }
@@ -33,7 +34,7 @@ private:
     bool sdPresent_ = false;
     bool fsReady_ = false;
     bool activeOpen_ = false;
-    char activePath_[32]{};
+    char activePath_[64]{};
     uint32_t lastFrameMs_ = 0;
     uint32_t nextDelayMs_ = 60;
 };

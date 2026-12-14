@@ -31,10 +31,15 @@ private:
     void handleOtaFinish();
     void handleOtaUpload();
     void handleOtaCheck();
+    void handleOtaRemoteInstall();
     void handleGetGifs();
     void handleGifUploadFinish();
     void handleGifUpload();
     void handleGifDelete();
+    void handlePacksList();
+    void handlePacksInstall();
+    void handlePacksSelect();
+    void handlePacksDelete();
     void applyStaConnection();
 
     static const char* moodName(IdleMood mood);
@@ -57,6 +62,8 @@ private:
     bool otaStarted_ = false;
     bool otaSuccess_ = false;
     std::string otaError_;
+    std::string remoteOtaUrl_;
+    std::string remoteOtaVersion_;
 
     bool pendingReboot_ = false;
     uint32_t rebootAtMs_ = 0;

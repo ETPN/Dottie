@@ -7,12 +7,15 @@
 #include <LittleFS.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <cstring>
 
 #ifdef DOTTIE_BOARD_S3_185
 #include "BoardS3_185.h"
 #endif
+#include "AppVersion.h"
 #include "GifSlot.h"
+#include "OtaManifest.h"
 #include "WebUiHtml.h"
 
 namespace {
@@ -27,6 +30,28 @@ void copyJsonString(JsonVariantConst src, char* dst, size_t dstSize) {
     }
     std::strncpy(dst, s, dstSize - 1);
     dst[dstSize - 1] = '\0';
+}
+
+bool openHttpsGet(WiFiClientSecure& tlsClient, HTTPClient& http, const char* url, uint16_t timeoutMs) {
+    if (!OtaManifest::isSafeHttpUrl(url)) {
+        return false;
+    }
+    http.setTimeout(timeoutMs);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    if (std::strncmp(url, "https://", 8) == 0) {
+        tlsClient.setInsecure();
+        return http.begin(tlsClient, url);
+    }
+    return http.begin(url);
+}
+
+bool isPackInstalled(fs::FS* fs, const char* packId) {
+    if (fs == nullptr || !GifSlot::isValidPackId(packId)) {
+        return false;
+    }
+    char dirPath[40];
+    std::snprintf(dirPath, sizeof(dirPath), "/gifs/%s", packId);
+    return fs->exists(dirPath);
 }
 
 }  // namespace
@@ -62,9 +87,14 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/chime/learn", HTTP_POST, [this]() { handleChimeLearn(); });
     server_.on("/api/ota", HTTP_POST, [this]() { handleOtaFinish(); }, [this]() { handleOtaUpload(); });
     server_.on("/api/ota/check", HTTP_POST, [this]() { handleOtaCheck(); });
+    server_.on("/api/ota/install", HTTP_POST, [this]() { handleOtaRemoteInstall(); });
     server_.on("/api/gifs", HTTP_GET, [this]() { handleGetGifs(); });
     server_.on("/api/gifs/upload", HTTP_POST, [this]() { handleGifUploadFinish(); }, [this]() { handleGifUpload(); });
     server_.on("/api/gifs/delete", HTTP_POST, [this]() { handleGifDelete(); });
+    server_.on("/api/packs/list", HTTP_POST, [this]() { handlePacksList(); });
+    server_.on("/api/packs/install", HTTP_POST, [this]() { handlePacksInstall(); });
+    server_.on("/api/packs/select", HTTP_POST, [this]() { handlePacksSelect(); });
+    server_.on("/api/packs/delete", HTTP_POST, [this]() { handlePacksDelete(); });
 
     server_.begin();
 }
@@ -106,6 +136,9 @@ void WebPortal::handleGetStatus() {
     doc["moodName"] = moodName(runtimePersonality_.mood);
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
+    doc["gifPack"] = cfg_->gifPack;
+    doc["fwVersion"] = AppVersion::kFirmwareVersion;
+    doc["boardTarget"] = AppVersion::kBoardTarget;
     doc["isNight"] = runtimeIsNight_;
     doc["screenOff"] = runtimeScreenOff_;
     doc["dimMode"] = static_cast<uint8_t>(cfg_->dimMode);
@@ -164,6 +197,7 @@ void WebPortal::handleGetConfig() {
     formatHexRgb(cfg_->customEyeRgb, hexBuf, sizeof(hexBuf));
     doc["customEye"] = hexBuf;
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
+    doc["gifPack"] = cfg_->gifPack;
     doc["rotation"] = cfg_->rotation;
     doc["autoOffMinutes"] = cfg_->autoOffMinutes;
     doc["brakeThresholdG"] = cfg_->brakeThresholdG;
@@ -460,7 +494,12 @@ void WebPortal::handleOtaFinish() {
 }
 
 void WebPortal::handleOtaCheck() {
+    activityFlag_ = true;
     JsonDocument doc;
+    doc["currentVersion"] = AppVersion::kFirmwareVersion;
+    doc["board"] = AppVersion::kBoardTarget;
+    doc["updateAvailable"] = false;
+
     if (WiFi.status() != WL_CONNECTED) {
         doc["ok"] = false;
         doc["connected"] = false;
@@ -471,19 +510,10 @@ void WebPortal::handleOtaCheck() {
         return;
     }
 
-    if (cfg_->otaCheckUrl[0] == '\0') {
-        doc["ok"] = false;
-        doc["connected"] = true;
-        doc["message"] = "No OTA Check URL configured in Settings.";
-        String out;
-        serializeJson(doc, out);
-        server_.send(200, "application/json", out);
-        return;
-    }
-
+    const char* checkUrl = (cfg_->otaCheckUrl[0] != '\0') ? cfg_->otaCheckUrl : AppVersion::kDefaultOtaManifestUrl;
+    WiFiClientSecure tlsClient;
     HTTPClient http;
-    http.setTimeout(4000);
-    if (!http.begin(cfg_->otaCheckUrl)) {
+    if (!openHttpsGet(tlsClient, http, checkUrl, 8000u)) {
         doc["ok"] = false;
         doc["connected"] = true;
         doc["message"] = "Invalid OTA Check URL.";
@@ -494,15 +524,50 @@ void WebPortal::handleOtaCheck() {
     }
 
     const int code = http.GET();
-    if (code > 0) {
+    if (code == HTTP_CODE_OK) {
         String body = http.getString();
-        if (body.length() > 160) {
-            body = body.substring(0, 160) + "...";
+        JsonDocument manifest;
+        if (!deserializeJson(manifest, body)) {
+            const char* latestVer = manifest["version"] | "";
+            const char* notes = manifest["notes"] | "";
+            const char* dlUrl = manifest["targets"][AppVersion::kBoardTarget]["url"] | "";
+
+            doc["ok"] = true;
+            doc["connected"] = true;
+            doc["latestVersion"] = latestVer;
+            doc["notes"] = notes;
+            doc["downloadUrl"] = dlUrl;
+
+            const bool newer = (latestVer[0] != '\0') &&
+                               (OtaManifest::compareSemver(latestVer, AppVersion::kFirmwareVersion) > 0);
+            const bool validUrl = OtaManifest::isSafeHttpUrl(dlUrl);
+            doc["updateAvailable"] = (newer && validUrl);
+            if (validUrl) {
+                remoteOtaUrl_ = dlUrl;
+                remoteOtaVersion_ = latestVer;
+            }
+            if (newer && validUrl) {
+                doc["message"] = String("Update available: v") + latestVer +
+                                 (notes[0] != '\0' ? (String(" — ") + notes) : String(""));
+            } else if (latestVer[0] != '\0') {
+                doc["message"] = String("Up to date (v") + AppVersion::kFirmwareVersion +
+                                 ", latest v" + latestVer + ").";
+            } else {
+                doc["message"] = "Manifest missing version field.";
+            }
+        } else {
+            if (body.length() > 140) {
+                body = body.substring(0, 140) + "...";
+            }
+            doc["ok"] = true;
+            doc["connected"] = true;
+            doc["message"] = String("HTTP 200 (non-JSON): ") + body;
         }
-        doc["ok"] = (code == HTTP_CODE_OK);
+    } else if (code > 0) {
+        doc["ok"] = false;
         doc["connected"] = true;
         doc["httpCode"] = code;
-        doc["message"] = String("HTTP ") + code + ": " + body;
+        doc["message"] = String("HTTP ") + code + " from manifest URL.";
     } else {
         doc["ok"] = false;
         doc["connected"] = true;
@@ -515,6 +580,148 @@ void WebPortal::handleOtaCheck() {
     server_.send(200, "application/json", out);
 }
 
+void WebPortal::handleOtaRemoteInstall() {
+    activityFlag_ = true;
+    JsonDocument doc;
+    if (WiFi.status() != WL_CONNECTED) {
+        doc["ok"] = false;
+        doc["error"] = "STA Wi-Fi not connected";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    std::string targetUrl = remoteOtaUrl_;
+    if (server_.hasArg("plain")) {
+        JsonDocument body;
+        if (!deserializeJson(body, server_.arg("plain")) && !body["url"].isNull()) {
+            const char* u = body["url"].as<const char*>();
+            if (u != nullptr && u[0] != '\0') {
+                targetUrl = u;
+            }
+        }
+    }
+
+    if (!OtaManifest::isSafeHttpUrl(targetUrl.c_str())) {
+        doc["ok"] = false;
+        doc["error"] = "No valid firmware URL. Run Check GitHub Updates first.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    if (gifPlayer_ != nullptr) {
+        gifPlayer_->closeActive();
+    }
+
+    WiFiClientSecure tlsClient;
+    HTTPClient http;
+    if (!openHttpsGet(tlsClient, http, targetUrl.c_str(), 15000u)) {
+        doc["ok"] = false;
+        doc["error"] = "Invalid OTA download URL";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    const int code = http.GET();
+    if (code != HTTP_CODE_OK) {
+        const String err = (code > 0) ? (String("HTTP ") + code) : http.errorToString(code);
+        http.end();
+        doc["ok"] = false;
+        doc["error"] = err;
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    const int contentLen = http.getSize();
+    WiFiClient* stream = http.getStreamPtr();
+    if (stream == nullptr || !Update.begin(contentLen > 0 ? static_cast<size_t>(contentLen) : UPDATE_SIZE_UNKNOWN)) {
+        const String err = Update.errorString();
+        http.end();
+        doc["ok"] = false;
+        doc["error"] = err.length() ? err : "Update.begin failed";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    uint8_t buf[1024];
+    bool magicChecked = false;
+    bool ok = true;
+    String errMsg;
+    uint32_t lastDataMs = millis();
+    int remaining = contentLen;
+
+    while (http.connected() && (remaining > 0 || remaining == -1)) {
+        const size_t avail = static_cast<size_t>(stream->available());
+        if (avail > 0u) {
+            const size_t toRead = std::min(avail, sizeof(buf));
+            const int n = stream->readBytes(buf, toRead);
+            if (n > 0) {
+                lastDataMs = millis();
+                if (!magicChecked) {
+                    magicChecked = true;
+                    if (buf[0] != 0xE9) {
+                        ok = false;
+                        errMsg = "Invalid firmware image (missing 0xE9 magic byte)";
+                        break;
+                    }
+                }
+                if (Update.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
+                    ok = false;
+                    errMsg = Update.errorString();
+                    break;
+                }
+                if (remaining > 0) {
+                    remaining -= n;
+                }
+            }
+        } else {
+            if (static_cast<uint32_t>(millis() - lastDataMs) > 12000u) {
+                ok = false;
+                errMsg = "Download timed out";
+                break;
+            }
+            delay(2);
+        }
+    }
+
+    if (ok && !magicChecked) {
+        ok = false;
+        errMsg = "Empty firmware response";
+    }
+    if (ok && !Update.end(true)) {
+        ok = false;
+        errMsg = Update.errorString();
+    } else if (!ok) {
+        Update.abort();
+    }
+    http.end();
+
+    if (ok) {
+        doc["ok"] = true;
+        doc["message"] = "Firmware updated from GitHub! Rebooting...";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        pendingReboot_ = true;
+        rebootAtMs_ = millis() + 600u;
+    } else {
+        doc["ok"] = false;
+        doc["error"] = errMsg.length() ? errMsg : "Remote OTA failed";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+    }
+}
+
 void WebPortal::handleGetGifs() {
     JsonDocument doc;
     fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
@@ -522,12 +729,34 @@ void WebPortal::handleGetGifs() {
     doc["sdPresent"] = (gifPlayer_ != nullptr) && gifPlayer_->isSdActive();
     doc["totalBytes"] = (gifPlayer_ != nullptr) ? gifPlayer_->totalBytes() : 0ull;
     doc["usedBytes"] = (gifPlayer_ != nullptr) ? gifPlayer_->usedBytes() : 0ull;
-    JsonArray arr = doc["slots"].to<JsonArray>();
+    doc["activePack"] = cfg_->gifPack;
 
-    char path[32];
+    JsonArray packsArr = doc["installedPacks"].to<JsonArray>();
+    if (fs != nullptr && fs->exists("/gifs")) {
+        fs::File root = fs->open("/gifs");
+        if (root && root.isDirectory()) {
+            fs::File entry = root.openNextFile();
+            while (entry) {
+                if (entry.isDirectory()) {
+                    const char* rawName = entry.name();
+                    const char* base = std::strrchr(rawName, '/');
+                    const char* packName = (base != nullptr) ? (base + 1) : rawName;
+                    if (GifSlot::isValidPackId(packName)) {
+                        packsArr.add(packName);
+                    }
+                }
+                entry.close();
+                entry = root.openNextFile();
+            }
+            root.close();
+        }
+    }
+
+    JsonArray arr = doc["slots"].to<JsonArray>();
+    char path[64];
     for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
         const char* name = GifSlot::slotName(i);
-        GifSlot::formatGifPath(name, path, sizeof(path));
+        GifSlot::formatPackGifPath(cfg_->gifPack, name, path, sizeof(path));
         JsonObject obj = arr.add<JsonObject>();
         obj["name"] = name;
         const bool exists = (fs != nullptr) && (path[0] != '\0') && fs->exists(path);
@@ -701,6 +930,315 @@ void WebPortal::handleGifDelete() {
     GifSlot::formatGifPath(slot, path, sizeof(path));
     if (fs != nullptr && fs->exists(path)) {
         fs->remove(path);
+    }
+    server_.send(200, "application/json", "{\"ok\":true}");
+}
+
+void WebPortal::handlePacksList() {
+    activityFlag_ = true;
+    JsonDocument doc;
+    if (WiFi.status() != WL_CONNECTED) {
+        doc["ok"] = false;
+        doc["connected"] = false;
+        doc["error"] = "STA Wi-Fi not connected. Set your hotspot/router in Settings first.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    WiFiClientSecure tlsClient;
+    HTTPClient http;
+    if (!openHttpsGet(tlsClient, http, AppVersion::kDefaultPacksIndexUrl, 8000u)) {
+        doc["ok"] = false;
+        doc["error"] = "Failed to open GitHub packs index.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    const int code = http.GET();
+    if (code != HTTP_CODE_OK) {
+        doc["ok"] = false;
+        doc["connected"] = true;
+        doc["error"] = (code > 0) ? (String("HTTP ") + code) : http.errorToString(code);
+        http.end();
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    const String body = http.getString();
+    http.end();
+
+    JsonDocument indexDoc;
+    if (deserializeJson(indexDoc, body)) {
+        doc["ok"] = false;
+        doc["error"] = "Invalid packs index JSON.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+        return;
+    }
+
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+    doc["ok"] = true;
+    doc["connected"] = true;
+    JsonArray outPacks = doc["packs"].to<JsonArray>();
+    JsonArrayConst inPacks = indexDoc["packs"].as<JsonArrayConst>();
+    for (JsonObjectConst p : inPacks) {
+        const char* id = p["id"] | "";
+        if (!GifSlot::isValidPackId(id)) {
+            continue;
+        }
+        JsonObject dst = outPacks.add<JsonObject>();
+        dst["id"] = id;
+        dst["name"] = p["name"] | id;
+        dst["desc"] = p["desc"] | "";
+        dst["installed"] = isPackInstalled(fs, id);
+        dst["slots"] = p["slots"];
+    }
+
+    String out;
+    serializeJson(doc, out);
+    server_.send(200, "application/json", out);
+}
+
+void WebPortal::handlePacksInstall() {
+    activityFlag_ = true;
+    JsonDocument doc;
+    if (WiFi.status() != WL_CONNECTED) {
+        doc["ok"] = false;
+        doc["error"] = "STA Wi-Fi not connected.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+    if (fs == nullptr) {
+        doc["ok"] = false;
+        doc["error"] = "GIF storage not mounted.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+        return;
+    }
+
+    if (!server_.hasArg("plain")) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        return;
+    }
+    JsonDocument req;
+    if (deserializeJson(req, server_.arg("plain"))) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        return;
+    }
+
+    const char* packId = req["id"] | "";
+    if (!GifSlot::isValidPackId(packId)) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        return;
+    }
+
+    if (gifPlayer_ != nullptr) {
+        gifPlayer_->closeActive();
+    }
+    if (!fs->exists("/gifs")) {
+        fs->mkdir("/gifs");
+    }
+    char dirPath[40];
+    std::snprintf(dirPath, sizeof(dirPath), "/gifs/%s", packId);
+    if (!fs->exists(dirPath)) {
+        fs->mkdir(dirPath);
+    }
+
+    uint32_t downloaded = 0;
+    uint32_t failed = 0;
+    WiFiClientSecure tlsClient;
+
+    JsonArrayConst reqSlots = req["slots"].as<JsonArrayConst>();
+    const size_t total = reqSlots.isNull() ? GifSlot::kSlotCount : reqSlots.size();
+
+    for (size_t i = 0; i < total; ++i) {
+        const char* slot = reqSlots.isNull() ? GifSlot::slotName(i) : (reqSlots[i] | "");
+        if (!GifSlot::isValidSlotName(slot)) {
+            continue;
+        }
+
+        char url[220];
+        std::snprintf(url, sizeof(url), "%s%s/%s.gif", AppVersion::kDefaultPacksBaseUrl, packId, slot);
+
+        HTTPClient http;
+        if (!openHttpsGet(tlsClient, http, url, 10000u)) {
+            ++failed;
+            continue;
+        }
+        const int code = http.GET();
+        if (code != HTTP_CODE_OK) {
+            http.end();
+            ++failed;
+            continue;
+        }
+
+        char tmpPath[64];
+        char dstPath[64];
+        std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s/%s.tmp", packId, slot);
+        GifSlot::formatPackGifPath(packId, slot, dstPath, sizeof(dstPath));
+
+        fs::File f = fs->open(tmpPath, "w");
+        if (!f) {
+            http.end();
+            ++failed;
+            continue;
+        }
+
+        WiFiClient* stream = http.getStreamPtr();
+        int remaining = http.getSize();
+        uint8_t buf[1024];
+        bool headerChecked = false;
+        bool slotOk = (stream != nullptr);
+        uint32_t lastDataMs = millis();
+
+        while (slotOk && http.connected() && (remaining > 0 || remaining == -1)) {
+            const size_t avail = static_cast<size_t>(stream->available());
+            if (avail > 0u) {
+                const size_t toRead = std::min(avail, sizeof(buf));
+                const int n = stream->readBytes(buf, toRead);
+                if (n > 0) {
+                    lastDataMs = millis();
+                    if (!headerChecked) {
+                        headerChecked = true;
+                        if (!GifSlot::isValidGifHeader(buf, static_cast<size_t>(n))) {
+                            slotOk = false;
+                            break;
+                        }
+                    }
+                    if (f.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
+                        slotOk = false;
+                        break;
+                    }
+                    if (remaining > 0) {
+                        remaining -= n;
+                    }
+                }
+            } else {
+                if (static_cast<uint32_t>(millis() - lastDataMs) > 8000u) {
+                    slotOk = false;
+                    break;
+                }
+                delay(2);
+            }
+        }
+        f.close();
+        http.end();
+
+        if (slotOk && headerChecked) {
+            if (fs->exists(dstPath)) {
+                fs->remove(dstPath);
+            }
+            if (fs->rename(tmpPath, dstPath)) {
+                ++downloaded;
+            } else {
+                fs->remove(tmpPath);
+                ++failed;
+            }
+        } else {
+            fs->remove(tmpPath);
+            ++failed;
+        }
+    }
+
+    if (downloaded > 0u) {
+        std::strncpy(cfg_->gifPack, packId, sizeof(cfg_->gifPack) - 1);
+        cfg_->gifPack[sizeof(cfg_->gifPack) - 1] = '\0';
+        cfg_->faceStyle = FaceStyle::CustomGif;
+        sanitizeConfig(*cfg_);
+        store_->save(*cfg_);
+        doc["ok"] = true;
+        doc["id"] = packId;
+        doc["downloaded"] = downloaded;
+        doc["failed"] = failed;
+        String out;
+        serializeJson(doc, out);
+        server_.send(200, "application/json", out);
+    } else {
+        doc["ok"] = false;
+        doc["error"] = "Failed to download pack GIFs.";
+        String out;
+        serializeJson(doc, out);
+        server_.send(400, "application/json", out);
+    }
+}
+
+void WebPortal::handlePacksSelect() {
+    activityFlag_ = true;
+    if (!server_.hasArg("plain")) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        return;
+    }
+    JsonDocument req;
+    if (deserializeJson(req, server_.arg("plain"))) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        return;
+    }
+    const char* packId = req["id"] | "";
+    if (packId[0] != '\0' && !GifSlot::isValidPackId(packId)) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        return;
+    }
+    if (gifPlayer_ != nullptr) {
+        gifPlayer_->closeActive();
+    }
+    std::strncpy(cfg_->gifPack, packId, sizeof(cfg_->gifPack) - 1);
+    cfg_->gifPack[sizeof(cfg_->gifPack) - 1] = '\0';
+    sanitizeConfig(*cfg_);
+    store_->save(*cfg_);
+    server_.send(200, "application/json", "{\"ok\":true}");
+}
+
+void WebPortal::handlePacksDelete() {
+    activityFlag_ = true;
+    if (!server_.hasArg("plain")) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        return;
+    }
+    JsonDocument req;
+    if (deserializeJson(req, server_.arg("plain"))) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        return;
+    }
+    const char* packId = req["id"] | "";
+    if (!GifSlot::isValidPackId(packId)) {
+        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        return;
+    }
+
+    if (gifPlayer_ != nullptr) {
+        gifPlayer_->closeActive();
+    }
+    fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+    if (fs != nullptr) {
+        char path[64];
+        for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
+            GifSlot::formatPackGifPath(packId, GifSlot::slotName(i), path, sizeof(path));
+            if (path[0] != '\0' && fs->exists(path)) {
+                fs->remove(path);
+            }
+        }
+        char dirPath[40];
+        std::snprintf(dirPath, sizeof(dirPath), "/gifs/%s", packId);
+        if (fs->exists(dirPath)) {
+            fs->rmdir(dirPath);
+        }
+    }
+
+    if (std::strcmp(cfg_->gifPack, packId) == 0) {
+        cfg_->gifPack[0] = '\0';
+        store_->save(*cfg_);
     }
     server_.send(200, "application/json", "{\"ok\":true}");
 }

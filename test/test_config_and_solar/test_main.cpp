@@ -4,9 +4,11 @@
 #include <cstring>
 #include <limits>
 
+#include "AppVersion.h"
 #include "AutoSleepTracker.h"
 #include "ConfigModel.h"
 #include "GifSlot.h"
+#include "OtaManifest.h"
 #include "SolarCalc.h"
 
 void setUp() {}
@@ -19,7 +21,8 @@ void test_default_config_values() {
     TEST_ASSERT_EQUAL_STRING("", cfg.apPass);
     TEST_ASSERT_EQUAL_STRING("", cfg.staSsid);
     TEST_ASSERT_EQUAL_STRING("", cfg.staPass);
-    TEST_ASSERT_EQUAL_STRING("", cfg.otaCheckUrl);
+    TEST_ASSERT_EQUAL_STRING(AppVersion::kDefaultOtaManifestUrl, cfg.otaCheckUrl);
+    TEST_ASSERT_EQUAL_STRING("", cfg.gifPack);
 
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DimMode::Manual), static_cast<uint8_t>(cfg.dimMode));
@@ -175,9 +178,20 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_EQUAL_STRING("happy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("idle", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Curious));
 
-    char path[32];
+    char path[64];
     GifSlot::formatGifPath("brake", path, sizeof(path));
     TEST_ASSERT_EQUAL_STRING("/gifs/brake.gif", path);
+
+    TEST_ASSERT_TRUE(GifSlot::isValidPackId("neon-pulse"));
+    TEST_ASSERT_TRUE(GifSlot::isValidPackId("pack_01"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackId("../bad"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackId("BadCase"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackId("has space"));
+
+    GifSlot::formatPackGifPath("neon-pulse", "idle", path, sizeof(path));
+    TEST_ASSERT_EQUAL_STRING("/gifs/neon-pulse/idle.gif", path);
+    GifSlot::formatPackGifPath("", "idle", path, sizeof(path));
+    TEST_ASSERT_EQUAL_STRING("/gifs/idle.gif", path);
 }
 
 void test_auto_sleep_tracker_timeout_wake_and_rollover() {
@@ -222,6 +236,18 @@ void test_auto_sleep_tracker_timeout_wake_and_rollover() {
     TEST_ASSERT_TRUE(tracker.update(snap, 1u, 60000u));      // > 60000 ms elapsed
 }
 
+void test_ota_manifest_semver_and_url_validation() {
+    TEST_ASSERT_EQUAL_INT(-1, OtaManifest::compareSemver("0.5.0", "0.5.1"));
+    TEST_ASSERT_EQUAL_INT(1, OtaManifest::compareSemver("v1.0.0", "0.9.9"));
+    TEST_ASSERT_EQUAL_INT(0, OtaManifest::compareSemver("v0.5.0", "0.5.0"));
+    TEST_ASSERT_EQUAL_INT(1, OtaManifest::compareSemver("0.10.0", "0.9.0"));
+
+    TEST_ASSERT_TRUE(OtaManifest::isSafeHttpUrl("https://github.com/ETPN/Dottie/releases/latest/download/manifest.json"));
+    TEST_ASSERT_TRUE(OtaManifest::isSafeHttpUrl("http://192.168.4.2/dottie.bin"));
+    TEST_ASSERT_FALSE(OtaManifest::isSafeHttpUrl("ftp://example.com/a.bin"));
+    TEST_ASSERT_FALSE(OtaManifest::isSafeHttpUrl("https://bad url.com/a.bin"));
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -232,5 +258,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_solar_unfixed_or_invalid_date_defaults_to_day);
     RUN_TEST(test_gif_slot_validation_and_mapping);
     RUN_TEST(test_auto_sleep_tracker_timeout_wake_and_rollover);
+    RUN_TEST(test_ota_manifest_semver_and_url_validation);
     return UNITY_END();
 }

@@ -1,4 +1,6 @@
+#include "AppVersion.h"
 #include "ConfigModel.h"
+#include "GifSlot.h"
 
 #include <cmath>
 #include <cstddef>
@@ -40,7 +42,7 @@ DottieConfig makeDefaultConfig() {
     cfg.apPass[0] = '\0';
     cfg.staSsid[0] = '\0';
     cfg.staPass[0] = '\0';
-    cfg.otaCheckUrl[0] = '\0';
+    copyStringSafe(cfg.otaCheckUrl, sizeof(cfg.otaCheckUrl), AppVersion::kDefaultOtaManifestUrl);
 
     cfg.mode = DisplayMode::Companion;
     cfg.dimMode = DimMode::Manual;
@@ -51,6 +53,7 @@ DottieConfig makeDefaultConfig() {
     cfg.customAccentRgb = 0x00E5FFu;
     cfg.customEyeRgb = 0xFFFFFFu;
     cfg.faceStyle = FaceStyle::Buddy;
+    cfg.gifPack[0] = '\0';
     cfg.rotation = 0;
     cfg.autoOffMinutes = 5;
 
@@ -99,6 +102,10 @@ void sanitizeConfig(DottieConfig& cfg) {
     cfg.customEyeRgb &= 0xFFFFFFu;
     if (static_cast<uint8_t>(cfg.faceStyle) > static_cast<uint8_t>(FaceStyle::Buddy)) {
         cfg.faceStyle = FaceStyle::Buddy;
+    }
+    cfg.gifPack[sizeof(cfg.gifPack) - 1] = '\0';
+    if (cfg.gifPack[0] != '\0' && !GifSlot::isValidPackId(cfg.gifPack)) {
+        cfg.gifPack[0] = '\0';
     }
     if (static_cast<uint8_t>(cfg.speedUnit) > static_cast<uint8_t>(SpeedUnit::Kmh)) {
         cfg.speedUnit = SpeedUnit::Mph;

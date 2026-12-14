@@ -295,7 +295,22 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
       <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
     </div>
-    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them (on an SD card you can also copy GIFs into <code>/gifs/</code> from your PC).</div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-head"><span>Active Face Pack</span><b id="lblActivePack">Local (/gifs)</b></div>
+      <select id="selPack" onchange="selectPack(this.value)">
+        <option value="">Local (/gifs)</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button style="flex:1" onclick="selectPack(selPack.value)">Activate Pack</button>
+      <button class="danger" onclick="deleteActivePack()">Delete Pack</button>
+    </div>
+    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
+  </div>
+  <div class="card">
+    <h2>GitHub Face Packs (ETPN/Dottie)</h2>
+    <button class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
+    <div id="ghPackList" class="sub" style="margin-top:8px">Connect STA Wi-Fi in Settings to download face packs without reflashing.</div>
   </div>
   <div class="card">
     <h2>Upload GIF to Reaction Slot</h2>
@@ -330,6 +345,13 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 
 <div id="ota" class="panel">
   <div class="card">
+    <h2>GitHub Releases OTA (ETPN/Dottie)</h2>
+    <div class="row"><span class="sub">Installed</span><b id="otaCurVer" style="font-size:.82rem">--</b></div>
+    <button class="primary" style="width:100%;margin-top:8px" onclick="checkOta()">Check GitHub Updates</button>
+    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires STA Wi-Fi connection in Settings.</div>
+    <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
+  </div>
+  <div class="card">
     <h2>Local Firmware Update (.bin)</h2>
     <div class="field">
       <input type="file" id="otaFile" accept=".bin" style="width:100%;color:var(--muted)">
@@ -339,11 +361,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <span class="sub" id="otaStatus">Select firmware.bin from PlatformIO build</span>
       <button class="primary" onclick="uploadOta()">Upload</button>
     </div>
-  </div>
-  <div class="card">
-    <h2>Remote Update Check</h2>
-    <button style="width:100%" onclick="checkOta()">Check OTA URL</button>
-    <div class="hint" id="otaCheckMsg">Requires STA Wi-Fi connection and an OTA Check URL configured in Settings.</div>
   </div>
 </div>
 
@@ -417,6 +434,10 @@ async function pollStatus() {
 
     document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
     document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'AP Only (192.168.4.1)';
+    const otaCur = document.getElementById('otaCurVer');
+    if (otaCur && s.fwVersion) {
+      otaCur.textContent = 'v' + s.fwVersion + ' (' + (s.boardTarget || s.board || '') + ')';
+    }
     const btnLearn = document.getElementById('btnLearnChime');
     if (btnLearn) {
       btnLearn.textContent = s.chimeLearning ? 'Listening...' : 'Learn Chime (4s)';
@@ -589,15 +610,52 @@ function uploadOta() {
   xhr.send(fd);
 }
 
+let pendingOtaUrl = '';
+
 async function checkOta() {
   const msg = document.getElementById('otaCheckMsg');
-  msg.textContent = 'Checking...';
+  const btn = document.getElementById('btnInstallOta');
+  btn.style.display = 'none';
+  pendingOtaUrl = '';
+  msg.textContent = 'Checking GitHub Releases...';
   try {
     const r = await fetch('/api/ota/check', {method: 'POST'});
     const j = await r.json();
     msg.textContent = j.message || JSON.stringify(j);
+    if (j.updateAvailable && j.downloadUrl) {
+      pendingOtaUrl = j.downloadUrl;
+      btn.textContent = 'Download & Install v' + j.latestVersion;
+      btn.style.display = 'block';
+    }
   } catch (e) {
     msg.textContent = 'Check failed';
+  }
+}
+
+async function installRemoteOta() {
+  if (!pendingOtaUrl) return;
+  const msg = document.getElementById('otaCheckMsg');
+  const btn = document.getElementById('btnInstallOta');
+  btn.disabled = true;
+  msg.textContent = 'Streaming firmware from GitHub... Do not unplug!';
+  try {
+    const r = await fetch('/api/ota/install', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: pendingOtaUrl})
+    });
+    const j = await r.json();
+    if (j.ok) {
+      msg.textContent = j.message || 'Success! Rebooting...';
+      toast('OTA complete, rebooting...');
+      setTimeout(() => location.reload(), 6500);
+    } else {
+      msg.textContent = 'Error: ' + (j.error || 'Install failed');
+      btn.disabled = false;
+    }
+  } catch (e) {
+    msg.textContent = 'Network error during OTA';
+    btn.disabled = false;
   }
 }
 
@@ -618,13 +676,100 @@ async function loadGifs() {
     document.getElementById('gifSpace').textContent = fmtBytes(used) + ' / ' + fmtBytes(tot);
     document.getElementById('barGifSpace').style.width = Math.min(100, Math.round(used / tot * 100)) + '%';
 
+    const ap = g.activePack || '';
+    document.getElementById('lblActivePack').textContent = ap || 'Local (/gifs)';
+    const sel = document.getElementById('selPack');
+    const packs = g.installedPacks || [];
+    sel.innerHTML = '<option value="">Local (/gifs)</option>' +
+      packs.map(p => `<option value="${p}">${p}</option>`).join('');
+    sel.value = ap;
+
     const list = document.getElementById('gifSlotList');
     list.innerHTML = (g.slots || []).map(s => {
       const info = s.exists ? (Math.round(s.size / 1024) + ' KB') : 'Empty (fallback)';
-      const delBtn = s.exists ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${s.name}')">Delete</button>` : '';
+      const delBtn = (s.exists && !ap) ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${s.name}')">Delete</button>` : '';
       return `<div class="row"><span><b>${s.name}</b> <span class="sub">(${info})</span></span>${delBtn}</div>`;
     }).join('');
   } catch (e) {}
+}
+
+async function selectPack(id) {
+  const r = await fetch('/api/packs/select', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({id: id || ''})
+  });
+  const j = await r.json();
+  if (j.ok) {
+    toast(id ? ('Active pack: ' + id) : 'Active: Local (/gifs)');
+    loadGifs();
+  }
+}
+
+async function deleteActivePack() {
+  const id = document.getElementById('selPack').value;
+  if (!id) { toast('Select a downloaded pack first'); return; }
+  const r = await fetch('/api/packs/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({id})
+  });
+  const j = await r.json();
+  if (j.ok) {
+    toast('Deleted pack: ' + id);
+    loadGifs();
+  }
+}
+
+async function browsePacks() {
+  const el = document.getElementById('ghPackList');
+  el.textContent = 'Fetching ETPN/Dottie packs...';
+  try {
+    const r = await fetch('/api/packs/list', {method: 'POST'});
+    const j = await r.json();
+    if (!j.ok) {
+      el.textContent = j.error || 'Failed to load packs.';
+      return;
+    }
+    const packs = j.packs || [];
+    if (!packs.length) {
+      el.textContent = 'No packs found in repository.';
+      return;
+    }
+    el.innerHTML = packs.map(p => {
+      const slotsJson = JSON.stringify(p.slots || []).replace(/"/g, '&quot;');
+      const tag = p.installed ? ' (Installed)' : '';
+      return `<div class="row" style="padding:6px 0;border-top:1px solid var(--border)">
+        <div><b>${p.name}</b><span class="sub">${tag}</span><div class="hint" style="margin:2px 0 0">${p.desc || ''}</div></div>
+        <button class="primary" style="padding:6px 10px;font-size:.75rem" onclick="installPack('${p.id}',${slotsJson})">Get</button>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    el.textContent = 'Network error loading packs.';
+  }
+}
+
+async function installPack(id, slots) {
+  toast('Downloading ' + id + '...');
+  const el = document.getElementById('ghPackList');
+  try {
+    const r = await fetch('/api/packs/install', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id, slots})
+    });
+    const j = await r.json();
+    if (j.ok) {
+      toast('Installed ' + id + ' (' + j.downloaded + ' GIFs)');
+      loadConfig();
+      loadGifs();
+      browsePacks();
+    } else {
+      el.textContent = j.error || 'Pack install failed';
+    }
+  } catch (e) {
+    toast('Pack download failed');
+  }
 }
 
 function uploadGif() {

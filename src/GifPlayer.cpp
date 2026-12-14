@@ -228,20 +228,37 @@ bool GifPlayer::openPath(const char* path) {
     return true;
 }
 
-bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs) {
+bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
+                               const char* activePack) {
     if (!fsReady_ || activeFs_ == nullptr) {
         return false;
     }
 
-    char targetPath[32]{};
-    char candidate[32];
-    GifSlot::formatGifPath(primarySlot, candidate, sizeof(candidate));
-    if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
-        std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-    } else if (sdPresent_ && GifSlot::isValidSlotName(primarySlot)) {
-        std::snprintf(candidate, sizeof(candidate), "/%s.gif", primarySlot);
-        if (activeFs_->exists(candidate)) {
+    char targetPath[64]{};
+    char candidate[64];
+    const bool hasPack = (activePack != nullptr && GifSlot::isValidPackId(activePack));
+
+    if (hasPack) {
+        GifSlot::formatPackGifPath(activePack, primarySlot, candidate, sizeof(candidate));
+        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
             std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+        } else {
+            GifSlot::formatPackGifPath(activePack, "idle", candidate, sizeof(candidate));
+            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            }
+        }
+    }
+
+    if (targetPath[0] == '\0') {
+        GifSlot::formatGifPath(primarySlot, candidate, sizeof(candidate));
+        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+        } else if (sdPresent_ && GifSlot::isValidSlotName(primarySlot)) {
+            std::snprintf(candidate, sizeof(candidate), "/%s.gif", primarySlot);
+            if (activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            }
         }
     }
 

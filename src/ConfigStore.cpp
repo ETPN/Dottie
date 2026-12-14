@@ -42,6 +42,7 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.customAccentRgb = prefs.getUInt("cusAcc", cfg.customAccentRgb);
     cfg.customEyeRgb = prefs.getUInt("cusEye", cfg.customEyeRgb);
     cfg.faceStyle = static_cast<FaceStyle>(prefs.getUChar("faceSty", static_cast<uint8_t>(cfg.faceStyle)));
+    copyPrefString(prefs, "gifPack", cfg.gifPack, sizeof(cfg.gifPack));
     cfg.rotation = prefs.getUChar("rot", cfg.rotation);
     cfg.autoOffMinutes = prefs.getUShort("autoOff", cfg.autoOffMinutes);
 
@@ -92,6 +93,7 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     prefs.putUInt("cusAcc", clean.customAccentRgb);
     prefs.putUInt("cusEye", clean.customEyeRgb);
     prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle));
+    prefs.putString("gifPack", clean.gifPack);
     prefs.putUChar("rot", clean.rotation);
     prefs.putUShort("autoOff", clean.autoOffMinutes);
 
