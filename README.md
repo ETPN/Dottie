@@ -84,7 +84,7 @@ python -m platformio run -e esp32s3_185 -t upload
 1. Power on Dottie. Within 2 seconds, Dottie creates a Wi-Fi Access Point named **`Dottie`** (open by default).
 2. Connect your phone to **`Dottie`** and open **`http://192.168.4.1`** (or **`http://dottie.local`**).
 3. Use the mobile dashboard to:
-   - Toggle **Companion / Speedometer** mode, **Day / Night** theme, and **Face Style** (*Mochi* / *Anime* / *Custom GIF*).
+   - Toggle **Companion / Speedometer** mode, **Day / Night** theme, and **Face Style** (*Classic* / *Anime* / *Custom GIF*).
    - Upload custom animated anime GIFs (auto-detected FAT32 microSD card if inserted, or ~1.1 MB onboard LittleFS otherwise) across 6 slots (`idle`, `happy`, `brake`, `accel`, `corner`, `dance`) via the **GIFs** tab or by copying `.gif` files to `/gifs/` on the SD card from a PC.
    - Test reactions at your desk via the **Simulate** tab (*Hard Brake*, *Hard Accel*, *Left/Right Turn*, *Music Dance*, *Speed* slider).
    - Calibrate the IMU, tune G-force thresholds, pick color themes, and adjust screen rotation (`0°/90°/180°/270°`).

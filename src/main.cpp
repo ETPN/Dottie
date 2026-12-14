@@ -28,7 +28,7 @@ WebPortal gPortal;
 uint8_t gLastBrightness = 255;
 uint8_t gLastRotation = 255;
 DisplayMode gLastMode = DisplayMode::Companion;
-FaceStyle gLastFaceStyle = FaceStyle::Mochi;
+FaceStyle gLastFaceStyle = FaceStyle::Classic;
 uint32_t gLastFrameMs = 0;
 uint32_t gFpsWindowStartMs = 0;
 uint32_t gFrameCount = 0;

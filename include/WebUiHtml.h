@@ -84,7 +84,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="btn-grid">
       <button id="btnMode" onclick="toggleMode()">Mode: Companion</button>
       <button id="btnNight" onclick="toggleNight()">Theme: Day</button>
-      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Mochi</button>
+      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Classic</button>
     </div>
   </div>
 
@@ -150,7 +150,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="field">
       <div class="field-head"><span>Face Style</span></div>
       <select id="cFace">
-        <option value="0">Mochi (Classic)</option>
+        <option value="0">Classic (Dottie)</option>
         <option value="1">Anime (Sparkle)</option>
         <option value="2">Custom GIF (Upload)</option>
       </select>
@@ -349,9 +349,9 @@ async function pollStatus() {
     btnNight.classList.toggle('active-btn', !!s.isNight);
 
     const btnFace = document.getElementById('btnFace');
-    const faceNames = ['Mochi', 'Anime', 'Custom GIF'];
+    const faceNames = ['Classic', 'Anime', 'Custom GIF'];
     const fs = Number(s.faceStyle || 0);
-    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Mochi');
+    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Classic');
     btnFace.classList.toggle('active-btn', fs > 0);
 
     document.getElementById('valLon').textContent = s.lonG.toFixed(2) + ' G';
@@ -432,7 +432,7 @@ function toggleNight() {
 
 function toggleFace() {
   const next = (Number(curCfg.faceStyle || 0) + 1) % 3;
-  const names = ['Mochi Face', 'Anime Face', 'Custom GIF Face'];
+  const names = ['Classic Face', 'Anime Face', 'Custom GIF Face'];
   patchConfig({faceStyle: next}, names[next]);
 }
 

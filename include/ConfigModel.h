@@ -21,7 +21,7 @@ enum class ThemeId : uint8_t {
 };
 
 enum class FaceStyle : uint8_t {
-    Mochi = 0,
+    Classic = 0,
     Anime = 1,
     CustomGif = 2
 };
