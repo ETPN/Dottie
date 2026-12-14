@@ -5,7 +5,7 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 ## How Everything Locks Together (Zero Screws)
 1. **Rear Caps → Gauge Bodies:** **4-lug 45° bayonet twist-lock** with a fluted finger-grip rim. Align the 4 lugs with the rear bore gaps (45° counter-clockwise), push in flush, and twist **45° clockwise** to lock.
 2. **PCB Sled → 1.28" Body:** **Slide-in axial rails** inside the barrel. Once the rear cap twists locked, it traps the sled and display cleanly with zero rattle.
-3. **Gauge Body → Dash Stand:** **275° snap-in C-clip cradle** (`Ø 51.6 mm` ID). Press the 52 mm barrel down through the top opening until it clicks into place, rotate dead-level, and pop it out anytime by hand.
+3. **Gauge Body → Dash Stand:** **282° snap-in C-clip cradle** (`Ø 51.2 mm` ID). Press the `Ø 51.7 mm` barrel down through the top opening until it snaps in firmly with zero slide, rotate dead-level, and pop it out anytime by hand.
 
 ## Files
 
@@ -20,7 +20,7 @@ Modular **100% tool-free** automotive gauge shells for both supported Dottie har
 | `dottie_128_rear_cap.stl` | 1.28" ESP32 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with USB cutout, MicroSD slot, `Ø 7.2` MODE button hole, GPS pass-through, acoustic slots |
 | `dottie_185_body.stl` | 1.85" S3 | `58.6 × 58.6 × 36.5` | Compact stepped 52 mm shell: `Ø 45.8` bezel, `Ø 50.6` front PCB pocket, rear chamber for `20×30 mm` 8Ω 2W speaker, bayonet ledges |
 | `dottie_185_rear_cap.stl` | 1.85" S3 | `52.6 × 52.6 × 11.0` | Fluted 4-lug bayonet cap with speaker acoustic grille, bottom USB-C slot, top GPS pass-through |
-| `dottie_dash_stand.stl` | Shared | `59.2 × 37.7 × 68.3` | Tool-free 275° snap-in C-clip 52 mm pedestal with **12° driver tilt** |
+| `dottie_dash_stand.stl` | Shared | `59.2 × 37.7 × 68.3` | Tool-free 282° snap-in C-clip 52 mm pedestal (`Ø 51.2 mm` ID) with **12° driver tilt** |
 
 ### Parametric OpenSCAD Sources (`enclosure/`)
 - `dottie_128_esp32.scad` (`part = "assembly" | "body" | "sled" | "rear_cap"`)

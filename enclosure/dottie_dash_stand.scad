@@ -3,11 +3,11 @@
 // All dimensions in millimeters.
 
 barrel_od    = 51.7;
-collar_id    = 51.6;    // 0.1mm snug interference fit on 51.7mm barrel
-collar_od    = 59.2;    // 3.8mm spring wall
+collar_id    = 51.2;    // 0.5mm snug spring preload on 51.7mm barrel
+collar_od    = 59.2;    // 4.0mm spring wall
 collar_depth = 26.0;
 tilt_deg     = 12.0;    // Driver-facing upward tilt
-open_deg     = 85.0;    // Top snap entry opening
+open_deg     = 78.0;    // Top snap entry opening (282-deg wrap)
 base_w       = 58.0;
 base_d       = 32.0;
 base_h       = 4.5;
@@ -40,13 +40,13 @@ module dottie_dash_stand() {
                         cylinder(d = collar_od, h = collar_depth);
         }
 
-        // Collar 51.6mm inner bore
+        // Collar 51.2mm inner bore
         translate([0, 0, ring_cy])
             rotate([90 - tilt_deg, 0, 0])
                 translate([0, 0, -collar_depth / 2 - 1.0])
                     cylinder(d = collar_id, h = collar_depth + 2.0);
 
-        // Top 85-deg snap-in C-clip opening
+        // Top 78-deg snap-in C-clip opening
         translate([0, 0, ring_cy])
             rotate([90 - tilt_deg, 0, 0])
                 translate([0, 0, -collar_depth / 2 - 1.0])

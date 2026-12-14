@@ -682,13 +682,13 @@ def build_185_rear_cap() -> List[Tri]:
 
 
 def build_dash_stand() -> List[Tri]:
-    """Tool-free snap-in 275-deg C-clip cradle (51.6mm ID, 85-deg top opening, 12-deg tilt)."""
-    r_in = 51.6 * 0.5
+    """Tool-free snap-in 282-deg C-clip cradle (51.2mm ID, 78-deg top opening, 12-deg tilt)."""
+    r_in = 51.2 * 0.5
     r_out = 59.2 * 0.5
     tilt_rad = math.radians(12.0)
     depth = 26.0
     tan_t = math.tan(tilt_rad)
-    half_open = math.radians(42.5)  # 85-deg top snap opening
+    half_open = math.radians(39.0)  # 78-deg top snap opening
 
     def make_section(z_val: float) -> List[Vec2]:
         y_foot = -37.0 - (depth - z_val) * tan_t
