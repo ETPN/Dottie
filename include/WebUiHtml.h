@@ -83,6 +83,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="btn-grid">
       <button id="btnMode" onclick="toggleMode()">Mode: Companion</button>
       <button id="btnNight" onclick="toggleNight()">Theme: Day</button>
+      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Mochi</button>
     </div>
   </div>
 
@@ -144,6 +145,13 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 <div id="cfg" class="panel">
   <div class="card">
     <h2>Display &amp; Theme</h2>
+    <div class="field">
+      <div class="field-head"><span>Face Style</span></div>
+      <select id="cFace">
+        <option value="0">Mochi (Classic)</option>
+        <option value="1">Anime (Sparkle)</option>
+      </select>
+    </div>
     <div class="field">
       <div class="field-head"><span>Color Theme</span></div>
       <select id="cTheme">
@@ -300,6 +308,10 @@ async function pollStatus() {
     btnNight.textContent = 'Theme: ' + (s.isNight ? 'Night' : 'Day');
     btnNight.classList.toggle('active-btn', !!s.isNight);
 
+    const btnFace = document.getElementById('btnFace');
+    btnFace.textContent = 'Face: ' + (s.faceStyle === 1 ? 'Anime' : 'Mochi');
+    btnFace.classList.toggle('active-btn', s.faceStyle === 1);
+
     document.getElementById('valLon').textContent = s.lonG.toFixed(2) + ' G';
     document.getElementById('barLon').style.width = Math.min(100, Math.abs(s.lonG) / 1.5 * 100) + '%';
 
@@ -329,6 +341,7 @@ async function loadConfig() {
     const r = await fetch('/api/config');
     if (!r.ok) return;
     curCfg = await r.json();
+    document.getElementById('cFace').value = curCfg.faceStyle ?? 0;
     cTheme.value = curCfg.theme;
     cDimMode.value = curCfg.dimMode;
     cDayBri.value = curCfg.dayBrightness; lblDayBri.textContent = curCfg.dayBrightness;
@@ -374,8 +387,14 @@ function toggleNight() {
   patchConfig({manualNight: next, dimMode: 0}, next ? 'Night Theme' : 'Day Theme');
 }
 
+function toggleFace() {
+  const next = (curCfg.faceStyle === 1) ? 0 : 1;
+  patchConfig({faceStyle: next}, next === 1 ? 'Anime Face' : 'Mochi Face');
+}
+
 function saveConfig() {
   const payload = {
+    faceStyle: Number(document.getElementById('cFace').value),
     theme: Number(cTheme.value),
     dimMode: Number(cDimMode.value),
     dayBrightness: Number(cDayBri.value),

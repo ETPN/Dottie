@@ -47,6 +47,7 @@ DottieConfig makeDefaultConfig() {
     cfg.dayBrightness = 220;
     cfg.nightBrightness = 60;
     cfg.theme = ThemeId::CyberCyan;
+    cfg.faceStyle = FaceStyle::Mochi;
     cfg.rotation = 0;
 
     cfg.brakeThresholdG = 0.45f;
@@ -87,6 +88,9 @@ void sanitizeConfig(DottieConfig& cfg) {
     }
     if (static_cast<uint8_t>(cfg.theme) > static_cast<uint8_t>(ThemeId::Amber)) {
         cfg.theme = ThemeId::CyberCyan;
+    }
+    if (static_cast<uint8_t>(cfg.faceStyle) > static_cast<uint8_t>(FaceStyle::Anime)) {
+        cfg.faceStyle = FaceStyle::Mochi;
     }
     if (static_cast<uint8_t>(cfg.speedUnit) > static_cast<uint8_t>(SpeedUnit::Kmh)) {
         cfg.speedUnit = SpeedUnit::Mph;

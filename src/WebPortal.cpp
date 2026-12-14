@@ -86,6 +86,7 @@ void WebPortal::handleGetStatus() {
     doc["mood"] = static_cast<uint8_t>(runtimePersonality_.mood);
     doc["moodName"] = moodName(runtimePersonality_.mood);
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
+    doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
     doc["isNight"] = runtimeIsNight_;
     doc["dimMode"] = static_cast<uint8_t>(cfg_->dimMode);
     doc["manualNight"] = cfg_->manualNight;
@@ -127,6 +128,7 @@ void WebPortal::handleGetConfig() {
     doc["dayBrightness"] = cfg_->dayBrightness;
     doc["nightBrightness"] = cfg_->nightBrightness;
     doc["theme"] = static_cast<uint8_t>(cfg_->theme);
+    doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
     doc["rotation"] = cfg_->rotation;
     doc["brakeThresholdG"] = cfg_->brakeThresholdG;
     doc["accelThresholdG"] = cfg_->accelThresholdG;
@@ -197,6 +199,9 @@ void WebPortal::handlePostConfig() {
     }
     if (!doc["theme"].isNull()) {
         cfg_->theme = static_cast<ThemeId>(doc["theme"].as<uint8_t>());
+    }
+    if (!doc["faceStyle"].isNull()) {
+        cfg_->faceStyle = static_cast<FaceStyle>(doc["faceStyle"].as<uint8_t>());
     }
     if (!doc["rotation"].isNull()) {
         cfg_->rotation = doc["rotation"].as<uint8_t>();

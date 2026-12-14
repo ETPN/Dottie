@@ -25,6 +25,7 @@ void test_default_config_values() {
     TEST_ASSERT_EQUAL_UINT8(220, cfg.dayBrightness);
     TEST_ASSERT_EQUAL_UINT8(60, cfg.nightBrightness);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Mochi), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(0, cfg.rotation);
 
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.45f, cfg.brakeThresholdG);
@@ -57,6 +58,7 @@ void test_sanitize_clamps_unsafe_values() {
     cfg.apSsid[0] = '\0';
     std::memset(cfg.staSsid, 'B', sizeof(cfg.staSsid));  // unterminated buffer
     cfg.theme = static_cast<ThemeId>(99);
+    cfg.faceStyle = static_cast<FaceStyle>(99);
     cfg.mode = static_cast<DisplayMode>(99);
     cfg.dimMode = static_cast<DimMode>(99);
     cfg.speedUnit = static_cast<SpeedUnit>(99);
@@ -75,6 +77,7 @@ void test_sanitize_clamps_unsafe_values() {
     TEST_ASSERT_EQUAL_STRING("Dottie", cfg.apSsid);
     TEST_ASSERT_EQUAL_CHAR('\0', cfg.staSsid[sizeof(cfg.staSsid) - 1]);
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ThemeId::CyberCyan), static_cast<uint8_t>(cfg.theme));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(FaceStyle::Mochi), static_cast<uint8_t>(cfg.faceStyle));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DisplayMode::Companion), static_cast<uint8_t>(cfg.mode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(DimMode::Manual), static_cast<uint8_t>(cfg.dimMode));
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));

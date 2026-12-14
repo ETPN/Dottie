@@ -39,6 +39,7 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.dayBrightness = prefs.getUChar("dayBri", cfg.dayBrightness);
     cfg.nightBrightness = prefs.getUChar("nightBri", cfg.nightBrightness);
     cfg.theme = static_cast<ThemeId>(prefs.getUChar("theme", static_cast<uint8_t>(cfg.theme)));
+    cfg.faceStyle = static_cast<FaceStyle>(prefs.getUChar("faceSty", static_cast<uint8_t>(cfg.faceStyle)));
     cfg.rotation = prefs.getUChar("rot", cfg.rotation);
 
     cfg.brakeThresholdG = prefs.getFloat("brkThr", cfg.brakeThresholdG);
@@ -83,6 +84,7 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     prefs.putUChar("dayBri", clean.dayBrightness);
     prefs.putUChar("nightBri", clean.nightBrightness);
     prefs.putUChar("theme", static_cast<uint8_t>(clean.theme));
+    prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle));
     prefs.putUChar("rot", clean.rotation);
 
     prefs.putFloat("brkThr", clean.brakeThresholdG);

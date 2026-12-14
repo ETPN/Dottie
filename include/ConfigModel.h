@@ -20,6 +20,11 @@ enum class ThemeId : uint8_t {
     Amber = 4
 };
 
+enum class FaceStyle : uint8_t {
+    Mochi = 0,
+    Anime = 1
+};
+
 enum class SpeedUnit : uint8_t {
     Mph = 0,
     Kmh = 1
@@ -38,6 +43,7 @@ struct DottieConfig {
     uint8_t dayBrightness;
     uint8_t nightBrightness;
     ThemeId theme;
+    FaceStyle faceStyle;
     uint8_t rotation;
 
     float brakeThresholdG;

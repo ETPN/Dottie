@@ -202,8 +202,308 @@ void drawMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const Pers
     }
 }
 
+void drawFaceIcons(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+                   const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs) {
+    const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(faceScale)));
+    const int16_t iconBob = static_cast<int16_t>(std::lround(std::sin(static_cast<float>(nowMs % 1200u) / 1200.0f * kTwoPi) * 3.0f * faceScale));
+
+    if (p.state == ReactionState::Dancing) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
+                                 PixelIcons::kIconMusicNote, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.accent, iconScale);
+    } else if (p.state == ReactionState::HardAccel || p.state == ReactionState::HighSpeed) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
+                                 PixelIcons::kIconFlame, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.warn, iconScale);
+    } else if (p.state == ReactionState::Sleepy) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(48.0f, faceScale), faceCy - sc(56.0f, faceScale) - std::abs(iconBob),
+                                 PixelIcons::kIconZzz, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.muted, iconScale);
+    } else if (p.state == ReactionState::HardBrake ||
+               p.state == ReactionState::HardCornerLeft ||
+               p.state == ReactionState::HardCornerRight) {
+        PixelIcons::drawIcon1Bit(spr, faceCx + sc(54.0f, faceScale), faceCy - sc(46.0f, faceScale),
+                                 PixelIcons::kIconSweatDrop, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
+                                 pal.accent, iconScale);
+    }
+}
+
+void drawFourPointStar(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t rOuter, int16_t rInner, uint16_t color) {
+    spr.fillTriangle(cx, cy - rOuter, cx + rInner, cy - rInner, cx - rInner, cy - rInner, color);
+    spr.fillTriangle(cx, cy + rOuter, cx - rInner, cy + rInner, cx + rInner, cy + rInner, color);
+    spr.fillTriangle(cx - rOuter, cy, cx - rInner, cy - rInner, cx - rInner, cy + rInner, color);
+    spr.fillTriangle(cx + rOuter, cy, cx + rInner, cy + rInner, cx + rInner, cy - rInner, color);
+    spr.fillRect(cx - rInner, cy - rInner, rInner * 2 + 1, rInner * 2 + 1, color);
+}
+
+void drawAnimeBrow(TFT_eSprite& spr, int16_t ex, int16_t browY, float dir, float tilt, float scale,
+                   uint16_t col, uint16_t bgCol) {
+    const float stroke = static_cast<float>(scMin1(2.2f, scale));
+    const int16_t innerX = ex - static_cast<int16_t>(std::lround(dir * 16.0f * scale));
+    const int16_t midX = ex + static_cast<int16_t>(std::lround(dir * 2.0f * scale));
+    const int16_t outerX = ex + static_cast<int16_t>(std::lround(dir * 20.0f * scale));
+    const int16_t tiltPx = sc(clampf(tilt, -0.5f, 0.5f) * 8.0f, scale);
+
+    const int16_t y0 = browY + tiltPx;
+    const int16_t y1 = browY - scMin1(3.5f, scale);
+    const int16_t y2 = browY + sc(2.0f, scale) - tiltPx / 2;
+    spr.drawWideLine(innerX, y0, midX, y1, stroke, col, bgCol);
+    spr.drawWideLine(midX, y1, outerX, y2, stroke * 0.85f, col, bgCol);
+}
+
+void drawAnimeHappyEye(TFT_eSprite& spr, int16_t ex, int16_t ey, float dir, float scale,
+                       uint16_t lashCol, uint16_t creaseCol, uint16_t bgCol) {
+    // Upward curved happy crescent (^), thick upper lash, winged outer lashes, double-lid crease
+    const float thick = static_cast<float>(scMin1(4.2f, scale));
+    const float thin = static_cast<float>(scMin1(1.3f, scale));
+
+    const int16_t p0x = ex - static_cast<int16_t>(std::lround(dir * 16.0f * scale));
+    const int16_t p1x = ex - static_cast<int16_t>(std::lround(dir * 6.0f * scale));
+    const int16_t p2x = ex + static_cast<int16_t>(std::lround(dir * 7.0f * scale));
+    const int16_t p3x = ex + static_cast<int16_t>(std::lround(dir * 18.0f * scale));
+
+    const int16_t p0y = ey + sc(5.0f, scale);
+    const int16_t p1y = ey - sc(4.0f, scale);
+    const int16_t p2y = ey - sc(4.0f, scale);
+    const int16_t p3y = ey + sc(6.0f, scale);
+
+    spr.drawWideLine(p0x, p0y, p1x, p1y, thick * 0.85f, lashCol, bgCol);
+    spr.drawWideLine(p1x, p1y, p2x, p2y, thick, lashCol, bgCol);
+    spr.drawWideLine(p2x, p2y, p3x, p3y, thick * 0.9f, lashCol, bgCol);
+
+    // Winged outer lash flicks
+    spr.drawWideLine(p3x - static_cast<int16_t>(std::lround(dir * 3.0f * scale)), p3y - sc(2.0f, scale),
+                     p3x + static_cast<int16_t>(std::lround(dir * 7.0f * scale)), p3y - sc(1.0f, scale),
+                     thin * 1.4f, lashCol, bgCol);
+    spr.drawWideLine(p2x + static_cast<int16_t>(std::lround(dir * 5.0f * scale)), p2y + sc(3.0f, scale),
+                     p3x + static_cast<int16_t>(std::lround(dir * 5.0f * scale)), p2y - sc(2.0f, scale),
+                     thin * 1.2f, lashCol, bgCol);
+
+    // Thin double-eyelid crease arc + inner brow tick
+    spr.drawWideLine(p0x + static_cast<int16_t>(std::lround(dir * 2.0f * scale)), p0y - sc(7.0f, scale),
+                     p1x, p1y - sc(5.5f, scale), thin, creaseCol, bgCol);
+    spr.drawWideLine(p1x, p1y - sc(5.5f, scale),
+                     p2x, p2y - sc(5.5f, scale), thin, creaseCol, bgCol);
+    spr.drawWideLine(p0x - static_cast<int16_t>(std::lround(dir * 1.0f * scale)), ey - sc(16.0f, scale),
+                     p0x + static_cast<int16_t>(std::lround(dir * 3.0f * scale)), ey - sc(20.0f, scale),
+                     thin, creaseCol, bgCol);
+}
+
+void drawAnimeOpenEye(TFT_eSprite& spr, int16_t ex, int16_t ey, int16_t irisOffX, int16_t irisOffY,
+                      float dir, float scale, float sparklePulse, bool shocked,
+                      uint16_t scleraCol, uint16_t irisDark, uint16_t irisGlow,
+                      uint16_t sparkleCol, uint16_t lashCol, uint16_t bgCol) {
+    const int16_t ew = scMin1(36.0f, scale);
+    const int16_t eh = scMin1(38.0f, scale);
+    const int16_t left = ex - ew / 2;
+    const int16_t top = ey - eh / 2;
+    const int16_t rad = scMin1(16.0f, scale);
+
+    // White glossy sclera
+    spr.fillSmoothRoundRect(left, top, ew, eh, rad, scleraCol, bgCol);
+
+    // Midnight-blue iris inside sclera (tracks offX/offY)
+    const int16_t irisW = scMin1(26.0f, scale);
+    const int16_t irisH = scMin1(30.0f, scale);
+    const int16_t ix = ex + irisOffX / 3;
+    const int16_t iy = ey + sc(1.5f, scale) + irisOffY / 3;
+    spr.fillSmoothRoundRect(ix - irisW / 2, iy - irisH / 2, irisW, irisH, scMin1(12.0f, scale), irisDark, scleraCol);
+
+    // Lower iris crescent shimmer
+    const int16_t glowR = scMin1(8.0f, scale);
+    spr.fillSmoothCircle(ix, iy + sc(7.0f, scale), glowR, irisGlow, irisDark);
+    spr.fillSmoothCircle(ix, iy + sc(3.5f, scale), scMin1(6.5f, scale), irisDark, irisGlow);
+
+    if (shocked) {
+        // Surprised ring pupil on hard braking
+        const int16_t pr = scMin1(4.5f, scale);
+        spr.fillSmoothCircle(ix, iy, pr, sparkleCol, irisDark);
+        spr.fillSmoothCircle(ix, iy, std::max<int16_t>(1, pr - scMin1(2.0f, scale)), irisDark, sparkleCol);
+    } else {
+        // Large upper-left specular catchlight + small lower-left dot
+        spr.fillSmoothCircle(ix - sc(5.5f, scale), iy - sc(5.5f, scale), scMin1(5.2f, scale), scleraCol, irisDark);
+        spr.fillSmoothCircle(ix - sc(7.5f, scale), iy + sc(6.5f, scale), scMin1(2.2f, scale), scleraCol, irisDark);
+
+        // Two bright yellow 4-point sparkle stars
+        const int16_t bigOuter = scMin1(7.5f * sparklePulse, scale);
+        const int16_t bigInner = scMin1(2.0f * sparklePulse, scale);
+        drawFourPointStar(spr, ix + sc(4.5f, scale), iy + sc(0.5f, scale), bigOuter, bigInner, sparkleCol);
+
+        const int16_t smOuter = scMin1(4.0f * sparklePulse, scale);
+        const int16_t smInner = scMin1(1.1f * sparklePulse, scale);
+        drawFourPointStar(spr, ix - sc(3.0f, scale), iy + sc(6.5f, scale), smOuter, smInner, sparkleCol);
+    }
+
+    // Thick arched upper lash + outward winged lashes
+    const float lashThick = static_cast<float>(scMin1(3.6f, scale));
+    const float lashThin = static_cast<float>(scMin1(1.4f, scale));
+    const int16_t lInX = ex - static_cast<int16_t>(std::lround(dir * 16.0f * scale));
+    const int16_t lMidX = ex;
+    const int16_t lOutX = ex + static_cast<int16_t>(std::lround(dir * 18.0f * scale));
+    const int16_t lTopY = top + sc(1.0f, scale);
+
+    spr.drawWideLine(lInX, top + sc(10.0f, scale), lMidX - static_cast<int16_t>(std::lround(dir * 6.0f * scale)),
+                     lTopY, lashThick * 0.85f, lashCol, bgCol);
+    spr.drawWideLine(lMidX - static_cast<int16_t>(std::lround(dir * 6.0f * scale)), lTopY,
+                     lMidX + static_cast<int16_t>(std::lround(dir * 7.0f * scale)), lTopY,
+                     lashThick, lashCol, bgCol);
+    spr.drawWideLine(lMidX + static_cast<int16_t>(std::lround(dir * 7.0f * scale)), lTopY,
+                     lOutX, top + sc(11.0f, scale), lashThick * 0.9f, lashCol, bgCol);
+
+    // Winged outer lash flicks
+    spr.drawWideLine(lOutX - static_cast<int16_t>(std::lround(dir * 2.0f * scale)), top + sc(10.0f, scale),
+                     lOutX + static_cast<int16_t>(std::lround(dir * 7.0f * scale)), top + sc(8.0f, scale),
+                     lashThin * 1.4f, lashCol, bgCol);
+    spr.drawWideLine(lOutX - static_cast<int16_t>(std::lround(dir * 4.0f * scale)), top + sc(5.0f, scale),
+                     lOutX + static_cast<int16_t>(std::lround(dir * 4.0f * scale)), top + sc(2.0f, scale),
+                     lashThin * 1.2f, lashCol, bgCol);
+
+    // Upper double-lid crease + lower lash curve
+    spr.drawWideLine(lInX + static_cast<int16_t>(std::lround(dir * 3.0f * scale)), top - sc(2.0f, scale),
+                     lOutX - static_cast<int16_t>(std::lround(dir * 3.0f * scale)), top - sc(2.0f, scale),
+                     lashThin, lashCol, bgCol);
+    spr.drawWideLine(ex - sc(9.0f, scale), top + eh + sc(1.5f, scale),
+                     ex + sc(9.0f, scale), top + eh + sc(1.5f, scale),
+                     lashThin, lashCol, bgCol);
+}
+
+void drawAnimeMouth(TFT_eSprite& spr, int16_t mx, int16_t my, float scale, const PersonalityOutput& p,
+                    const ThemePalette& pal, uint16_t scleraCol) {
+    const uint16_t outlineCol = (p.state == ReactionState::HardBrake) ? pal.alert : pal.text;
+    const uint16_t cavityCol = 0x8008;  // RGB332-safe dark berry
+    const uint16_t tongueCol = pal.blush;
+    const float stroke = static_cast<float>(scMin1(2.0f, scale));
+
+    if (p.state == ReactionState::HardBrake) {
+        const int16_t mr = scMin1(8.0f, scale);
+        spr.fillSmoothCircle(mx, my + sc(3.0f, scale), mr, outlineCol, pal.bg);
+        spr.fillSmoothCircle(mx, my + sc(3.0f, scale), std::max<int16_t>(1, mr - scMin1(2.0f, scale)),
+                             cavityCol, outlineCol);
+        return;
+    }
+
+    if (p.state == ReactionState::Sleepy) {
+        spr.fillSmoothCircle(mx, my + sc(2.0f, scale), scMin1(3.5f, scale), outlineCol, pal.bg);
+        return;
+    }
+
+    if (p.state == ReactionState::HardCornerLeft || p.state == ReactionState::HardCornerRight) {
+        const float dx = (p.state == ReactionState::HardCornerLeft) ? -1.0f : 1.0f;
+        spr.drawWideLine(mx - sc(10.0f, scale), my + sc(2.0f * dx, scale),
+                         mx, my + sc(4.0f, scale), stroke, outlineCol, pal.bg);
+        spr.drawWideLine(mx, my + sc(4.0f, scale),
+                         mx + sc(10.0f, scale), my - sc(3.0f * dx, scale), stroke, outlineCol, pal.bg);
+        return;
+    }
+
+    // Cute open D-shaped anime smile with white upper teeth and pink tongue
+    const int16_t mw = scMin1(24.0f, scale);
+    const int16_t mh = scMin1(15.0f + 3.0f * p.pose.hudIntensity, scale);
+    const int16_t mLeft = mx - mw / 2;
+    const int16_t mTop = my - sc(3.0f, scale);
+
+    spr.fillSmoothRoundRect(mLeft, mTop, mw, mh, mh / 2, cavityCol, pal.bg);
+    // Flat upper lip cutoff
+    spr.fillRect(mLeft - 1, mTop - sc(3.0f, scale), mw + 2, mh / 3 + sc(2.0f, scale), pal.bg);
+    // White upper teeth strip
+    const int16_t teethY = mTop + mh / 3 - scMin1(1.0f, scale);
+    const int16_t teethH = scMin1(3.0f, scale);
+    spr.fillRect(mLeft + sc(3.0f, scale), teethY, mw - sc(6.0f, scale), teethH, scleraCol);
+    // Pink tongue at bottom of mouth
+    const int16_t tongueW = mw - sc(6.0f, scale);
+    const int16_t tongueH = std::max<int16_t>(3, mh / 2 - sc(1.0f, scale));
+    spr.fillSmoothRoundRect(mx - tongueW / 2, mTop + mh - tongueH - scMin1(1.0f, scale),
+                            tongueW, tongueH, tongueH / 2, tongueCol, cavityCol);
+    // Crisp top smile line
+    spr.drawWideLine(mLeft + sc(1.0f, scale), teethY, mLeft + mw - sc(1.0f, scale), teethY,
+                     stroke, outlineCol, pal.bg);
+}
+
+void drawAnimeFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
+                   const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
+    const int16_t offX = sc(p.pose.eyeOffsetX * 14.0f, faceScale);
+    const int16_t offY = sc(p.pose.eyeOffsetY * 10.0f, faceScale);
+    const int16_t bounceY = sc(p.pose.bounceY * 12.0f, faceScale);
+
+    const int16_t eyeSpread = sc(33.0f, faceScale);
+    const int16_t leftEyeX = faceCx - eyeSpread + offX / 2;
+    const int16_t rightEyeX = faceCx + eyeSpread + offX / 2;
+    const int16_t eyeY = faceCy - sc(10.0f, faceScale) + offY / 2 + bounceY;
+    const int16_t browY = eyeY - sc(27.0f, faceScale);
+
+    const uint16_t scleraCol = pal.text;  // 0xFFFF day, 0xCE79 night (RGB332-safe)
+    const uint16_t irisDark = 0x0118;     // RGB332-safe midnight navy-blue
+    const uint16_t sparkleCol = 0xFFE0;   // golden-yellow
+    const uint16_t lashCol = (p.state == ReactionState::HardBrake) ? pal.alert : pal.accent;
+
+    // Eyebrows
+    drawAnimeBrow(spr, leftEyeX, browY, -1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
+    drawAnimeBrow(spr, rightEyeX, browY, 1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
+
+    const bool happyCrescent = (p.state == ReactionState::Dancing) ||
+                               (p.state == ReactionState::Idle && p.mood == IdleMood::Happy &&
+                                !p.pose.blinking && p.pose.lidBottom > 0.15f) ||
+                               (p.pose.lidTop >= 0.85f);
+
+    if (p.state == ReactionState::Sleepy) {
+        const float thick = static_cast<float>(scMin1(3.0f, faceScale));
+        spr.drawWideLine(leftEyeX - sc(14.0f, faceScale), eyeY, leftEyeX + sc(14.0f, faceScale),
+                         eyeY + sc(4.0f, faceScale), thick, lashCol, pal.bg);
+        spr.drawWideLine(rightEyeX - sc(14.0f, faceScale), eyeY + sc(4.0f, faceScale),
+                         rightEyeX + sc(14.0f, faceScale), eyeY, thick, lashCol, pal.bg);
+    } else if (happyCrescent) {
+        drawAnimeHappyEye(spr, leftEyeX, eyeY, -1.0f, faceScale, lashCol, pal.muted, pal.bg);
+        drawAnimeHappyEye(spr, rightEyeX, eyeY, 1.0f, faceScale, lashCol, pal.muted, pal.bg);
+    } else {
+        const float pulse = 0.92f + 0.12f * std::sin(static_cast<float>(nowMs % 900u) / 900.0f * kTwoPi);
+        const bool shocked = (p.state == ReactionState::HardBrake);
+        drawAnimeOpenEye(spr, leftEyeX, eyeY, offX, offY, -1.0f, faceScale, pulse, shocked,
+                         scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
+        drawAnimeOpenEye(spr, rightEyeX, eyeY, offX, offY, 1.0f, faceScale, pulse, shocked,
+                         scleraCol, irisDark, pal.accent, sparkleCol, lashCol, pal.bg);
+    }
+
+    // Diagonal pink blush hatch strokes on happy / dancing / curious / accel states
+    if (p.state == ReactionState::Dancing || p.state == ReactionState::HardAccel ||
+        (p.state == ReactionState::Idle && (p.mood == IdleMood::Happy || p.mood == IdleMood::Curious))) {
+        const float blushStroke = static_cast<float>(scMin1(1.6f, faceScale));
+        const int16_t blushY = eyeY + sc(22.0f, faceScale);
+        for (int i = -1; i <= 2; ++i) {
+            const int16_t dx = sc(static_cast<float>(i) * 5.5f, faceScale);
+            spr.drawWideLine(leftEyeX + dx - sc(2.0f, faceScale), blushY + sc(3.5f, faceScale),
+                             leftEyeX + dx + sc(2.0f, faceScale), blushY - sc(3.5f, faceScale),
+                             blushStroke, pal.blush, pal.bg);
+            spr.drawWideLine(rightEyeX + dx - sc(2.0f, faceScale), blushY + sc(3.5f, faceScale),
+                             rightEyeX + dx + sc(2.0f, faceScale), blushY - sc(3.5f, faceScale),
+                             blushStroke, pal.blush, pal.bg);
+        }
+    }
+
+    // Tiny anime nose
+    const int16_t noseX = faceCx + offX / 3;
+    const int16_t noseY = faceCy + sc(10.0f, faceScale) + offY / 3 + bounceY;
+    spr.drawWideLine(noseX + sc(1.0f, faceScale), noseY - sc(2.5f, faceScale),
+                     noseX - sc(1.0f, faceScale), noseY + sc(2.5f, faceScale),
+                     static_cast<float>(scMin1(1.5f, faceScale)), pal.muted, pal.bg);
+
+    // Open smile / reactive anime mouth
+    const int16_t mouthX = faceCx + offX / 2;
+    const int16_t mouthY = faceCy + sc(29.0f, faceScale) + offY / 2 + bounceY;
+    drawAnimeMouth(spr, mouthX, mouthY, faceScale, p, pal, scleraCol);
+
+    if (drawIcons) {
+        drawFaceIcons(spr, faceCx, faceCy, faceScale, p, pal, nowMs);
+    }
+}
+
 void drawDottieFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float faceScale,
-                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
+                    const PersonalityOutput& p, const ThemePalette& pal, FaceStyle faceStyle,
+                    uint32_t nowMs, bool drawIcons) {
+    if (faceStyle == FaceStyle::Anime) {
+        drawAnimeFace(spr, faceCx, faceCy, faceScale, p, pal, nowMs, drawIcons);
+        return;
+    }
+
     const int16_t offX = sc(p.pose.eyeOffsetX * 16.0f, faceScale);
     const int16_t offY = sc(p.pose.eyeOffsetY * 12.0f, faceScale);
     const int16_t bounceY = sc(p.pose.bounceY * 14.0f, faceScale);
@@ -238,31 +538,8 @@ void drawDottieFace(TFT_eSprite& spr, int16_t faceCx, int16_t faceCy, float face
     const int16_t mouthY = faceCy + sc(26.0f, faceScale) + offY / 2 + bounceY;
     drawMouth(spr, mouthX, mouthY, faceScale, p, pal);
 
-    if (!drawIcons) {
-        return;
-    }
-
-    const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(faceScale)));
-    const int16_t iconBob = static_cast<int16_t>(std::lround(std::sin(static_cast<float>(nowMs % 1200u) / 1200.0f * kTwoPi) * 3.0f * faceScale));
-
-    if (p.state == ReactionState::Dancing) {
-        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
-                                 PixelIcons::kIconMusicNote, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
-                                 pal.accent, iconScale);
-    } else if (p.state == ReactionState::HardAccel || p.state == ReactionState::HighSpeed) {
-        PixelIcons::drawIcon1Bit(spr, faceCx + sc(52.0f, faceScale), faceCy - sc(54.0f, faceScale) + iconBob,
-                                 PixelIcons::kIconFlame, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
-                                 pal.warn, iconScale);
-    } else if (p.state == ReactionState::Sleepy) {
-        PixelIcons::drawIcon1Bit(spr, faceCx + sc(48.0f, faceScale), faceCy - sc(56.0f, faceScale) - std::abs(iconBob),
-                                 PixelIcons::kIconZzz, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
-                                 pal.muted, iconScale);
-    } else if (p.state == ReactionState::HardBrake ||
-               p.state == ReactionState::HardCornerLeft ||
-               p.state == ReactionState::HardCornerRight) {
-        PixelIcons::drawIcon1Bit(spr, faceCx + sc(54.0f, faceScale), faceCy - sc(46.0f, faceScale),
-                                 PixelIcons::kIconSweatDrop, PixelIcons::kIconWidth, PixelIcons::kIconHeight,
-                                 pal.accent, iconScale);
+    if (drawIcons) {
+        drawFaceIcons(spr, faceCx, faceCy, faceScale, p, pal, nowMs);
     }
 }
 
@@ -339,7 +616,7 @@ void renderCompanion(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, float 
                      const PersonalityOutput& p, const SensorSnapshot& snap,
                      const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
     drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
-    drawDottieFace(spr, cx, cy, scale, p, pal, nowMs, true);
+    drawDottieFace(spr, cx, cy, scale, p, pal, cfg.faceStyle, nowMs, true);
     drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
 }
 
@@ -385,7 +662,7 @@ void renderSpeedometer(TFT_eSprite& spr, int16_t cx, int16_t cy, int16_t r, floa
     }
 
     // Mini reactive Dottie face in upper-center dial
-    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, nowMs, false);
+    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, cfg.faceStyle, nowMs, false);
 
     // Large crisp digital speed readout
     char speedBuf[12];
