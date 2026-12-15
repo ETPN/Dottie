@@ -74,13 +74,15 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     const char* apPass = (cfg_->apPass[0] != '\0') ? cfg_->apPass : nullptr;
     WiFi.softAP(cfg_->apSsid, apPass);
 
+    WiFi.onEvent([this](WiFiEvent_t, WiFiEventInfo_t) {
+        mdnsReinitPending_ = true;
+    }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+
     if (hasSta) {
         WiFi.begin(cfg_->staSsid, cfg_->staPass);
     }
 
-    if (MDNS.begin("dottie")) {
-        MDNS.addService("http", "tcp", 80);
-    }
+    restartMdns();
 
     server_.on("/", HTTP_GET, [this]() { handleRoot(); });
     server_.on("/api/status", HTTP_GET, [this]() { handleGetStatus(); });
@@ -107,6 +109,16 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
 void WebPortal::handleClient() {
     server_.handleClient();
 
+    const bool staUp = (WiFi.status() == WL_CONNECTED);
+    const uint32_t curStaIp = staUp ? static_cast<uint32_t>(WiFi.localIP()) : 0u;
+    if (mdnsReinitPending_ || (staUp && curStaIp != 0u && curStaIp != lastStaIpRaw_)) {
+        mdnsReinitPending_ = false;
+        lastStaIpRaw_ = curStaIp;
+        restartMdns();
+    } else if (!staUp) {
+        lastStaIpRaw_ = 0u;
+    }
+
     if (pendingReboot_ && static_cast<int32_t>(millis() - rebootAtMs_) >= 0) {
         pendingReboot_ = false;
         ESP.restart();
@@ -128,7 +140,25 @@ bool WebPortal::consumeActivity() {
 
 void WebPortal::handleRoot() {
     activityFlag_ = true;
+    server_.sendHeader("Cache-Control", "no-store");
     server_.send_P(200, "text/html", kWebUiHtml);
+}
+
+void WebPortal::restartMdns() {
+    MDNS.end();
+    if (MDNS.begin("dottie")) {
+        MDNS.addService("http", "tcp", 80);
+    }
+}
+
+void WebPortal::sendJson(int code, const String& body) {
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(code, "application/json", body);
+}
+
+void WebPortal::sendJson(int code, const char* body) {
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(code, "application/json", body);
 }
 
 void WebPortal::handleGetStatus() {
@@ -184,7 +214,7 @@ void WebPortal::handleGetStatus() {
 
     String out;
     serializeJson(doc, out);
-    server_.send(200, "application/json", out);
+    sendJson(200, out);
 }
 
 void WebPortal::handleGetConfig() {
@@ -224,20 +254,20 @@ void WebPortal::handleGetConfig() {
 
     String out;
     serializeJson(doc, out);
-    server_.send(200, "application/json", out);
+    sendJson(200, out);
 }
 
 void WebPortal::handlePostConfig() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
 
     JsonDocument doc;
     const DeserializationError err = deserializeJson(doc, server_.arg("plain"));
     if (err) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
 
@@ -258,9 +288,8 @@ void WebPortal::handlePostConfig() {
     }
     if (!doc["apPass"].isNull()) {
         const char* p = doc["apPass"].as<const char*>();
-        const size_t plen = (p != nullptr) ? std::strlen(p) : 0u;
-        if (plen > 0u && plen < 8u) {
-            server_.send(400, "application/json", "{\"ok\":false,\"error\":\"AP password must be 8+ characters or blank for open\"}");
+        if (!isValidApPassphrase(p)) {
+            sendJson(400, "{\"ok\":false,\"error\":\"AP password must be blank (open) or 8-63 printable ASCII characters.\"}");
             return;
         }
         copyJsonString(doc["apPass"], cfg_->apPass, sizeof(cfg_->apPass));
@@ -370,11 +399,11 @@ void WebPortal::handlePostConfig() {
     }
 
     if (apChanged) {
-        server_.send(200, "application/json", "{\"ok\":true,\"rebooting\":true}");
+        sendJson(200, "{\"ok\":true,\"rebooting\":true}");
         pendingReboot_ = true;
         rebootAtMs_ = millis() + 800u;
     } else {
-        server_.send(200, "application/json", "{\"ok\":true}");
+        sendJson(200, "{\"ok\":true}");
     }
 }
 
@@ -385,6 +414,8 @@ void WebPortal::applyStaConnection() {
     } else {
         WiFi.disconnect(false);
         WiFi.mode(WIFI_AP);
+        lastStaIpRaw_ = 0u;
+        restartMdns();
     }
 }
 
@@ -393,9 +424,9 @@ void WebPortal::handleCalibrate() {
     if (sensors_->calibrateImuNow(*cfg_)) {
         store_->save(*cfg_);
         buzzer_->play(SoundEvent::CalibrateOk);
-        server_.send(200, "application/json", "{\"ok\":true}");
+        sendJson(200, "{\"ok\":true}");
     } else {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"IMU not detected\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"IMU not detected\"}");
     }
 }
 
@@ -408,13 +439,13 @@ bool WebPortal::consumeSimReset() {
 void WebPortal::handleSimulate() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
 
     JsonDocument doc;
     if (deserializeJson(doc, server_.arg("plain"))) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
 
@@ -471,17 +502,17 @@ void WebPortal::handleSimulate() {
         sim.clear();
         simResetFlag_ = true;
     } else {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Unknown simulate action\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Unknown simulate action\"}");
         return;
     }
 
-    server_.send(200, "application/json", "{\"ok\":true}");
+    sendJson(200, "{\"ok\":true}");
 }
 
 void WebPortal::handleChimeLearn() {
     activityFlag_ = true;
     sensors_->startChimeLearn(millis());
-    server_.send(200, "application/json", "{\"ok\":true}");
+    sendJson(200, "{\"ok\":true}");
 }
 
 void WebPortal::handleOtaUpload() {
@@ -544,7 +575,7 @@ void WebPortal::handleOtaFinish() {
         doc["message"] = "Firmware uploaded. Rebooting...";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         pendingReboot_ = true;
         rebootAtMs_ = millis() + 600u;
     } else {
@@ -552,7 +583,7 @@ void WebPortal::handleOtaFinish() {
         doc["error"] = otaError_.empty() ? "Firmware update failed" : otaError_.c_str();
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
     }
 }
 
@@ -569,7 +600,7 @@ void WebPortal::handleOtaCheck() {
         doc["message"] = "STA Wi-Fi not connected. Configure a hotspot/router in Settings or upload a .bin file manually.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -580,7 +611,7 @@ void WebPortal::handleOtaCheck() {
         doc["message"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
     WiFiClientSecure tlsClient;
@@ -591,7 +622,7 @@ void WebPortal::handleOtaCheck() {
         doc["message"] = "Invalid OTA Check URL.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -649,7 +680,7 @@ void WebPortal::handleOtaCheck() {
 
     String out;
     serializeJson(doc, out);
-    server_.send(200, "application/json", out);
+    sendJson(200, out);
 }
 
 void WebPortal::handleOtaRemoteInstall() {
@@ -660,7 +691,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = "STA Wi-Fi not connected";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -680,7 +711,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = "No valid firmware URL. Run Check GitHub Updates first.";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -693,7 +724,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -704,7 +735,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = "Invalid OTA download URL";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -716,7 +747,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = err;
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -729,7 +760,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = err.length() ? err : "Update.begin failed";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -797,7 +828,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["message"] = "Firmware updated from GitHub! Rebooting...";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         pendingReboot_ = true;
         rebootAtMs_ = millis() + 600u;
     } else {
@@ -805,7 +836,7 @@ void WebPortal::handleOtaRemoteInstall() {
         doc["error"] = errMsg.length() ? errMsg : "Remote OTA failed";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
     }
 }
 
@@ -865,7 +896,7 @@ void WebPortal::handleGetGifs() {
 
     String out;
     serializeJson(doc, out);
-    server_.send(200, "application/json", out);
+    sendJson(200, out);
 }
 
 void WebPortal::handleGifUpload() {
@@ -991,30 +1022,30 @@ void WebPortal::handleGifUploadFinish() {
         doc["slot"] = gifUploadSlot_;
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
     } else {
         doc["ok"] = false;
         doc["error"] = gifUploadError_.empty() ? "GIF upload failed" : gifUploadError_.c_str();
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
     }
 }
 
 void WebPortal::handleGifDelete() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
     JsonDocument doc;
     if (deserializeJson(doc, server_.arg("plain"))) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
     const char* slot = doc["slot"] | "";
     if (!GifSlot::isValidSlotName(slot)) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid slot\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid slot\"}");
         return;
     }
     fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
@@ -1031,7 +1062,7 @@ void WebPortal::handleGifDelete() {
             fs->remove(path);
         }
     }
-    server_.send(200, "application/json", "{\"ok\":true}");
+    sendJson(200, "{\"ok\":true}");
 }
 
 void WebPortal::handlePacksList() {
@@ -1043,7 +1074,7 @@ void WebPortal::handlePacksList() {
         doc["error"] = "STA Wi-Fi not connected. Set your hotspot/router in Settings first.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -1053,7 +1084,7 @@ void WebPortal::handlePacksList() {
         doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -1064,7 +1095,7 @@ void WebPortal::handlePacksList() {
         doc["error"] = "Failed to open GitHub packs index.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -1076,7 +1107,7 @@ void WebPortal::handlePacksList() {
         http.end();
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -1089,7 +1120,7 @@ void WebPortal::handlePacksList() {
         doc["error"] = "Invalid packs index JSON.";
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
         return;
     }
 
@@ -1114,7 +1145,7 @@ void WebPortal::handlePacksList() {
 
     String out;
     serializeJson(doc, out);
-    server_.send(200, "application/json", out);
+    sendJson(200, out);
 }
 
 void WebPortal::handlePacksPreview() {
@@ -1122,6 +1153,7 @@ void WebPortal::handlePacksPreview() {
     String idStr = server_.arg("id");
     String slotStr = server_.hasArg("slot") ? server_.arg("slot") : String("idle");
     if (!GifSlot::isValidPackId(idStr.c_str()) || !GifSlot::isValidSlotName(slotStr.c_str())) {
+        server_.sendHeader("Cache-Control", "no-store");
         server_.send(400, "text/plain", "Invalid pack/slot");
         return;
     }
@@ -1142,6 +1174,7 @@ void WebPortal::handlePacksPreview() {
     }
 
     if (WiFi.status() != WL_CONNECTED || !hasTlsHeap()) {
+        server_.sendHeader("Cache-Control", "no-store");
         server_.send(503, "text/plain", "Preview unavailable");
         return;
     }
@@ -1152,6 +1185,7 @@ void WebPortal::handlePacksPreview() {
     WiFiClientSecure tlsClient;
     HTTPClient http;
     if (!openHttpsGet(tlsClient, http, url, 8000u)) {
+        server_.sendHeader("Cache-Control", "no-store");
         server_.send(502, "text/plain", "Preview connect failed");
         return;
     }
@@ -1160,6 +1194,7 @@ void WebPortal::handlePacksPreview() {
     if (code != HTTP_CODE_OK) {
         http.end();
         tlsClient.stop();
+        server_.sendHeader("Cache-Control", "no-store");
         server_.send(404, "text/plain", "Preview not found");
         return;
     }
@@ -1213,7 +1248,7 @@ void WebPortal::handlePacksInstall() {
         doc["error"] = "STA Wi-Fi not connected.";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
@@ -1223,23 +1258,23 @@ void WebPortal::handlePacksInstall() {
         doc["error"] = "GIF storage not mounted.";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
         return;
     }
 
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
     JsonDocument req;
     if (deserializeJson(req, server_.arg("plain"))) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
 
     const char* packId = req["id"] | "";
     if (!GifSlot::isValidPackId(packId)) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid pack id\"}");
         return;
     }
 
@@ -1247,14 +1282,14 @@ void WebPortal::handlePacksInstall() {
         gifPlayer_->closeActive();
     }
     if (!hasTlsHeap()) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Low contiguous RAM for HTTPS. Reboot Dottie and retry.\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Low contiguous RAM for HTTPS. Reboot Dottie and retry.\"}");
         return;
     }
     const uint64_t tot = gifPlayer_->totalBytes();
     const uint64_t used = gifPlayer_->usedBytes();
     const uint64_t freeBytes = (tot > used) ? (tot - used) : 0ull;
     if (freeBytes < 32768ull) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Not enough free storage for GIF pack\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Not enough free storage for GIF pack\"}");
         return;
     }
     if (!fs->exists("/gifs")) {
@@ -1383,7 +1418,7 @@ void WebPortal::handlePacksInstall() {
         doc["failed"] = failed;
         String out;
         serializeJson(doc, out);
-        server_.send(200, "application/json", out);
+        sendJson(200, out);
     } else {
         if (!dirExisted && fs->exists(dirPath)) {
             fs->rmdir(dirPath);
@@ -1392,24 +1427,24 @@ void WebPortal::handlePacksInstall() {
         doc["error"] = "Failed to download pack GIFs.";
         String out;
         serializeJson(doc, out);
-        server_.send(400, "application/json", out);
+        sendJson(400, out);
     }
 }
 
 void WebPortal::handlePacksSelect() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
     JsonDocument req;
     if (deserializeJson(req, server_.arg("plain"))) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
     const char* packId = req["id"] | "";
     if (packId[0] != '\0' && !GifSlot::isValidPackId(packId)) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid pack id\"}");
         return;
     }
     if (gifPlayer_ != nullptr) {
@@ -1419,23 +1454,23 @@ void WebPortal::handlePacksSelect() {
     cfg_->gifPack[sizeof(cfg_->gifPack) - 1] = '\0';
     sanitizeConfig(*cfg_);
     store_->save(*cfg_);
-    server_.send(200, "application/json", "{\"ok\":true}");
+    sendJson(200, "{\"ok\":true}");
 }
 
 void WebPortal::handlePacksDelete() {
     activityFlag_ = true;
     if (!server_.hasArg("plain")) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Missing JSON body\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
     }
     JsonDocument req;
     if (deserializeJson(req, server_.arg("plain"))) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid JSON\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid JSON\"}");
         return;
     }
     const char* packId = req["id"] | "";
     if (!GifSlot::isValidPackId(packId)) {
-        server_.send(400, "application/json", "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+        sendJson(400, "{\"ok\":false,\"error\":\"Invalid pack id\"}");
         return;
     }
 
@@ -1462,7 +1497,7 @@ void WebPortal::handlePacksDelete() {
         cfg_->gifPack[0] = '\0';
         store_->save(*cfg_);
     }
-    server_.send(200, "application/json", "{\"ok\":true}");
+    sendJson(200, "{\"ok\":true}");
 }
 
 const char* WebPortal::moodName(IdleMood mood) {

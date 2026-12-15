@@ -6,7 +6,7 @@ static const char kWebUiHtml[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dottie Gauge</title>
 <style>
 :root{--bg:#0b0e14;--card:#141a24;--border:#232c3d;--text:#e6edf7;--muted:#8896ab;--accent:#00e5ff;--warn:#ffd166;--danger:#ff4d6d;--ok:#2ce69b}
@@ -303,7 +303,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="hint" style="margin-top:0;margin-bottom:10px">The <b>"Dottie"</b> Wi-Fi network your phone connects to directly at <code>192.168.4.1</code>. Works offline in your car with no internet.</div>
     <div class="chk"><label for="cApOpen">Keep Dottie Wi-Fi Open (No Password)</label><input type="checkbox" id="cApOpen"></div>
     <div class="field">
-      <div class="field-head"><span>Dottie Wi-Fi Password (8+ chars)</span></div>
+      <div class="field-head"><span>Dottie Wi-Fi Password (8–63 ASCII chars)</span></div>
       <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep current" oninput="if(this.value.length>0)cApOpen.checked=false">
     </div>
     <div class="hint">Set an 8+ character password before leaving Dottie permanently in your car. Changing this reboots Dottie.</div>
@@ -372,7 +372,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       </select>
     </div>
     <div class="field">
-      <input type="file" id="gifFile" accept=".gif" style="width:100%;color:var(--muted)">
+      <input type="file" id="gifFile" accept=".gif,image/gif" style="width:100%;color:var(--muted)">
     </div>
     <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
     <div class="row">
@@ -397,7 +397,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <div class="card">
     <h2>Local Firmware Update (.bin)</h2>
     <div class="field">
-      <input type="file" id="otaFile" accept=".bin" style="width:100%;color:var(--muted)">
+      <input type="file" id="otaFile" accept=".bin,application/octet-stream" style="width:100%;color:var(--muted)">
     </div>
     <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
     <div class="row">
@@ -628,8 +628,12 @@ function saveConfig() {
   if (cApOpen.checked) {
     payload.apPass = '';
   } else if (cApPass.value.length > 0) {
-    if (cApPass.value.length < 8) { toast('AP password must be 8+ chars'); return; }
-    payload.apPass = cApPass.value;
+    const ap = cApPass.value;
+    if (ap.length < 8 || ap.length > 63 || !/^[\x20-\x7E]+$/.test(ap)) {
+      toast('AP password must be 8–63 printable ASCII chars');
+      return;
+    }
+    payload.apPass = ap;
   }
   if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
   patchConfig(payload, payload.staSsid ? 'Wi-Fi saved — connecting...' : 'Wi-Fi & security saved');

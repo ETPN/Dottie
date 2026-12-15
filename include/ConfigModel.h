@@ -85,3 +85,4 @@ DottieConfig makeDefaultConfig();
 void sanitizeConfig(DottieConfig& cfg);
 bool parseHexRgb(const char* str, uint32_t& outRgb);
 void formatHexRgb(uint32_t rgb, char* out, size_t outSize);
+bool isValidApPassphrase(const char* pass);

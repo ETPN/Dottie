@@ -253,6 +253,38 @@ void test_ota_manifest_semver_and_url_validation() {
     TEST_ASSERT_FALSE(OtaManifest::isSafeHttpUrl("https://bad url.com/a.bin"));
 }
 
+void test_ap_passphrase_validation() {
+    TEST_ASSERT_TRUE(isValidApPassphrase(nullptr));
+    TEST_ASSERT_TRUE(isValidApPassphrase(""));
+    TEST_ASSERT_FALSE(isValidApPassphrase("1234567"));
+    TEST_ASSERT_TRUE(isValidApPassphrase("12345678"));
+    TEST_ASSERT_TRUE(isValidApPassphrase("Dottie Car! 2026"));
+
+    char max63[64];
+    std::memset(max63, 'A', 63);
+    max63[63] = '\0';
+    TEST_ASSERT_TRUE(isValidApPassphrase(max63));
+
+    char tooLong64[65];
+    std::memset(tooLong64, 'A', 64);
+    tooLong64[64] = '\0';
+    TEST_ASSERT_FALSE(isValidApPassphrase(tooLong64));
+
+    TEST_ASSERT_FALSE(isValidApPassphrase("abcde\tfg"));
+    TEST_ASSERT_FALSE(isValidApPassphrase("abcd\nefgh"));
+    TEST_ASSERT_FALSE(isValidApPassphrase("abcd\x7F" "fgh"));
+    TEST_ASSERT_FALSE(isValidApPassphrase("passw\xC3\xB6rd"));
+
+    DottieConfig cfg = makeDefaultConfig();
+    std::strcpy(cfg.apPass, "bad\xC3\xB6pass");
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_STRING("", cfg.apPass);
+
+    std::strcpy(cfg.apPass, "DottiePass123!");
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_STRING("DottiePass123!", cfg.apPass);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -264,5 +296,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_gif_slot_validation_and_mapping);
     RUN_TEST(test_auto_sleep_tracker_timeout_wake_and_rollover);
     RUN_TEST(test_ota_manifest_semver_and_url_validation);
+    RUN_TEST(test_ap_passphrase_validation);
     return UNITY_END();
 }

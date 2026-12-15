@@ -82,6 +82,9 @@ DottieConfig makeDefaultConfig() {
 void sanitizeConfig(DottieConfig& cfg) {
     cfg.apSsid[sizeof(cfg.apSsid) - 1] = '\0';
     cfg.apPass[sizeof(cfg.apPass) - 1] = '\0';
+    if (!isValidApPassphrase(cfg.apPass)) {
+        cfg.apPass[0] = '\0';
+    }
     cfg.staSsid[sizeof(cfg.staSsid) - 1] = '\0';
     cfg.staPass[sizeof(cfg.staPass) - 1] = '\0';
     cfg.otaCheckUrl[sizeof(cfg.otaCheckUrl) - 1] = '\0';
@@ -178,4 +181,21 @@ void formatHexRgb(uint32_t rgb, char* out, size_t outSize) {
     }
     const uint32_t masked = rgb & 0xFFFFFFu;
     std::snprintf(out, outSize, "#%06X", static_cast<unsigned>(masked));
+}
+
+bool isValidApPassphrase(const char* pass) {
+    if (pass == nullptr || pass[0] == '\0') {
+        return true;
+    }
+    const size_t len = std::strlen(pass);
+    if (len < 8u || len > 63u) {
+        return false;
+    }
+    for (size_t i = 0; i < len; ++i) {
+        const uint8_t b = static_cast<uint8_t>(pass[i]);
+        if (b < 0x20u || b > 0x7Eu) {
+            return false;
+        }
+    }
+    return true;
 }

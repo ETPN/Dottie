@@ -43,6 +43,9 @@ private:
     void handlePacksSelect();
     void handlePacksDelete();
     void applyStaConnection();
+    void restartMdns();
+    void sendJson(int code, const String& body);
+    void sendJson(int code, const char* body);
 
     static const char* moodName(IdleMood mood);
     static const char* stateName(ReactionState state);
@@ -60,6 +63,8 @@ private:
     bool runtimeScreenOff_ = false;
     bool activityFlag_ = false;
     bool simResetFlag_ = false;
+    volatile bool mdnsReinitPending_ = false;
+    uint32_t lastStaIpRaw_ = 0u;
 
     bool otaMagicChecked_ = false;
     bool otaStarted_ = false;
