@@ -64,7 +64,7 @@ void initEs8311() {
     writeReg(kEs8311Addr, 0x00, 0x1F);  // Reset
     delay(5);
     writeReg(kEs8311Addr, 0x00, 0x80);  // Power up / CSM_ON
-    writeReg(kEs8311Addr, 0x01, 0xB5);  // MCLK from pin, BCLK/ADC/DAC clocks on
+    writeReg(kEs8311Addr, 0x01, 0x3F);  // Clock from MCLK pin (MCLK_SEL=0), all clocks on
     writeReg(kEs8311Addr, 0x02, 0x00);
     writeReg(kEs8311Addr, 0x03, 0x10);
     writeReg(kEs8311Addr, 0x04, 0x10);
@@ -96,8 +96,10 @@ void initEs7210(uint8_t addr) {
     writeReg(addr, 0x40, 0x43);  // Analog enable
     writeReg(addr, 0x43, 0x14);  // MIC1 gain
     writeReg(addr, 0x44, 0x14);  // MIC2 gain
-    writeReg(addr, 0x4B, 0x0F);  // Enable MIC1/2
-    writeReg(addr, 0x4C, 0x0F);
+    writeReg(addr, 0x4B, 0x00);  // Active-HIGH power-down cleared: enable MIC1/2 modulators
+    writeReg(addr, 0x4C, 0xFF);  // Power down unused MIC3/4 modulators
+    writeReg(addr, 0x00, 0x71);  // Restart CSM
+    writeReg(addr, 0x00, 0x41);
 }
 
 }  // namespace
@@ -125,24 +127,31 @@ bool initExpanderAndResetLcd() {
     return true;
 }
 
-S3AudioRev detectAndInitAudioCodec() {
+S3AudioRev detectAudioRev() {
     if (gAudioRev != S3AudioRev::Unknown) {
         return gAudioRev;
     }
     ensureI2c();
 
-    if (probeAddr(kEs8311Addr)) {
-        initEs8311();
-        if (probeAddr(kEs7210AddrPrimary)) {
-            initEs7210(kEs7210AddrPrimary);
-        } else if (probeAddr(kEs7210AddrAlt)) {
-            initEs7210(kEs7210AddrAlt);
-        }
-        gAudioRev = S3AudioRev::V2_ES8311;
-    } else {
-        gAudioRev = S3AudioRev::V1_PCM5101;
-    }
+    gAudioRev = probeAddr(kEs8311Addr) ? S3AudioRev::V2_ES8311 : S3AudioRev::V1_PCM5101;
     return gAudioRev;
+}
+
+bool initAudioCodec() {
+    if (gAudioRev == S3AudioRev::Unknown) {
+        detectAudioRev();
+    }
+    if (gAudioRev != S3AudioRev::V2_ES8311) {
+        return false;
+    }
+    ensureI2c();
+    initEs8311();
+    if (probeAddr(kEs7210AddrPrimary)) {
+        initEs7210(kEs7210AddrPrimary);
+    } else if (probeAddr(kEs7210AddrAlt)) {
+        initEs7210(kEs7210AddrAlt);
+    }
+    return true;
 }
 
 S3AudioRev audioRev() {

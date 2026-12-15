@@ -38,7 +38,7 @@ private:
     void initS3Mic();
 #endif
     bool readRawImu(float& xG, float& yG, float& zG);
-    void updateImu(const DottieConfig& cfg);
+    void updateImu(const DottieConfig& cfg, uint32_t nowMs);
     void updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated);
     void updateGps();
 
@@ -53,6 +53,8 @@ private:
 
     uint8_t imuAddr_ = 0;
     uint8_t imuFailCount_ = 0;
+    uint32_t lastImuMs_ = 0;
+    uint32_t lastImuProbeMs_ = 0;
     uint32_t lastMicMs_ = 0;
     uint8_t micValidCount_ = 0;
     uint8_t micInvalidCount_ = 0;

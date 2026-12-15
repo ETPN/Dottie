@@ -121,12 +121,18 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
         anyActive = true;
     }
 
+    const bool simChimeActive = isWindowActive(chimeActive_, chimeStartMs_, chimeDurationMs_, nowMs);
+
     if (isWindowActive(danceActive_, danceStartMs_, danceDurationMs_, nowMs)) {
         const uint32_t elapsed = static_cast<uint32_t>(nowMs - danceStartMs_);
         snap.musicActive = true;
         snap.beatDetected = (elapsed % 480u) < 120u;
         snap.micLevel = snap.beatDetected ? 0.9f : 0.55f;
         snap.micPresent = true;
+        if (!simChimeActive) {
+            snap.chimeActive = false;
+            snap.chimeFreqHz = 0;
+        }
         anyActive = true;
     }
 
@@ -135,10 +141,14 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
         snap.beatDetected = false;
         snap.micLevel = 0.95f;
         snap.micPresent = true;
+        if (!simChimeActive) {
+            snap.chimeActive = false;
+            snap.chimeFreqHz = 0;
+        }
         anyActive = true;
     }
 
-    if (isWindowActive(chimeActive_, chimeStartMs_, chimeDurationMs_, nowMs)) {
+    if (simChimeActive) {
         snap.chimeActive = true;
         snap.chimeFreqHz = 1000u;
         snap.micPresent = true;

@@ -82,7 +82,7 @@ bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
     ledcSetup(kBacklightChannel, kBacklightFreqHz, kBacklightResolutionBits);
     ledcAttachPin(Pins::TFT_BLK, kBacklightChannel);
     backlightReady_ = true;
-    setBrightness(brightness);
+    setBrightness(0);
 
     bus_ = new Arduino_ESP32QSPI(
         Pins::LCD_CS,
@@ -92,18 +92,27 @@ bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
         Pins::LCD_D2,
         Pins::LCD_D3,
         false);
-    panel_ = new Arduino_ST77916(bus_, -1, static_cast<uint8_t>(rotation & 0x03u), true, 360, 360);
+    panel_ = new Arduino_ST77916(bus_, -1, 0, true, 360, 360);
     fb_ = new Arduino_Canvas(360, 360, panel_);
 
     if (!fb_->begin(60000000)) {
+        delete fb_;
+        fb_ = nullptr;
+        delete panel_;
+        panel_ = nullptr;
+        delete bus_;
+        bus_ = nullptr;
         spriteCreated_ = false;
         return false;
     }
 
+    panel_->setRotation(static_cast<uint8_t>(rotation & 0x03u));
+    fb_->setRotation(0);
     canvas_.attach(fb_);
     spriteCreated_ = true;
     fb_->fillScreen(BLACK);
     fb_->flush();
+    setBrightness(brightness);
     return true;
 }
 
@@ -132,8 +141,11 @@ void DisplayManager::setBrightness(uint8_t level) {
 }
 
 void DisplayManager::setRotation(uint8_t rotation) {
+    if (panel_ != nullptr) {
+        panel_->setRotation(static_cast<uint8_t>(rotation & 0x03u));
+    }
     if (fb_ != nullptr) {
-        fb_->setRotation(static_cast<uint8_t>(rotation & 0x03u));
+        fb_->setRotation(0);
     }
 }
 

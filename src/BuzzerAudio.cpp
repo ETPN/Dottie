@@ -52,7 +52,7 @@ constexpr size_t kChunkFrames = 128;
 }  // namespace
 
 void BuzzerAudio::begin() {
-    const BoardS3::S3AudioRev rev = BoardS3::detectAndInitAudioCodec();
+    const BoardS3::S3AudioRev rev = BoardS3::detectAudioRev();
     const bool isV2 = (rev == BoardS3::S3AudioRev::V2_ES8311);
 
     i2s_config_t cfg{};
@@ -92,6 +92,9 @@ void BuzzerAudio::begin() {
 
     i2s_zero_dma_buffer(I2S_NUM_0);
     BoardS3::setI2s0Ready(true);
+    if (isV2) {
+        BoardS3::initAudioCodec();
+    }
     ready_ = true;
     lastFreqHz_ = 0;
     phase_ = 0.0f;
@@ -109,7 +112,6 @@ void BuzzerAudio::update(uint32_t nowMs, bool enabled) {
 
     if (freq == 0) {
         if (lastFreqHz_ != 0) {
-            i2s_zero_dma_buffer(I2S_NUM_0);
             phase_ = 0.0f;
             lastFreqHz_ = 0;
         }
@@ -119,18 +121,26 @@ void BuzzerAudio::update(uint32_t nowMs, bool enabled) {
     lastFreqHz_ = freq;
     int16_t pcm[kChunkFrames * 2];
     const float step = (kTwoPi * static_cast<float>(freq)) / static_cast<float>(kSampleRateHz);
-    for (size_t i = 0; i < kChunkFrames; ++i) {
-        const int16_t sample = static_cast<int16_t>(std::sin(phase_) * static_cast<float>(kToneAmplitude));
-        pcm[i * 2] = sample;
-        pcm[i * 2 + 1] = sample;
-        phase_ += step;
-        if (phase_ >= kTwoPi) {
-            phase_ -= kTwoPi;
+    for (int chunk = 0; chunk < 4; ++chunk) {
+        const float phaseBefore = phase_;
+        for (size_t i = 0; i < kChunkFrames; ++i) {
+            const int16_t sample = static_cast<int16_t>(std::sin(phase_) * static_cast<float>(kToneAmplitude));
+            pcm[i * 2] = sample;
+            pcm[i * 2 + 1] = sample;
+            phase_ += step;
+            if (phase_ >= kTwoPi) {
+                phase_ -= kTwoPi;
+            }
+        }
+
+        size_t written = 0;
+        const esp_err_t err = i2s_write(I2S_NUM_0, pcm, sizeof(pcm), &written, 0);
+        if (err != ESP_OK || written < sizeof(pcm)) {
+            const size_t framesWritten = written / (2u * sizeof(int16_t));
+            phase_ = std::fmod(phaseBefore + step * static_cast<float>(framesWritten), kTwoPi);
+            break;
         }
     }
-
-    size_t written = 0;
-    i2s_write(I2S_NUM_0, pcm, sizeof(pcm), &written, 0);
 }
 
 #endif

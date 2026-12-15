@@ -589,6 +589,22 @@ void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, cons
         return;
     }
 
+    if (p.state == ReactionState::ChimeParked) {
+        const int16_t mr = scMin1(4.5f, scale);
+        spr.fillSmoothCircle(mx, my + sc(2.0f, scale), mr, pal.accent, pal.bg);
+        spr.fillSmoothCircle(mx, my + sc(2.0f, scale), std::max<int16_t>(1, mr - scMin1(2.0f, scale)),
+                             pal.bg, pal.accent);
+        return;
+    }
+
+    if (p.state == ReactionState::ChimeDriving) {
+        const int16_t hw = scMin1(10.0f, scale);
+        const int16_t dip = scMin1(4.0f, scale);
+        spr.drawWideLine(mx - hw, my + dip, mx, my - dip / 2, stroke, pal.warn, pal.bg);
+        spr.drawWideLine(mx, my - dip / 2, mx + hw, my + dip, stroke, pal.warn, pal.bg);
+        return;
+    }
+
     if (p.state == ReactionState::Sleepy) {
         spr.fillSmoothCircle(mx, my + sc(2.0f, scale), scMin1(3.5f, scale), outlineCol, pal.bg);
         return;
@@ -629,7 +645,7 @@ void drawAnimeMouth(DottieCanvas& spr, int16_t mx, int16_t my, float scale, cons
 void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float faceScale,
                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons) {
     const int16_t jitterX = (p.state == ReactionState::Scared)
-                              ? sc(std::sin(static_cast<float>(nowMs) * 0.055f) * 3.5f, faceScale)
+                              ? sc(std::sin(static_cast<float>(nowMs % 114u) / 114.0f * kTwoPi) * 3.5f, faceScale)
                               : 0;
     const int16_t offX = sc(p.pose.eyeOffsetX * 14.0f, faceScale) + jitterX;
     const int16_t offY = sc(p.pose.eyeOffsetY * 10.0f, faceScale);
@@ -646,7 +662,9 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     const uint16_t sparkleCol = 0xFFE0;   // golden-yellow
     const uint16_t lashCol = (p.state == ReactionState::HardBrake || p.state == ReactionState::Scared)
                                  ? pal.alert
-                                 : (p.state == ReactionState::Surprised ? pal.warn : pal.accent);
+                                 : ((p.state == ReactionState::Surprised || p.state == ReactionState::ChimeDriving)
+                                        ? pal.warn
+                                        : pal.accent);
 
     // Eyebrows
     drawAnimeBrow(spr, leftEyeX, browY, -1.0f, p.pose.lidTilt, faceScale, lashCol, pal.bg);
@@ -654,7 +672,7 @@ void drawAnimeFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
 
     const bool happyCrescent = (p.state == ReactionState::Dancing && p.danceVariant == 0u) ||
                                (p.state == ReactionState::Idle && p.mood == IdleMood::Happy &&
-                                !p.pose.blinking && p.pose.lidBottom > 0.15f) ||
+                                !p.pose.blinking && p.pose.lidBottom >= 0.12f) ||
                                (p.pose.lidTop >= 0.85f);
     const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
                              ((nowMs / 480u) % 4u == 2u));
@@ -718,7 +736,7 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
                    const PersonalityOutput& p, const ThemePalette& pal, uint32_t nowMs, bool drawIcons,
                    bool useCustomEye) {
     const int16_t jitterX = (p.state == ReactionState::Scared)
-                              ? sc(std::sin(static_cast<float>(nowMs) * 0.055f) * 3.5f, faceScale)
+                              ? sc(std::sin(static_cast<float>(nowMs % 114u) / 114.0f * kTwoPi) * 3.5f, faceScale)
                               : 0;
     const int16_t offX = sc(p.pose.eyeOffsetX * 16.0f, faceScale) + jitterX;
     const int16_t offY = sc(p.pose.eyeOffsetY * 12.0f, faceScale);
@@ -749,8 +767,6 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
     }
 
     const int16_t pad = scMin1(3.0f, faceScale);
-    const int16_t pillRad = std::max<int16_t>(1, std::min(ew, eh) / 2);
-    const int16_t haloRad = std::max<int16_t>(1, std::min<int16_t>(ew + pad * 2, eh + pad * 2) / 2);
 
     const bool grooveWink = (p.state == ReactionState::Dancing && p.danceVariant == 1u &&
                              ((nowMs / 480u) % 4u == 2u));
@@ -793,7 +809,7 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         spr.fillSmoothRoundRect(left, top, ew, eyeH, curPillRad, coreCol, eyeHalo);
 
         // Top eyelid cutout
-        if (p.pose.lidTop > 0.05f) {
+        if (p.state != ReactionState::Sleepy && p.pose.lidTop > 0.05f) {
             const int16_t coverH = static_cast<int16_t>(std::lround(clampf(p.pose.lidTop, 0.0f, 1.0f) * eyeH));
             spr.fillRect(left - pad - 1, top - pad - 1, ew + pad * 2 + 2, coverH + pad + 1, pal.bg);
         }
@@ -812,8 +828,8 @@ void drawBuddyFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
             }
         }
 
-        // Bottom cheek push-up cutout for happy squint (never on alert states)
-        if (p.pose.lidBottom > 0.08f && !isAlert) {
+        // Bottom cheek push-up cutout for happy squint (never on alert or sleepy states)
+        if (p.state != ReactionState::Sleepy && p.pose.lidBottom > 0.08f && !isAlert) {
             const int16_t pushH = static_cast<int16_t>(std::lround(clampf(p.pose.lidBottom, 0.0f, 0.5f) * eyeH));
             const int16_t maskY = top + eyeH - pushH;
             spr.fillSmoothRoundRect(left - pad - 1, maskY, ew + pad * 2 + 2, pushH + pad + curPillRad + 2,
@@ -964,14 +980,16 @@ void drawDottieFace(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float fac
             grooveWink ? 0.95f : p.pose.lidTop, lidBot, p.pose.lidTilt, false, eyeColor, pal.bg, faceScale);
 
     // Tiny trembling dark pupils when Scared, or golden sparkle stars during Rave dance
-    if (p.state == ReactionState::Scared) {
-        const int16_t pr = scMin1(4.5f, faceScale);
-        spr.fillSmoothCircle(leftEyeX, eyeY, pr, pal.bg, eyeColor);
-        spr.fillSmoothCircle(rightEyeX, eyeY, pr, pal.bg, eyeColor);
-    } else if (p.state == ReactionState::Dancing && p.danceVariant == 2u) {
-        const uint16_t starCol = ((nowMs / 160u) & 1u) ? pal.warn : pal.bg;
-        drawFourPointStar(spr, leftEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
-        drawFourPointStar(spr, rightEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
+    if (p.pose.lidTop < 0.85f) {
+        if (p.state == ReactionState::Scared) {
+            const int16_t pr = scMin1(4.5f, faceScale);
+            spr.fillSmoothCircle(leftEyeX, eyeY, pr, pal.bg, eyeColor);
+            spr.fillSmoothCircle(rightEyeX, eyeY, pr, pal.bg, eyeColor);
+        } else if (p.state == ReactionState::Dancing && p.danceVariant == 2u) {
+            const uint16_t starCol = ((nowMs / 160u) & 1u) ? pal.warn : pal.bg;
+            drawFourPointStar(spr, leftEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
+            drawFourPointStar(spr, rightEyeX, eyeY, scMin1(7.0f, faceScale), scMin1(2.2f, faceScale), starCol);
+        }
     }
 
     // Blush cheeks on happy/dancing/curious states
@@ -1034,7 +1052,8 @@ void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, 
     } else if (p.state == ReactionState::Dancing) {
         if (p.danceVariant == 1u) {
             // Dance 2: Swinging top pendulum arc
-            const int32_t swing = static_cast<int32_t>(std::lround(std::sin(static_cast<float>(nowMs) / 240.0f) * 55.0f));
+            const int32_t swing = static_cast<int32_t>(
+                std::lround(std::sin(static_cast<float>(nowMs % 1508u) / 1508.0f * kTwoPi) * 55.0f));
             const uint32_t cDeg = static_cast<uint32_t>(180 + swing);
             spr.drawSmoothArc(cx, cy, rOut, rIn, cDeg - 36u, cDeg + 36u, pal.accent, pal.bg, true);
         } else if (p.danceVariant == 2u) {
@@ -1089,20 +1108,11 @@ void drawSpeedPill(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
 
 void renderCompanion(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                      const PersonalityOutput& p, const SensorSnapshot& snap,
-                     const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs,
-                     GifPlayer* gifPlayer) {
-    bool gifRendered = false;
-    if (cfg.faceStyle == FaceStyle::CustomGif && gifPlayer != nullptr) {
-        gifRendered = gifPlayer->renderToSprite(spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs,
-                                                cfg.gifPack);
-    }
-
-    if (!gifRendered) {
-        spr.fillSprite(pal.bg);
-        const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
-        drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true,
-                       cfg.theme == ThemeId::Custom);
-    }
+                     const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
+    spr.fillSprite(pal.bg);
+    const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+    drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true,
+                   cfg.theme == ThemeId::Custom);
 
     drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
     drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
@@ -1180,7 +1190,7 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
     const int16_t iconW = static_cast<int16_t>(PixelIcons::kIconWidth * iconScale);
     const int16_t iconY = cy + sc(74.0f, scale);
     if (snap.simActive) {
-        spr.drawCenteredText("SIM", cx, iconY + sc(6.0f, scale), 2, 1, pal.warn, pal.bg);
+        spr.drawCenteredText("SIM", cx, iconY + sc(6.0f, scale), 2, textSize, pal.warn, pal.bg);
     } else {
         const uint16_t gpsCol = snap.gpsFix ? pal.accent : pal.muted;
         PixelIcons::drawIcon1Bit(spr, cx - iconW / 2, iconY, PixelIcons::kIconGpsSat,
@@ -1314,6 +1324,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
             drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
             lastGifSpeedPill_ = pillVisible;
+            lastFrameWasGif_ = true;
             hudCacheValid_ = true;
             lastHudSig_ = hudSig;
             return {0, 0, w, h, true, false};
@@ -1321,7 +1332,8 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
     }
     lastGifSpeedPill_ = false;
 
-    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing;
+    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing || lastFrameWasGif_;
+    lastFrameWasGif_ = false;
 
     if (!needFull) {
         if (cfg.mode == DisplayMode::Speedometer) {
@@ -1351,7 +1363,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
         spr.fillSprite(pal.bg);
         renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
     } else {
-        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, nullptr);
+        renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
     }
 
     hudCacheValid_ = true;

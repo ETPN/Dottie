@@ -36,6 +36,10 @@ bool AutoSleepTracker::update(const SensorSnapshot& snap, uint16_t autoOffMinute
         return false;
     }
 
+    if (screenOff_) {
+        return true;
+    }
+
     const uint32_t timeoutMs = static_cast<uint32_t>(autoOffMinutes) * 60000u;
     screenOff_ = ((nowMs - lastActivityMs_) >= timeoutMs);
     return screenOff_;

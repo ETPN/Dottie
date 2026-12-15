@@ -30,4 +30,5 @@ private:
     bool hudCacheValid_ = false;
     uint32_t lastHudSig_ = 0;
     bool lastGifSpeedPill_ = false;
+    bool lastFrameWasGif_ = false;
 };

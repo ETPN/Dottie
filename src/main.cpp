@@ -83,12 +83,15 @@ void setup() {
 
         gRenderer.drawBootSplash(gDisplay.canvas(), progress, gCfg);
         gDisplay.pushFrame();
-        gBuzzer.update(nowMs, gCfg.buzzerEnabled);
 
         if (elapsed >= kSplashDurationMs) {
+            gBuzzer.update(millis(), gCfg.buzzerEnabled);
             break;
         }
-        delay(16);
+        for (int slice = 0; slice < 3; ++slice) {
+            gBuzzer.update(millis(), gCfg.buzzerEnabled);
+            delay(5);
+        }
     }
 
     gSensors.begin(gCfg);
@@ -104,16 +107,17 @@ void setup() {
 }
 
 void loop() {
+    gPortal.handleClient();
     const uint32_t nowMs = millis();
 
-    gPortal.handleClient();
     if (gPortal.consumeActivity()) {
         gSleep.notifyActivity(nowMs);
     }
     if (gPortal.consumeSimReset()) {
         gPersonality.resetReactionHold();
     }
-    gSensors.update(gCfg, nowMs, gBuzzer.isPlaying());
+    const bool micGated = gCfg.buzzerEnabled && gBuzzer.isPlaying();
+    gSensors.update(gCfg, nowMs, micGated);
 
     uint16_t learnedHz = 0;
     if (gSensors.consumeLearnedChime(learnedHz) && learnedHz >= 750u && learnedHz <= 3500u) {
@@ -158,6 +162,7 @@ void loop() {
         gDisplay.setScreenOff(screenOff, targetBri);
         gLastBrightness = screenOff ? 0 : targetBri;
         if (!screenOff) {
+            gGifPlayer.closeActive();
             gRenderer.invalidateCache();
         }
     } else if (!screenOff && targetBri != gLastBrightness) {
@@ -177,7 +182,7 @@ void loop() {
     }
 
     const PersonalityOutput p = gPersonality.update(snap, gCfg, nowMs);
-    if (p.sound != SoundEvent::None) {
+    if (!screenOff && p.sound != SoundEvent::None) {
         gBuzzer.play(p.sound);
     }
     gBuzzer.update(nowMs, gCfg.buzzerEnabled);

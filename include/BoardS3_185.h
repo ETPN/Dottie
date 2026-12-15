@@ -13,7 +13,8 @@ enum class S3AudioRev : uint8_t {
 };
 
 bool initExpanderAndResetLcd();
-S3AudioRev detectAndInitAudioCodec();
+S3AudioRev detectAudioRev();
+bool initAudioCodec();
 S3AudioRev audioRev();
 void setI2s0Ready(bool ready);
 bool isI2s0Ready();

@@ -333,6 +333,7 @@ void PersonalityEngine::resetReactionHold() {
     chimeHoldActive_ = false;
     chimeHoldStartMs_ = 0u;
     sleepyLatched_ = false;
+    resetStationaryPending_ = true;
 }
 
 PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const DottieConfig& cfg, uint32_t nowMs) {
@@ -348,6 +349,10 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         const uint32_t dtMs = static_cast<uint32_t>(nowMs - lastUpdateMs_);
         dtSec = clampf(static_cast<float>(dtMs) * 0.001f, 0.0f, 0.25f);
         lastUpdateMs_ = nowMs;
+    }
+    if (resetStationaryPending_) {
+        stationarySinceMs_ = nowMs;
+        resetStationaryPending_ = false;
     }
 
     const float lonG = finiteOrZero(snap.lonG);
@@ -389,8 +394,13 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
             heldState_ = instantHighG;
             holdStartMs_ = nowMs;
         } else if (static_cast<uint32_t>(nowMs - holdStartMs_) >= kReactionHoldMs) {
-            holdActive_ = false;
-            heldState_ = ReactionState::Idle;
+            if (isHighGState(instantHighG)) {
+                heldState_ = instantHighG;
+                holdStartMs_ = nowMs;
+            } else {
+                holdActive_ = false;
+                heldState_ = ReactionState::Idle;
+            }
         }
     } else if (isHighGState(instantHighG)) {
         holdActive_ = true;
@@ -446,6 +456,7 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
 
     const bool chimeDriving = (snap.gpsFix && speedKmh >= 8.0f);
     if (chimeTrigger) {
+        surprisedHoldActive_ = false;
         chimeHoldActive_ = true;
         chimeHoldState_ = chimeDriving ? ReactionState::ChimeDriving : ReactionState::ChimeParked;
         chimeHoldStartMs_ = nowMs;
@@ -464,10 +475,10 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
 
     if (holdActive_) {
         activeState = heldState_;
-    } else if (surprisedHoldActive_) {
-        activeState = ReactionState::Surprised;
     } else if (chimeHoldActive_) {
         activeState = chimeHoldState_;
+    } else if (surprisedHoldActive_) {
+        activeState = ReactionState::Surprised;
     } else if (isDancing) {
         activeState = ReactionState::Dancing;
     } else if (snap.gpsFix && speedKmh >= highwayThresh) {

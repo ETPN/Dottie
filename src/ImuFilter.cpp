@@ -54,31 +54,56 @@ void ImuFilter::setCalibration(float baseX, float baseY, float baseZ) {
 
     const Vec3 up = normalize3(base);
 
-    // Project sensor +X onto the plane perpendicular to resting gravity
-    const Vec3 xAxis{1.0f, 0.0f, 0.0f};
-    const float xDotUp = dot3(xAxis, up);
-    Vec3 projX{
-        xAxis.x - xDotUp * up.x,
-        xAxis.y - xDotUp * up.y,
-        xAxis.z - xDotUp * up.z,
-    };
-
+    // Project sensor axis onto the plane perpendicular to resting gravity
     Vec3 fwd{};
     Vec3 lat{};
-    if (norm3(projX) >= 1e-4f) {
-        fwd = normalize3(projX);
-        lat = normalize3(cross3(up, fwd));
-    } else {
-        // Sensor +X is nearly vertical: project +Y to define lateral, then fwd = lat x up
-        const Vec3 yAxis{0.0f, 1.0f, 0.0f};
-        const float yDotUp = dot3(yAxis, up);
-        Vec3 projY{
-            yAxis.x - yDotUp * up.x,
-            yAxis.y - yDotUp * up.y,
-            yAxis.z - yDotUp * up.z,
+    if (std::fabs(up.y) > std::fabs(up.z) && std::fabs(up.y) > std::fabs(up.x)) {
+        // Upright dash mount: project sensor +Z onto horizontal plane as forward
+        const Vec3 zAxis{0.0f, 0.0f, 1.0f};
+        const float zDotUp = dot3(zAxis, up);
+        Vec3 projZ{
+            zAxis.x - zDotUp * up.x,
+            zAxis.y - zDotUp * up.y,
+            zAxis.z - zDotUp * up.z,
         };
-        lat = normalize3(projY);
-        fwd = normalize3(cross3(lat, up));
+        if (norm3(projZ) >= 1e-4f) {
+            fwd = normalize3(projZ);
+            lat = normalize3(cross3(up, fwd));
+        } else {
+            const Vec3 xAxis{1.0f, 0.0f, 0.0f};
+            const float xDotUp = dot3(xAxis, up);
+            Vec3 projX{
+                xAxis.x - xDotUp * up.x,
+                xAxis.y - xDotUp * up.y,
+                xAxis.z - xDotUp * up.z,
+            };
+            lat = normalize3(projX);
+            fwd = normalize3(cross3(lat, up));
+        }
+    } else {
+        const Vec3 xAxis{1.0f, 0.0f, 0.0f};
+        const float xDotUp = dot3(xAxis, up);
+        Vec3 projX{
+            xAxis.x - xDotUp * up.x,
+            xAxis.y - xDotUp * up.y,
+            xAxis.z - xDotUp * up.z,
+        };
+
+        if (norm3(projX) >= 1e-4f) {
+            fwd = normalize3(projX);
+            lat = normalize3(cross3(up, fwd));
+        } else {
+            // Sensor +X is nearly vertical: project +Y to define lateral, then fwd = lat x up
+            const Vec3 yAxis{0.0f, 1.0f, 0.0f};
+            const float yDotUp = dot3(yAxis, up);
+            Vec3 projY{
+                yAxis.x - yDotUp * up.x,
+                yAxis.y - yDotUp * up.y,
+                yAxis.z - yDotUp * up.z,
+            };
+            lat = normalize3(projY);
+            fwd = normalize3(cross3(lat, up));
+        }
     }
 
     fwdX_ = fwd.x;

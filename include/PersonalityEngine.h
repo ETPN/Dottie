@@ -86,6 +86,7 @@ private:
 
     uint32_t stationarySinceMs_ = 0;
     bool sleepyLatched_ = false;
+    bool resetStationaryPending_ = false;
     uint32_t moodStartMs_ = 0;
 
     bool blinking_ = false;

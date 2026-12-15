@@ -93,7 +93,7 @@ public:
         (void)bg;
         if (!gfx_) return;
         const float r = std::max(0.5f, stroke * 0.5f);
-        const int16_t capR = static_cast<int16_t>(std::lround(r));
+        const int16_t capR = static_cast<int16_t>(std::floor(r));
         const float dx = x1 - x0;
         const float dy = y1 - y0;
         const float len = std::sqrt(dx * dx + dy * dy);

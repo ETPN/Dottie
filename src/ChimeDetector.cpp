@@ -142,7 +142,7 @@ ChimeResult ChimeDetector::processBlock(const uint16_t* samples,
     }
 
     if (learning_) {
-        bool finishLearn = (static_cast<uint32_t>(nowMs - learnStartMs_) >= kLearnWindowMs);
+        bool finishLearn = (static_cast<int32_t>(nowMs - learnStartMs_) >= static_cast<int32_t>(kLearnWindowMs));
         if (toneMatched) {
             if (learnVotes_[matchedBin] < 255u) {
                 ++learnVotes_[matchedBin];

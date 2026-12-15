@@ -11,6 +11,7 @@
 #undef TFT_RST
 #else
 #include <algorithm>
+#include <cstring>
 #include <driver/i2s.h>
 #include "BoardS3_185.h"
 #endif
@@ -85,7 +86,7 @@ void SensorHub::begin(const DottieConfig& cfg) {
     stablePressed_ = pressed;
     lastDebounceMs_ = millis();
     pressStartMs_ = lastDebounceMs_;
-    longPressFired_ = false;
+    longPressFired_ = pressed;
     pendingSingleClick_ = false;
 }
 
@@ -98,7 +99,7 @@ void SensorHub::update(const DottieConfig& cfg, uint32_t nowMs, bool speakerActi
     }
     const bool micGated = micGateActive_ && static_cast<int32_t>(nowMs - micGateUntilMs_) < 0;
 
-    updateImu(cfg);
+    updateImu(cfg, nowMs);
     updateMic(cfg, nowMs, micGated);
     updateGps();
 
@@ -371,7 +372,7 @@ bool SensorHub::readRawImu(float& xG, float& yG, float& zG) {
 }
 
 void SensorHub::initS3Mic() {
-    const BoardS3::S3AudioRev rev = BoardS3::detectAndInitAudioCodec();
+    const BoardS3::S3AudioRev rev = BoardS3::detectAudioRev();
     if (rev == BoardS3::S3AudioRev::V2_ES8311) {
         // V2 shares full-duplex I2S_NUM_0 initialized by BuzzerAudio::begin()
         s3MicPort_ = I2S_NUM_0;
@@ -414,12 +415,25 @@ void SensorHub::initS3Mic() {
 }
 #endif
 
-void SensorHub::updateImu(const DottieConfig& cfg) {
+void SensorHub::updateImu(const DottieConfig& cfg, uint32_t nowMs) {
     if (!baseSnap_.imuPresent) {
         baseSnap_.lonG = 0.0f;
         baseSnap_.latG = 0.0f;
+        if (static_cast<uint32_t>(nowMs - lastImuProbeMs_) >= 5000u) {
+            lastImuProbeMs_ = nowMs;
+            baseSnap_.imuPresent = probeImu();
+            if (baseSnap_.imuPresent) {
+                imuFailCount_ = 0;
+                lastImuMs_ = nowMs;
+            }
+        }
         return;
     }
+
+    if (static_cast<uint32_t>(nowMs - lastImuMs_) < 16u) {
+        return;
+    }
+    lastImuMs_ = nowMs;
 
     float xG = 0.0f;
     float yG = 0.0f;
@@ -432,6 +446,7 @@ void SensorHub::updateImu(const DottieConfig& cfg) {
     } else {
         if (++imuFailCount_ >= 10) {
             baseSnap_.imuPresent = false;
+            lastImuProbeMs_ = nowMs;
             baseSnap_.lonG = 0.0f;
             baseSnap_.latG = 0.0f;
         }
@@ -440,6 +455,20 @@ void SensorHub::updateImu(const DottieConfig& cfg) {
 
 void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated) {
     if (micGated) {
+#ifdef DOTTIE_BOARD_S3_185
+        if (s3MicReady_) {
+            int16_t discardBuf[kMicSampleCount * 2];
+            const bool stereoRx = (s3MicPort_ == I2S_NUM_0);
+            const size_t reqBytes = kMicSampleCount * (stereoRx ? 2u : 1u) * sizeof(int16_t);
+            for (int iter = 0; iter < 16; ++iter) {
+                size_t bytesRead = 0;
+                if (i2s_read(static_cast<i2s_port_t>(s3MicPort_), discardBuf, reqBytes, &bytesRead, 0) != ESP_OK ||
+                    bytesRead == 0) {
+                    break;
+                }
+            }
+        }
+#endif
         baseSnap_.micLevel = 0.0f;
         baseSnap_.beatDetected = false;
         baseSnap_.chimeActive = false;
@@ -474,10 +503,9 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
     }
 
     const uint32_t avg = sum / static_cast<uint32_t>(kMicSampleCount);
-    const uint16_t span = (maxVal > minVal) ? (maxVal - minVal) : 0;
 
-    // Detect valid mid-rail electret bias with hysteresis; ignore floating/railed pins near 0 or 4095
-    const bool validBias = (avg >= 1050u && avg <= 3050u && span < 3500u && minVal > 10u && maxVal < 4085u);
+    // Detect valid mid-rail electret bias with hysteresis; allow loud clipping peaks without false disconnect
+    const bool validBias = (avg >= 1050u && avg <= 3050u);
     if (validBias) {
         micInvalidCount_ = 0;
         if (micValidCount_ < 8) {
@@ -515,6 +543,9 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
         baseSnap_.musicActive = false;
         baseSnap_.chimeActive = false;
         baseSnap_.chimeFreqHz = 0;
+        if (chimeDetector_.isLearning()) {
+            chimeDetector_.processBlock(nullptr, 0, 0.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+        }
     }
 #else
     if (!s3MicReady_) {
@@ -522,22 +553,41 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
         baseSnap_.micLevel = 0.0f;
         baseSnap_.beatDetected = false;
         baseSnap_.musicActive = false;
+        baseSnap_.chimeActive = false;
+        baseSnap_.chimeFreqHz = 0;
+        if (chimeDetector_.isLearning()) {
+            chimeDetector_.processBlock(nullptr, 0, 0.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+        }
         return;
     }
 
     int16_t rawPcm[kMicSampleCount * 2];
+    int16_t latestPcm[kMicSampleCount * 2];
     const bool stereoRx = (s3MicPort_ == I2S_NUM_0);
     const size_t reqBytes = kMicSampleCount * (stereoRx ? 2u : 1u) * sizeof(int16_t);
-    size_t bytesRead = 0;
-    if (i2s_read(static_cast<i2s_port_t>(s3MicPort_), rawPcm, reqBytes, &bytesRead, 0) != ESP_OK ||
-        bytesRead < sizeof(int16_t) * 16) {
+    size_t latestBytes = 0;
+    for (int iter = 0; iter < 16; ++iter) {
+        size_t bytesRead = 0;
+        if (i2s_read(static_cast<i2s_port_t>(s3MicPort_), rawPcm, reqBytes, &bytesRead, 0) != ESP_OK ||
+            bytesRead == 0) {
+            break;
+        }
+        if (bytesRead >= sizeof(int16_t) * 16) {
+            std::memcpy(latestPcm, rawPcm, bytesRead);
+            latestBytes = bytesRead;
+        }
+    }
+    if (latestBytes < sizeof(int16_t) * 16) {
+        if (chimeDetector_.isLearning()) {
+            chimeDetector_.processBlock(nullptr, 0, 0.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+        }
         return;
     }
 
     const size_t step = stereoRx ? 2u : 1u;
-    const size_t count = std::min<size_t>(kMicSampleCount, bytesRead / (sizeof(int16_t) * step));
+    const size_t count = std::min<size_t>(kMicSampleCount, latestBytes / (sizeof(int16_t) * step));
     for (size_t i = 0; i < count; ++i) {
-        const int32_t mapped = (static_cast<int32_t>(rawPcm[i * step]) >> 4) + 2048;
+        const int32_t mapped = (static_cast<int32_t>(latestPcm[i * step]) >> 4) + 2048;
         samples[i] = static_cast<uint16_t>(std::max<int32_t>(0, std::min<int32_t>(4095, mapped)));
     }
     baseSnap_.micPresent = true;
@@ -566,7 +616,9 @@ void SensorHub::updateGps() {
 
     baseSnap_.gpsPresent = (gps_.charsProcessed() > 16 || gps_.passedChecksum() > 0);
     baseSnap_.gpsFix = gps_.location.isValid() && gps_.location.age() < 5000;
-    baseSnap_.gpsSats = gps_.satellites.isValid() ? static_cast<uint8_t>(gps_.satellites.value()) : 0;
+    baseSnap_.gpsSats = (gps_.satellites.isValid() && gps_.satellites.age() < 5000)
+                            ? static_cast<uint8_t>(gps_.satellites.value())
+                            : 0;
     baseSnap_.speedKmh = (gps_.speed.isValid() && gps_.speed.age() < 5000)
                              ? static_cast<float>(gps_.speed.kmph())
                              : 0.0f;

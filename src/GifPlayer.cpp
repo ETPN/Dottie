@@ -36,11 +36,16 @@ struct GifDrawContext {
     DottieCanvas* spr;
     uint16_t bgColor;
     int16_t canvasH;
+    bool curDispose2;
+    int16_t curX;
+    int16_t curY;
+    int16_t curW;
+    int16_t curH;
 };
 
 fs::File* gActiveFile = nullptr;
 fs::FS* gActiveFs = nullptr;
-GifDrawContext gDrawCtx{nullptr, 0, 240};
+GifDrawContext gDrawCtx{nullptr, 0, 240, false, 0, 0, 0, 0};
 
 void* gifOpenFile(const char* filename, int32_t* pFileSize) {
     if (gActiveFile == nullptr || gActiveFs == nullptr) {
@@ -111,7 +116,14 @@ void gifDrawCallback(GIFDRAW* pDraw) {
 
     const bool hasTrans = (pDraw->ucHasTransparency != 0);
     const uint8_t transIdx = pDraw->ucTransparent;
-    const bool restoreBg = (pDraw->ucDisposalMethod == 2);
+
+    if (pDraw->y == 0) {
+        gDrawCtx.curDispose2 = (pDraw->ucDisposalMethod == 2);
+        gDrawCtx.curX = originX + static_cast<int16_t>(pDraw->iX) * scale;
+        gDrawCtx.curY = originY + static_cast<int16_t>(pDraw->iY) * scale;
+        gDrawCtx.curW = static_cast<int16_t>(pDraw->iWidth) * scale;
+        gDrawCtx.curH = static_cast<int16_t>(pDraw->iHeight) * scale;
+    }
 
     for (int i = 0; i < pDraw->iWidth; ++i) {
         const int16_t dx = originX + (pDraw->iX + i) * scale;
@@ -120,14 +132,7 @@ void gifDrawCallback(GIFDRAW* pDraw) {
         }
         const uint8_t idx = pDraw->pPixels[i];
         if (hasTrans && idx == transIdx) {
-            if (!restoreBg) {
-                continue;
-            }
-            if (scale == 1) {
-                spr->drawPixel(dx, dy, gDrawCtx.bgColor);
-            } else {
-                spr->fillRect(dx, dy, scale, scale, gDrawCtx.bgColor);
-            }
+            continue;
         } else {
             const uint16_t color = pDraw->pPalette[idx];
             if (scale == 1) {
@@ -212,14 +217,42 @@ void GifPlayer::closeActive() {
     if (file_) {
         file_.close();
     }
+    loopPending_ = false;
+    prevDispose2_ = false;
+    prevDispX_ = 0;
+    prevDispY_ = 0;
+    prevDispW_ = 0;
+    prevDispH_ = 0;
     activePath_[0] = '\0';
+    cachedValid_ = false;
+    cachedMissing_ = false;
+    cachedPack_[0] = '\0';
+    cachedSlot_[0] = '\0';
+    cachedPath_[0] = '\0';
 }
 
 bool GifPlayer::openPath(const char* path) {
-    closeActive();
+    if (activeOpen_) {
+        gif_.close();
+        activeOpen_ = false;
+    }
+    if (file_) {
+        file_.close();
+    }
+    loopPending_ = false;
+    prevDispose2_ = false;
+    prevDispX_ = 0;
+    prevDispY_ = 0;
+    prevDispW_ = 0;
+    prevDispH_ = 0;
+    activePath_[0] = '\0';
+
     gActiveFile = &file_;
     gActiveFs = activeFs_;
     if (gActiveFs == nullptr || !gif_.open(path, gifOpenFile, gifCloseFile, gifReadFile, gifSeekFile, gifDrawCallback)) {
+        if (file_) {
+            file_.close();
+        }
         return false;
     }
     std::strncpy(activePath_, path, sizeof(activePath_) - 1);
@@ -233,69 +266,125 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
     if (outFrameDrawn != nullptr) {
         *outFrameDrawn = false;
     }
-    if (!fsReady_ || activeFs_ == nullptr) {
+    if (!fsReady_ || activeFs_ == nullptr || primarySlot == nullptr) {
         return false;
     }
 
     char targetPath[64]{};
-    char candidate[64];
-    const bool hasPack = (activePack != nullptr && GifSlot::isValidPackId(activePack));
-
-    if (hasPack) {
-        GifSlot::formatPackGifPath(activePack, primarySlot, candidate, sizeof(candidate));
-        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
-            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-        } else {
-            GifSlot::formatPackGifPath(activePack, "idle", candidate, sizeof(candidate));
-            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
-                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-            }
-        }
-    }
-
-    if (targetPath[0] == '\0') {
-        GifSlot::formatGifPath(primarySlot, candidate, sizeof(candidate));
-        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
-            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-        } else if (sdPresent_ && GifSlot::isValidSlotName(primarySlot)) {
-            std::snprintf(candidate, sizeof(candidate), "/%s.gif", primarySlot);
-            if (activeFs_->exists(candidate)) {
-                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-            }
-        }
-    }
-
-    if (targetPath[0] == '\0') {
-        GifSlot::formatGifPath("idle", candidate, sizeof(candidate));
-        if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
-            std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-        } else if (sdPresent_ && activeFs_->exists("/idle.gif")) {
-            std::strncpy(targetPath, "/idle.gif", sizeof(targetPath) - 1);
-        } else {
-            closeActive();
+    const char* safePack = (activePack != nullptr && GifSlot::isValidPackId(activePack)) ? activePack : "";
+    const bool cacheHit = cachedValid_ &&
+                          (std::strcmp(cachedPack_, safePack) == 0) &&
+                          (std::strcmp(cachedSlot_, primarySlot) == 0);
+    if (cacheHit) {
+        if (cachedMissing_) {
             return false;
         }
+        std::strncpy(targetPath, cachedPath_, sizeof(targetPath) - 1);
+        targetPath[sizeof(targetPath) - 1] = '\0';
+    } else {
+        char candidate[64];
+        if (safePack[0] != '\0') {
+            GifSlot::formatPackGifPath(safePack, primarySlot, candidate, sizeof(candidate));
+            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            } else {
+                GifSlot::formatPackGifPath(safePack, "idle", candidate, sizeof(candidate));
+                if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                    std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+                }
+            }
+        }
+
+        if (targetPath[0] == '\0') {
+            GifSlot::formatGifPath(primarySlot, candidate, sizeof(candidate));
+            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            } else if (sdPresent_ && GifSlot::isValidSlotName(primarySlot)) {
+                std::snprintf(candidate, sizeof(candidate), "/%s.gif", primarySlot);
+                if (activeFs_->exists(candidate)) {
+                    std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+                }
+            }
+        }
+
+        if (targetPath[0] == '\0') {
+            GifSlot::formatGifPath("idle", candidate, sizeof(candidate));
+            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            } else if (sdPresent_ && activeFs_->exists("/idle.gif")) {
+                std::strncpy(targetPath, "/idle.gif", sizeof(targetPath) - 1);
+            }
+        }
+
+        std::strncpy(cachedPack_, safePack, sizeof(cachedPack_) - 1);
+        cachedPack_[sizeof(cachedPack_) - 1] = '\0';
+        std::strncpy(cachedSlot_, primarySlot, sizeof(cachedSlot_) - 1);
+        cachedSlot_[sizeof(cachedSlot_) - 1] = '\0';
+        cachedValid_ = true;
+        if (targetPath[0] == '\0') {
+            cachedMissing_ = true;
+            cachedPath_[0] = '\0';
+            if (activeOpen_) {
+                gif_.close();
+                activeOpen_ = false;
+            }
+            if (file_) {
+                file_.close();
+            }
+            activePath_[0] = '\0';
+            return false;
+        }
+        cachedMissing_ = false;
+        std::strncpy(cachedPath_, targetPath, sizeof(cachedPath_) - 1);
+        cachedPath_[sizeof(cachedPath_) - 1] = '\0';
     }
 
     const bool switching = !activeOpen_ || (std::strcmp(activePath_, targetPath) != 0);
     if (switching) {
-        spr.fillSprite(bgColor);
         if (!openPath(targetPath)) {
             return false;
         }
+        spr.fillSprite(bgColor);
     } else if (static_cast<uint32_t>(nowMs - lastFrameMs_) < nextDelayMs_) {
         return true;
+    }
+
+    if (loopPending_) {
+        gif_.reset();
+        loopPending_ = false;
+        prevDispose2_ = false;
+        spr.fillSprite(bgColor);
+    } else if (prevDispose2_ && prevDispW_ > 0 && prevDispH_ > 0) {
+        spr.fillRect(prevDispX_, prevDispY_, prevDispW_, prevDispH_, bgColor);
+        prevDispose2_ = false;
     }
 
     gDrawCtx.spr = &spr;
     gDrawCtx.bgColor = bgColor;
     gDrawCtx.canvasH = static_cast<int16_t>(gif_.getCanvasHeight());
+    gDrawCtx.curDispose2 = false;
+    gDrawCtx.curX = 0;
+    gDrawCtx.curY = 0;
+    gDrawCtx.curW = 0;
+    gDrawCtx.curH = 0;
 
     int delayMs = 60;
     int rc = gif_.playFrame(false, &delayMs);
     if (rc == 0) {
-        gif_.reset();
-        rc = gif_.playFrame(false, &delayMs);
+        if (gif_.getLastError() == GIF_SUCCESS) {
+            loopPending_ = true;
+        } else {
+            gif_.reset();
+            spr.fillSprite(bgColor);
+            rc = gif_.playFrame(false, &delayMs);
+            if (rc == 0 && gif_.getLastError() == GIF_SUCCESS) {
+                loopPending_ = true;
+            } else if (rc <= 0) {
+                gDrawCtx.spr = nullptr;
+                closeActive();
+                return false;
+            }
+        }
     }
     gDrawCtx.spr = nullptr;
 
@@ -303,6 +392,12 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
         closeActive();
         return false;
     }
+
+    prevDispose2_ = gDrawCtx.curDispose2;
+    prevDispX_ = gDrawCtx.curX;
+    prevDispY_ = gDrawCtx.curY;
+    prevDispW_ = gDrawCtx.curW;
+    prevDispH_ = gDrawCtx.curH;
 
     if (delayMs < 20) {
         delayMs = 20;
