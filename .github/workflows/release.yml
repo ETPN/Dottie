@@ -21,7 +21,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install PlatformIO
-        run: pip install --upgrade platformio
+        run: pip install --upgrade "platformio>=6.1,<7"
 
       - name: Run Native Unit Tests
         run: pio test -e native
@@ -36,8 +36,9 @@ jobs:
         shell: python {0}
         env:
           GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF: ${{ github.ref }}
         run: |
-          import json, os, re, shutil
+          import hashlib, json, os, re, shutil, sys
 
           os.makedirs('dist', exist_ok=True)
           shutil.copy2('.pio/build/esp32dev/firmware.bin', 'dist/dottie-esp32dev.bin')
@@ -47,25 +48,45 @@ jobs:
               m = re.search(r'kFirmwareVersion\s*=\s*"([^"]+)"', f.read())
           app_ver = m.group(1) if m else '0.5.0'
           ref = os.environ.get('GITHUB_REF_NAME', '')
+          full_ref = os.environ.get('GITHUB_REF', '')
+          if full_ref.startswith('refs/tags/v') and ref != f'v{app_ver}':
+              print(f'ERROR: tag {ref} does not match AppVersion::kFirmwareVersion v{app_ver}', file=sys.stderr)
+              sys.exit(1)
           ver = ref.lstrip('v') if ref.startswith('v') else app_ver
 
-          base = 'https://github.com/ETPN/Dottie/releases/latest/download'
+          def md5_hex(path):
+              h = hashlib.md5()
+              with open(path, 'rb') as fp:
+                  for chunk in iter(lambda: fp.read(8192), b''):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          base = f'https://github.com/ETPN/Dottie/releases/download/v{ver}'
           manifest = {
               'version': ver,
               'notes': f'Dottie v{ver} firmware release',
               'targets': {
                   'esp32dev': {
                       'url': f'{base}/dottie-esp32dev.bin',
-                      'size': os.path.getsize('dist/dottie-esp32dev.bin')
+                      'size': os.path.getsize('dist/dottie-esp32dev.bin'),
+                      'md5': md5_hex('dist/dottie-esp32dev.bin')
                   },
                   'esp32s3_185': {
                       'url': f'{base}/dottie-esp32s3_185.bin',
-                      'size': os.path.getsize('dist/dottie-esp32s3_185.bin')
+                      'size': os.path.getsize('dist/dottie-esp32s3_185.bin'),
+                      'md5': md5_hex('dist/dottie-esp32s3_185.bin')
                   }
               }
           }
           with open('dist/manifest.json', 'w', encoding='utf-8') as f:
               json.dump(manifest, f, indent=2)
+
+      - name: Upload Build Artifact (manual dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dottie-firmware-dist
+          path: dist/
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')

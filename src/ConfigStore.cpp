@@ -79,46 +79,57 @@ bool ConfigStore::save(const DottieConfig& cfg) {
         return false;
     }
 
-    prefs.putString("apSsid", clean.apSsid);
-    prefs.putString("apPass", clean.apPass);
-    prefs.putString("staSsid", clean.staSsid);
-    prefs.putString("staPass", clean.staPass);
-    prefs.putString("otaUrl", clean.otaCheckUrl);
+    bool ok = true;
+    auto putStr = [&](const char* key, const char* val) {
+        if (val == nullptr || val[0] == '\0') {
+            prefs.putString(key, "");
+            return;
+        }
+        if (prefs.putString(key, val) == 0u) {
+            ok = false;
+        }
+    };
 
-    prefs.putUChar("mode", static_cast<uint8_t>(clean.mode));
-    prefs.putUChar("dimMode", static_cast<uint8_t>(clean.dimMode));
-    prefs.putBool("manNight", clean.manualNight);
-    prefs.putUChar("dayBri", clean.dayBrightness);
-    prefs.putUChar("nightBri", clean.nightBrightness);
-    prefs.putUChar("theme", static_cast<uint8_t>(clean.theme));
-    prefs.putUInt("cusAcc", clean.customAccentRgb);
-    prefs.putUInt("cusEye", clean.customEyeRgb);
-    prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle));
-    prefs.putString("gifPack", clean.gifPack);
-    prefs.putUChar("rot", clean.rotation);
-    prefs.putUShort("autoOff", clean.autoOffMinutes);
+    putStr("apSsid", clean.apSsid);
+    putStr("apPass", clean.apPass);
+    putStr("staSsid", clean.staSsid);
+    putStr("staPass", clean.staPass);
+    putStr("otaUrl", clean.otaCheckUrl);
 
-    prefs.putFloat("brkThr", clean.brakeThresholdG);
-    prefs.putFloat("accThr", clean.accelThresholdG);
-    prefs.putFloat("crnThr", clean.cornerThresholdG);
-    prefs.putBool("flipLon", clean.flipLon);
-    prefs.putBool("flipLat", clean.flipLat);
-    prefs.putFloat("calX", clean.calBaseX);
-    prefs.putFloat("calY", clean.calBaseY);
-    prefs.putFloat("calZ", clean.calBaseZ);
+    ok &= (prefs.putUChar("mode", static_cast<uint8_t>(clean.mode)) > 0u);
+    ok &= (prefs.putUChar("dimMode", static_cast<uint8_t>(clean.dimMode)) > 0u);
+    ok &= (prefs.putBool("manNight", clean.manualNight) > 0u);
+    ok &= (prefs.putUChar("dayBri", clean.dayBrightness) > 0u);
+    ok &= (prefs.putUChar("nightBri", clean.nightBrightness) > 0u);
+    ok &= (prefs.putUChar("theme", static_cast<uint8_t>(clean.theme)) > 0u);
+    ok &= (prefs.putUInt("cusAcc", clean.customAccentRgb) > 0u);
+    ok &= (prefs.putUInt("cusEye", clean.customEyeRgb) > 0u);
+    ok &= (prefs.putUChar("faceSty", static_cast<uint8_t>(clean.faceStyle)) > 0u);
+    putStr("gifPack", clean.gifPack);
+    ok &= (prefs.putUChar("rot", clean.rotation) > 0u);
+    ok &= (prefs.putUShort("autoOff", clean.autoOffMinutes) > 0u);
 
-    prefs.putBool("danceEn", clean.danceEnabled);
-    prefs.putUChar("danceSty", static_cast<uint8_t>(clean.danceStyle));
-    prefs.putFloat("micSens", clean.micSensitivity);
-    prefs.putBool("chimeEn", clean.chimeEnabled);
-    prefs.putUShort("chimeHz", clean.chimeFreqHz);
+    ok &= (prefs.putFloat("brkThr", clean.brakeThresholdG) > 0u);
+    ok &= (prefs.putFloat("accThr", clean.accelThresholdG) > 0u);
+    ok &= (prefs.putFloat("crnThr", clean.cornerThresholdG) > 0u);
+    ok &= (prefs.putBool("flipLon", clean.flipLon) > 0u);
+    ok &= (prefs.putBool("flipLat", clean.flipLat) > 0u);
+    ok &= (prefs.putFloat("calX", clean.calBaseX) > 0u);
+    ok &= (prefs.putFloat("calY", clean.calBaseY) > 0u);
+    ok &= (prefs.putFloat("calZ", clean.calBaseZ) > 0u);
 
-    prefs.putUChar("spdUnit", static_cast<uint8_t>(clean.speedUnit));
-    prefs.putFloat("hwyThr", clean.highwayThresholdKmh);
-    prefs.putBool("buzEn", clean.buzzerEnabled);
+    ok &= (prefs.putBool("danceEn", clean.danceEnabled) > 0u);
+    ok &= (prefs.putUChar("danceSty", static_cast<uint8_t>(clean.danceStyle)) > 0u);
+    ok &= (prefs.putFloat("micSens", clean.micSensitivity) > 0u);
+    ok &= (prefs.putBool("chimeEn", clean.chimeEnabled) > 0u);
+    ok &= (prefs.putUShort("chimeHz", clean.chimeFreqHz) > 0u);
+
+    ok &= (prefs.putUChar("spdUnit", static_cast<uint8_t>(clean.speedUnit)) > 0u);
+    ok &= (prefs.putFloat("hwyThr", clean.highwayThresholdKmh) > 0u);
+    ok &= (prefs.putBool("buzEn", clean.buzzerEnabled) > 0u);
 
     prefs.end();
-    return true;
+    return ok;
 }
 
 void ConfigStore::resetDefaults(DottieConfig& cfg) {

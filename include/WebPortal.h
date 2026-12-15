@@ -2,6 +2,7 @@
 
 #include <FS.h>
 #include <WebServer.h>
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -44,6 +45,7 @@ private:
     void handlePacksDelete();
     void applyStaConnection();
     void restartMdns();
+    bool isAllowedMutationRequest(bool requireJson);
     void sendJson(int code, const String& body);
     void sendJson(int code, const char* body);
 
@@ -63,21 +65,30 @@ private:
     bool runtimeScreenOff_ = false;
     bool activityFlag_ = false;
     bool simResetFlag_ = false;
-    volatile bool mdnsReinitPending_ = false;
+    std::atomic<bool> mdnsReinitPending_{false};
     uint32_t lastStaIpRaw_ = 0u;
+    bool staReconnectPending_ = false;
+    uint32_t staReconnectAtMs_ = 0;
 
-    bool otaMagicChecked_ = false;
+    bool otaHeaderChecked_ = false;
+    uint8_t otaHeader_[16]{};
+    size_t otaHeaderLen_ = 0;
     bool otaStarted_ = false;
     bool otaSuccess_ = false;
     std::string otaError_;
     std::string remoteOtaUrl_;
     std::string remoteOtaVersion_;
+    char remoteOtaMd5_[33]{};
+    size_t remoteOtaSize_ = 0;
 
     bool pendingReboot_ = false;
     uint32_t rebootAtMs_ = 0;
 
     fs::File gifUploadFile_;
     char gifUploadSlot_[16]{};
+    uint8_t gifHeader_[6]{};
+    size_t gifHeaderLen_ = 0;
+    size_t gifUploadSize_ = 0;
     bool gifUploadValid_ = false;
     bool gifUploadSuccess_ = false;
     std::string gifUploadError_;

@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <cstring>
+#include <memory>
 
 #ifdef DOTTIE_BOARD_S3_185
 #include "BoardS3_185.h"
@@ -16,9 +17,18 @@
 #include "AppVersion.h"
 #include "GifSlot.h"
 #include "OtaManifest.h"
+#include "RootCaBundle.h"
 #include "WebUiHtml.h"
 
 namespace {
+
+#ifdef DOTTIE_BOARD_S3_185
+constexpr uint16_t kExpectedChipId = 0x0009u;
+#else
+constexpr uint16_t kExpectedChipId = 0x0000u;
+#endif
+constexpr size_t kMaxGifUploadBytes = 153600u;
+constexpr size_t kMaxJsonFetchBytes = 16384u;
 
 void copyJsonString(JsonVariantConst src, char* dst, size_t dstSize) {
     if (dstSize == 0 || src.isNull()) {
@@ -33,16 +43,71 @@ void copyJsonString(JsonVariantConst src, char* dst, size_t dstSize) {
 }
 
 bool openHttpsGet(WiFiClientSecure& tlsClient, HTTPClient& http, const char* url, uint16_t timeoutMs) {
-    if (!OtaManifest::isSafeHttpUrl(url)) {
+    if (!OtaManifest::isSafeHttpsUrl(url)) {
         return false;
     }
     http.setTimeout(timeoutMs);
     http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    if (std::strncmp(url, "https://", 8) == 0) {
-        tlsClient.setInsecure();
-        return http.begin(tlsClient, url);
+    tlsClient.setCACert(kTrustedRootCaPem);
+    return http.begin(tlsClient, url);
+}
+
+bool readBoundedResponse(HTTPClient& http, String& out, size_t maxBytes = kMaxJsonFetchBytes) {
+    out = "";
+    WiFiClient* stream = http.getStreamPtr();
+    if (stream == nullptr) {
+        return false;
     }
-    return http.begin(url);
+    const int contentLen = http.getSize();
+    if (contentLen > static_cast<int>(maxBytes)) {
+        return false;
+    }
+    out.reserve(contentLen > 0 ? static_cast<size_t>(contentLen) : 2048u);
+    int remaining = contentLen;
+    uint8_t buf[512];
+    uint32_t lastDataMs = millis();
+    while ((http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
+        const size_t avail = static_cast<size_t>(stream->available());
+        if (avail > 0u) {
+            const size_t toRead = std::min(avail, sizeof(buf));
+            const int n = stream->readBytes(buf, toRead);
+            if (n > 0) {
+                lastDataMs = millis();
+                if (out.length() + static_cast<size_t>(n) > maxBytes) {
+                    return false;
+                }
+                out.concat(reinterpret_cast<const char*>(buf), static_cast<unsigned int>(n));
+                if (remaining > 0) {
+                    remaining -= n;
+                }
+                yield();
+            }
+        } else {
+            if (static_cast<uint32_t>(millis() - lastDataMs) > 6000u) {
+                return false;
+            }
+            delay(2);
+        }
+    }
+    return (contentLen <= 0 || remaining == 0);
+}
+
+String extractOriginHost(String val) {
+    val.trim();
+    if (val.startsWith("http://")) {
+        val = val.substring(7);
+    } else if (val.startsWith("https://")) {
+        val = val.substring(8);
+    }
+    const int slash = val.indexOf('/');
+    if (slash >= 0) {
+        val = val.substring(0, slash);
+    }
+    if (val.endsWith(":80")) {
+        val = val.substring(0, val.length() - 3);
+    }
+    val.toLowerCase();
+    return val;
 }
 
 bool hasTlsHeap() {
@@ -68,6 +133,8 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     buzzer_ = &buzzer;
     gifPlayer_ = &gifPlayer;
 
+    WiFi.persistent(false);
+    WiFi.setAutoReconnect(true);
     const bool hasSta = (cfg_->staSsid[0] != '\0');
     WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP);
     WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
@@ -75,7 +142,7 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     WiFi.softAP(cfg_->apSsid, apPass);
 
     WiFi.onEvent([this](WiFiEvent_t, WiFiEventInfo_t) {
-        mdnsReinitPending_ = true;
+        mdnsReinitPending_.store(true, std::memory_order_release);
     }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
 
     if (hasSta) {
@@ -83,6 +150,9 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     }
 
     restartMdns();
+
+    static const char* kHdrKeys[] = {"Origin", "Host", "Content-Type"};
+    server_.collectHeaders(kHdrKeys, 3);
 
     server_.on("/", HTTP_GET, [this]() { handleRoot(); });
     server_.on("/api/status", HTTP_GET, [this]() { handleGetStatus(); });
@@ -109,10 +179,15 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
 void WebPortal::handleClient() {
     server_.handleClient();
 
+    if (staReconnectPending_ && static_cast<int32_t>(millis() - staReconnectAtMs_) >= 0) {
+        staReconnectPending_ = false;
+        applyStaConnection();
+    }
+
     const bool staUp = (WiFi.status() == WL_CONNECTED);
     const uint32_t curStaIp = staUp ? static_cast<uint32_t>(WiFi.localIP()) : 0u;
-    if (mdnsReinitPending_ || (staUp && curStaIp != 0u && curStaIp != lastStaIpRaw_)) {
-        mdnsReinitPending_ = false;
+    if (mdnsReinitPending_.exchange(false, std::memory_order_acq_rel) ||
+        (staUp && curStaIp != 0u && curStaIp != lastStaIpRaw_)) {
         lastStaIpRaw_ = curStaIp;
         restartMdns();
     } else if (!staUp) {
@@ -141,7 +216,33 @@ bool WebPortal::consumeActivity() {
 void WebPortal::handleRoot() {
     activityFlag_ = true;
     server_.sendHeader("Cache-Control", "no-store");
-    server_.send_P(200, "text/html", kWebUiHtml);
+    server_.sendHeader("Content-Encoding", "gzip");
+    server_.send_P(200, "text/html; charset=utf-8",
+                   reinterpret_cast<const char*>(kWebUiHtmlGz), kWebUiHtmlGzLen);
+}
+
+bool WebPortal::isAllowedMutationRequest(bool requireJson) {
+    if (server_.hasHeader("Origin")) {
+        const String origin = server_.header("Origin");
+        if (origin.length() > 0 && server_.hasHeader("Host")) {
+            const String origHost = extractOriginHost(origin);
+            const String reqHost = extractOriginHost(server_.header("Host"));
+            if (origHost.length() == 0 || reqHost.length() == 0 || origHost != reqHost) {
+                sendJson(403, "{\"ok\":false,\"error\":\"Cross-origin request rejected\"}");
+                return false;
+            }
+        }
+    }
+    if (requireJson && server_.hasArg("plain") && server_.arg("plain").length() > 0 &&
+        server_.hasHeader("Content-Type")) {
+        String ct = server_.header("Content-Type");
+        ct.toLowerCase();
+        if (!ct.startsWith("application/json")) {
+            sendJson(415, "{\"ok\":false,\"error\":\"Expected application/json\"}");
+            return false;
+        }
+    }
+    return true;
 }
 
 void WebPortal::restartMdns() {
@@ -213,6 +314,7 @@ void WebPortal::handleGetStatus() {
     doc["freeHeap"] = ESP.getFreeHeap();
 
     String out;
+    out.reserve(768);
     serializeJson(doc, out);
     sendJson(200, out);
 }
@@ -253,12 +355,16 @@ void WebPortal::handleGetConfig() {
     doc["buzzerEnabled"] = cfg_->buzzerEnabled;
 
     String out;
+    out.reserve(768);
     serializeJson(doc, out);
     sendJson(200, out);
 }
 
 void WebPortal::handlePostConfig() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     if (!server_.hasArg("plain")) {
         sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -271,138 +377,139 @@ void WebPortal::handlePostConfig() {
         return;
     }
 
-    char prevApSsid[33];
-    std::strncpy(prevApSsid, cfg_->apSsid, sizeof(prevApSsid) - 1);
-    prevApSsid[sizeof(prevApSsid) - 1] = '\0';
-
-    char prevApPass[65];
-    std::strncpy(prevApPass, cfg_->apPass, sizeof(prevApPass) - 1);
-    prevApPass[sizeof(prevApPass) - 1] = '\0';
-
-    char prevStaSsid[33];
-    std::strncpy(prevStaSsid, cfg_->staSsid, sizeof(prevStaSsid) - 1);
-    prevStaSsid[sizeof(prevStaSsid) - 1] = '\0';
+    DottieConfig next = *cfg_;
 
     if (!doc["apSsid"].isNull()) {
-        copyJsonString(doc["apSsid"], cfg_->apSsid, sizeof(cfg_->apSsid));
+        copyJsonString(doc["apSsid"], next.apSsid, sizeof(next.apSsid));
     }
     if (!doc["apPass"].isNull()) {
+        if (!doc["apPass"].is<const char*>()) {
+            sendJson(400, "{\"ok\":false,\"error\":\"AP password must be a string\"}");
+            return;
+        }
         const char* p = doc["apPass"].as<const char*>();
         if (!isValidApPassphrase(p)) {
             sendJson(400, "{\"ok\":false,\"error\":\"AP password must be blank (open) or 8-63 printable ASCII characters.\"}");
             return;
         }
-        copyJsonString(doc["apPass"], cfg_->apPass, sizeof(cfg_->apPass));
+        copyJsonString(doc["apPass"], next.apPass, sizeof(next.apPass));
     }
     if (!doc["staSsid"].isNull()) {
-        copyJsonString(doc["staSsid"], cfg_->staSsid, sizeof(cfg_->staSsid));
-        if (cfg_->staSsid[0] == '\0') {
-            cfg_->staPass[0] = '\0';
+        copyJsonString(doc["staSsid"], next.staSsid, sizeof(next.staSsid));
+        if (next.staSsid[0] == '\0') {
+            next.staPass[0] = '\0';
         }
     }
-    if (!doc["staPass"].isNull()) {
-        copyJsonString(doc["staPass"], cfg_->staPass, sizeof(cfg_->staPass));
+    if (!doc["staPass"].isNull() && next.staSsid[0] != '\0') {
+        copyJsonString(doc["staPass"], next.staPass, sizeof(next.staPass));
     }
     if (!doc["otaCheckUrl"].isNull()) {
-        copyJsonString(doc["otaCheckUrl"], cfg_->otaCheckUrl, sizeof(cfg_->otaCheckUrl));
+        copyJsonString(doc["otaCheckUrl"], next.otaCheckUrl, sizeof(next.otaCheckUrl));
     }
 
     if (!doc["mode"].isNull()) {
-        cfg_->mode = static_cast<DisplayMode>(doc["mode"].as<uint8_t>());
+        next.mode = static_cast<DisplayMode>(doc["mode"].as<uint8_t>());
     }
     if (!doc["dimMode"].isNull()) {
-        cfg_->dimMode = static_cast<DimMode>(doc["dimMode"].as<uint8_t>());
+        next.dimMode = static_cast<DimMode>(doc["dimMode"].as<uint8_t>());
     }
     if (!doc["manualNight"].isNull()) {
-        cfg_->manualNight = doc["manualNight"].as<bool>();
+        next.manualNight = doc["manualNight"].as<bool>();
     }
     if (!doc["dayBrightness"].isNull()) {
-        cfg_->dayBrightness = doc["dayBrightness"].as<uint8_t>();
+        next.dayBrightness = doc["dayBrightness"].as<uint8_t>();
     }
     if (!doc["nightBrightness"].isNull()) {
-        cfg_->nightBrightness = doc["nightBrightness"].as<uint8_t>();
+        next.nightBrightness = doc["nightBrightness"].as<uint8_t>();
     }
     if (!doc["theme"].isNull()) {
-        cfg_->theme = static_cast<ThemeId>(doc["theme"].as<uint8_t>());
+        next.theme = static_cast<ThemeId>(doc["theme"].as<uint8_t>());
     }
     if (!doc["customAccent"].isNull()) {
         uint32_t rgb = 0;
         if (parseHexRgb(doc["customAccent"].as<const char*>(), rgb)) {
-            cfg_->customAccentRgb = rgb;
+            next.customAccentRgb = rgb;
         }
     }
     if (!doc["customEye"].isNull()) {
         uint32_t rgb = 0;
         if (parseHexRgb(doc["customEye"].as<const char*>(), rgb)) {
-            cfg_->customEyeRgb = rgb;
+            next.customEyeRgb = rgb;
         }
     }
     if (!doc["faceStyle"].isNull()) {
-        cfg_->faceStyle = static_cast<FaceStyle>(doc["faceStyle"].as<uint8_t>());
+        next.faceStyle = static_cast<FaceStyle>(doc["faceStyle"].as<uint8_t>());
     }
     if (!doc["rotation"].isNull()) {
-        cfg_->rotation = doc["rotation"].as<uint8_t>();
+        next.rotation = doc["rotation"].as<uint8_t>();
     }
     if (!doc["autoOffMinutes"].isNull()) {
-        cfg_->autoOffMinutes = doc["autoOffMinutes"].as<uint16_t>();
+        next.autoOffMinutes = doc["autoOffMinutes"].as<uint16_t>();
     }
 
     if (!doc["brakeThresholdG"].isNull()) {
-        cfg_->brakeThresholdG = doc["brakeThresholdG"].as<float>();
+        next.brakeThresholdG = doc["brakeThresholdG"].as<float>();
     }
     if (!doc["accelThresholdG"].isNull()) {
-        cfg_->accelThresholdG = doc["accelThresholdG"].as<float>();
+        next.accelThresholdG = doc["accelThresholdG"].as<float>();
     }
     if (!doc["cornerThresholdG"].isNull()) {
-        cfg_->cornerThresholdG = doc["cornerThresholdG"].as<float>();
+        next.cornerThresholdG = doc["cornerThresholdG"].as<float>();
     }
     if (!doc["flipLon"].isNull()) {
-        cfg_->flipLon = doc["flipLon"].as<bool>();
+        next.flipLon = doc["flipLon"].as<bool>();
     }
     if (!doc["flipLat"].isNull()) {
-        cfg_->flipLat = doc["flipLat"].as<bool>();
+        next.flipLat = doc["flipLat"].as<bool>();
     }
 
     if (!doc["danceEnabled"].isNull()) {
-        cfg_->danceEnabled = doc["danceEnabled"].as<bool>();
+        next.danceEnabled = doc["danceEnabled"].as<bool>();
     }
     if (!doc["danceStyle"].isNull()) {
-        cfg_->danceStyle = static_cast<DanceStyle>(doc["danceStyle"].as<uint8_t>());
+        next.danceStyle = static_cast<DanceStyle>(doc["danceStyle"].as<uint8_t>());
     }
     if (!doc["micSensitivity"].isNull()) {
-        cfg_->micSensitivity = doc["micSensitivity"].as<float>();
+        next.micSensitivity = doc["micSensitivity"].as<float>();
     }
     if (!doc["chimeEnabled"].isNull()) {
-        cfg_->chimeEnabled = doc["chimeEnabled"].as<bool>();
+        next.chimeEnabled = doc["chimeEnabled"].as<bool>();
     }
     if (!doc["chimeFreqHz"].isNull()) {
-        cfg_->chimeFreqHz = doc["chimeFreqHz"].as<uint16_t>();
+        next.chimeFreqHz = doc["chimeFreqHz"].as<uint16_t>();
     }
     if (!doc["speedUnit"].isNull()) {
-        cfg_->speedUnit = static_cast<SpeedUnit>(doc["speedUnit"].as<uint8_t>());
+        next.speedUnit = static_cast<SpeedUnit>(doc["speedUnit"].as<uint8_t>());
     }
     if (!doc["highwayThresholdKmh"].isNull()) {
-        cfg_->highwayThresholdKmh = doc["highwayThresholdKmh"].as<float>();
+        next.highwayThresholdKmh = doc["highwayThresholdKmh"].as<float>();
     }
     if (!doc["buzzerEnabled"].isNull()) {
-        cfg_->buzzerEnabled = doc["buzzerEnabled"].as<bool>();
+        next.buzzerEnabled = doc["buzzerEnabled"].as<bool>();
     }
 
-    sanitizeConfig(*cfg_);
-    store_->save(*cfg_);
-
-    const bool apChanged = (std::strcmp(prevApSsid, cfg_->apSsid) != 0) ||
-                           (std::strcmp(prevApPass, cfg_->apPass) != 0);
-
-    if (std::strcmp(prevStaSsid, cfg_->staSsid) != 0 || !doc["staPass"].isNull()) {
-        applyStaConnection();
+    sanitizeConfig(next);
+    if (!store_->save(next)) {
+        sendJson(500, "{\"ok\":false,\"error\":\"Failed to persist configuration\"}");
+        return;
     }
+
+    const bool apChanged = (std::strcmp(cfg_->apSsid, next.apSsid) != 0) ||
+                           (std::strcmp(cfg_->apPass, next.apPass) != 0);
+    const bool staChanged = (std::strcmp(cfg_->staSsid, next.staSsid) != 0) ||
+                            (!doc["staPass"].isNull() && next.staSsid[0] != '\0');
+    *cfg_ = next;
 
     if (apChanged) {
+        staReconnectPending_ = false;
         sendJson(200, "{\"ok\":true,\"rebooting\":true}");
         pendingReboot_ = true;
         rebootAtMs_ = millis() + 800u;
     } else {
+        if (staChanged) {
+            staReconnectPending_ = true;
+            staReconnectAtMs_ = millis() + 250u;
+        }
         sendJson(200, "{\"ok\":true}");
     }
 }
@@ -421,6 +528,9 @@ void WebPortal::applyStaConnection() {
 
 void WebPortal::handleCalibrate() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(false)) {
+        return;
+    }
     if (sensors_->calibrateImuNow(*cfg_)) {
         store_->save(*cfg_);
         buzzer_->play(SoundEvent::CalibrateOk);
@@ -438,6 +548,9 @@ bool WebPortal::consumeSimReset() {
 
 void WebPortal::handleSimulate() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     if (!server_.hasArg("plain")) {
         sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -511,6 +624,9 @@ void WebPortal::handleSimulate() {
 
 void WebPortal::handleChimeLearn() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(false)) {
+        return;
+    }
     sensors_->startChimeLearn(millis());
     sendJson(200, "{\"ok\":true}");
 }
@@ -520,21 +636,32 @@ void WebPortal::handleOtaUpload() {
     HTTPUpload& upload = server_.upload();
 
     if (upload.status == UPLOAD_FILE_START) {
-        otaMagicChecked_ = false;
+        otaHeaderChecked_ = false;
+        otaHeaderLen_ = 0;
         otaStarted_ = false;
         otaSuccess_ = false;
         otaError_.clear();
-    } else if (upload.status == UPLOAD_FILE_WRITE) {
-        if (!otaError_.empty()) {
+        if (!isAllowedMutationRequest(false)) {
+            otaError_ = "Cross-origin request rejected";
             return;
         }
-        if (!otaMagicChecked_) {
-            if (upload.currentSize == 0) {
+        if (gifPlayer_ != nullptr) {
+            gifPlayer_->closeActive();
+        }
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+        if (!otaError_.empty() || upload.currentSize == 0) {
+            return;
+        }
+        if (!otaHeaderChecked_) {
+            const size_t need = std::min<size_t>(sizeof(otaHeader_) - otaHeaderLen_, upload.currentSize);
+            std::memcpy(otaHeader_ + otaHeaderLen_, upload.buf, need);
+            otaHeaderLen_ += need;
+            if (otaHeaderLen_ < 14u) {
                 return;
             }
-            otaMagicChecked_ = true;
-            if (upload.buf[0] != 0xE9) {
-                otaError_ = "Invalid firmware image (missing 0xE9 ESP32 magic byte)";
+            otaHeaderChecked_ = true;
+            if (!OtaManifest::isValidEspImageHeader(otaHeader_, otaHeaderLen_, kExpectedChipId)) {
+                otaError_ = "Invalid firmware image or wrong board target";
                 return;
             }
             if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
@@ -542,6 +669,15 @@ void WebPortal::handleOtaUpload() {
                 return;
             }
             otaStarted_ = true;
+            if (Update.write(otaHeader_, otaHeaderLen_) != otaHeaderLen_) {
+                otaError_ = Update.errorString();
+                return;
+            }
+            const size_t rem = upload.currentSize - need;
+            if (rem > 0 && Update.write(upload.buf + need, rem) != rem) {
+                otaError_ = Update.errorString();
+            }
+            return;
         }
         if (otaStarted_) {
             if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
@@ -557,6 +693,8 @@ void WebPortal::handleOtaUpload() {
             }
         } else if (otaStarted_) {
             Update.abort();
+        } else if (otaError_.empty()) {
+            otaError_ = "Incomplete firmware image";
         }
     } else if (upload.status == UPLOAD_FILE_ABORTED) {
         if (otaStarted_) {
@@ -570,7 +708,15 @@ void WebPortal::handleOtaUpload() {
 
 void WebPortal::handleOtaFinish() {
     JsonDocument doc;
-    if (otaSuccess_) {
+    const bool ok = otaSuccess_;
+    const std::string errCopy = otaError_;
+    otaHeaderChecked_ = false;
+    otaHeaderLen_ = 0;
+    otaStarted_ = false;
+    otaSuccess_ = false;
+    otaError_.clear();
+
+    if (ok) {
         doc["ok"] = true;
         doc["message"] = "Firmware uploaded. Rebooting...";
         String out;
@@ -580,7 +726,7 @@ void WebPortal::handleOtaFinish() {
         rebootAtMs_ = millis() + 600u;
     } else {
         doc["ok"] = false;
-        doc["error"] = otaError_.empty() ? "Firmware update failed" : otaError_.c_str();
+        doc["error"] = errCopy.empty() ? "Firmware update failed" : errCopy.c_str();
         String out;
         serializeJson(doc, out);
         sendJson(400, out);
@@ -589,6 +735,15 @@ void WebPortal::handleOtaFinish() {
 
 void WebPortal::handleOtaCheck() {
     activityFlag_ = true;
+    remoteOtaUrl_.clear();
+    remoteOtaVersion_.clear();
+    remoteOtaMd5_[0] = '\0';
+    remoteOtaSize_ = 0;
+
+    if (!isAllowedMutationRequest(false)) {
+        return;
+    }
+
     JsonDocument doc;
     doc["currentVersion"] = AppVersion::kFirmwareVersion;
     doc["board"] = AppVersion::kBoardTarget;
@@ -605,7 +760,16 @@ void WebPortal::handleOtaCheck() {
     }
 
     const char* checkUrl = (cfg_->otaCheckUrl[0] != '\0') ? cfg_->otaCheckUrl : AppVersion::kDefaultOtaManifestUrl;
-    if (std::strncmp(checkUrl, "https://", 8) == 0 && !hasTlsHeap()) {
+    if (!OtaManifest::isSafeHttpsUrl(checkUrl)) {
+        doc["ok"] = false;
+        doc["connected"] = true;
+        doc["message"] = "OTA Check URL must use HTTPS.";
+        String out;
+        serializeJson(doc, out);
+        sendJson(200, out);
+        return;
+    }
+    if (!hasTlsHeap()) {
         doc["ok"] = false;
         doc["connected"] = true;
         doc["message"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
@@ -628,43 +792,57 @@ void WebPortal::handleOtaCheck() {
 
     const int code = http.GET();
     if (code == HTTP_CODE_OK) {
-        String body = http.getString();
-        JsonDocument manifest;
-        if (!deserializeJson(manifest, body)) {
-            const char* latestVer = manifest["version"] | "";
-            const char* notes = manifest["notes"] | "";
-            const char* dlUrl = manifest["targets"][AppVersion::kBoardTarget]["url"] | "";
-
-            doc["ok"] = true;
+        String body;
+        if (!readBoundedResponse(http, body)) {
+            doc["ok"] = false;
             doc["connected"] = true;
-            doc["latestVersion"] = latestVer;
-            doc["notes"] = notes;
-            doc["downloadUrl"] = dlUrl;
-
-            const bool newer = (latestVer[0] != '\0') &&
-                               (OtaManifest::compareSemver(latestVer, AppVersion::kFirmwareVersion) > 0);
-            const bool validUrl = OtaManifest::isSafeHttpUrl(dlUrl);
-            doc["updateAvailable"] = (newer && validUrl);
-            if (validUrl) {
-                remoteOtaUrl_ = dlUrl;
-                remoteOtaVersion_ = latestVer;
-            }
-            if (newer && validUrl) {
-                doc["message"] = String("Update available: v") + latestVer +
-                                 (notes[0] != '\0' ? (String(" — ") + notes) : String(""));
-            } else if (latestVer[0] != '\0') {
-                doc["message"] = String("Up to date (v") + AppVersion::kFirmwareVersion +
-                                 ", latest v" + latestVer + ").";
-            } else {
-                doc["message"] = "Manifest missing version field.";
-            }
+            doc["message"] = "Manifest response too large or timed out.";
         } else {
-            if (body.length() > 140) {
-                body = body.substring(0, 140) + "...";
+            JsonDocument manifest;
+            if (!deserializeJson(manifest, body)) {
+                const char* latestVer = manifest["version"] | "";
+                const char* notes = manifest["notes"] | "";
+                JsonObjectConst targetObj = manifest["targets"][AppVersion::kBoardTarget].as<JsonObjectConst>();
+                const char* dlUrl = targetObj["url"] | "";
+                const char* dlMd5 = targetObj["md5"] | "";
+                const size_t dlSize = targetObj["size"] | 0u;
+
+                doc["ok"] = true;
+                doc["connected"] = true;
+                doc["latestVersion"] = latestVer;
+                doc["notes"] = notes;
+                doc["downloadUrl"] = dlUrl;
+
+                const bool hasTarget = !targetObj.isNull() && dlUrl[0] != '\0';
+                const bool newer = (latestVer[0] != '\0') &&
+                                   (OtaManifest::compareSemver(latestVer, AppVersion::kFirmwareVersion) > 0);
+                const bool validUrl = hasTarget && OtaManifest::isSafeHttpsUrl(dlUrl);
+                doc["updateAvailable"] = (newer && validUrl);
+                if (validUrl) {
+                    remoteOtaUrl_ = dlUrl;
+                    remoteOtaVersion_ = latestVer;
+                    remoteOtaSize_ = dlSize;
+                    if (OtaManifest::isValidMd5Hex(dlMd5)) {
+                        std::strncpy(remoteOtaMd5_, dlMd5, sizeof(remoteOtaMd5_) - 1);
+                        remoteOtaMd5_[sizeof(remoteOtaMd5_) - 1] = '\0';
+                    }
+                }
+                if (!hasTarget && latestVer[0] != '\0') {
+                    doc["message"] = String("Manifest missing target build for ") + AppVersion::kBoardTarget + ".";
+                } else if (newer && validUrl) {
+                    doc["message"] = String("Update available: v") + latestVer +
+                                     (notes[0] != '\0' ? (String(" — ") + notes) : String(""));
+                } else if (latestVer[0] != '\0') {
+                    doc["message"] = String("Up to date (v") + AppVersion::kFirmwareVersion +
+                                     ", latest v" + latestVer + ").";
+                } else {
+                    doc["message"] = "Manifest missing version field.";
+                }
+            } else {
+                doc["ok"] = false;
+                doc["connected"] = true;
+                doc["message"] = "Manifest response was not valid JSON.";
             }
-            doc["ok"] = true;
-            doc["connected"] = true;
-            doc["message"] = String("HTTP 200 (non-JSON): ") + body;
         }
     } else if (code > 0) {
         doc["ok"] = false;
@@ -685,6 +863,9 @@ void WebPortal::handleOtaCheck() {
 
 void WebPortal::handleOtaRemoteInstall() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     JsonDocument doc;
     if (WiFi.status() != WL_CONNECTED) {
         doc["ok"] = false;
@@ -695,20 +876,10 @@ void WebPortal::handleOtaRemoteInstall() {
         return;
     }
 
-    std::string targetUrl = remoteOtaUrl_;
-    if (server_.hasArg("plain")) {
-        JsonDocument body;
-        if (!deserializeJson(body, server_.arg("plain")) && !body["url"].isNull()) {
-            const char* u = body["url"].as<const char*>();
-            if (u != nullptr && u[0] != '\0') {
-                targetUrl = u;
-            }
-        }
-    }
-
-    if (!OtaManifest::isSafeHttpUrl(targetUrl.c_str())) {
+    const std::string targetUrl = remoteOtaUrl_;
+    if (!OtaManifest::isSafeHttpsUrl(targetUrl.c_str())) {
         doc["ok"] = false;
-        doc["error"] = "No valid firmware URL. Run Check GitHub Updates first.";
+        doc["error"] = "No verified HTTPS firmware URL. Run Check GitHub Updates first.";
         String out;
         serializeJson(doc, out);
         sendJson(400, out);
@@ -719,7 +890,7 @@ void WebPortal::handleOtaRemoteInstall() {
         gifPlayer_->closeActive();
     }
 
-    if (std::strncmp(targetUrl.c_str(), "https://", 8) == 0 && !hasTlsHeap()) {
+    if (!hasTlsHeap()) {
         doc["ok"] = false;
         doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
         String out;
@@ -743,6 +914,7 @@ void WebPortal::handleOtaRemoteInstall() {
     if (code != HTTP_CODE_OK) {
         const String err = (code > 0) ? (String("HTTP ") + code) : http.errorToString(code);
         http.end();
+        tlsClient.stop();
         doc["ok"] = false;
         doc["error"] = err;
         String out;
@@ -756,6 +928,7 @@ void WebPortal::handleOtaRemoteInstall() {
     if (stream == nullptr || !Update.begin(contentLen > 0 ? static_cast<size_t>(contentLen) : UPDATE_SIZE_UNKNOWN)) {
         const String err = Update.errorString();
         http.end();
+        tlsClient.stop();
         doc["ok"] = false;
         doc["error"] = err.length() ? err : "Update.begin failed";
         String out;
@@ -763,33 +936,64 @@ void WebPortal::handleOtaRemoteInstall() {
         sendJson(400, out);
         return;
     }
+    if (OtaManifest::isValidMd5Hex(remoteOtaMd5_)) {
+        Update.setMD5(remoteOtaMd5_);
+    }
 
-    uint8_t buf[1024];
-    bool magicChecked = false;
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[1024]);
+    if (!buf) {
+        Update.abort();
+        http.end();
+        tlsClient.stop();
+        sendJson(500, "{\"ok\":false,\"error\":\"Out of memory\"}");
+        return;
+    }
+
+    uint8_t hdrBuf[16]{};
+    size_t hdrLen = 0;
+    bool headerChecked = false;
     bool ok = true;
     String errMsg;
     uint32_t lastDataMs = millis();
     int remaining = contentLen;
+    size_t totalWritten = 0;
 
     while ((http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
         const size_t avail = static_cast<size_t>(stream->available());
         if (avail > 0u) {
-            const size_t toRead = std::min(avail, sizeof(buf));
-            const int n = stream->readBytes(buf, toRead);
+            const size_t toRead = std::min<size_t>(avail, 1024u);
+            const int n = stream->readBytes(buf.get(), toRead);
             if (n > 0) {
                 lastDataMs = millis();
-                if (!magicChecked) {
-                    magicChecked = true;
-                    if (buf[0] != 0xE9) {
-                        ok = false;
-                        errMsg = "Invalid firmware image (missing 0xE9 magic byte)";
-                        break;
+                size_t offset = 0;
+                if (!headerChecked) {
+                    const size_t need = std::min<size_t>(sizeof(hdrBuf) - hdrLen, static_cast<size_t>(n));
+                    std::memcpy(hdrBuf + hdrLen, buf.get(), need);
+                    hdrLen += need;
+                    offset = need;
+                    if (hdrLen >= 14u) {
+                        headerChecked = true;
+                        if (!OtaManifest::isValidEspImageHeader(hdrBuf, hdrLen, kExpectedChipId)) {
+                            ok = false;
+                            errMsg = "Invalid firmware image or wrong board target";
+                            break;
+                        }
+                        if (Update.write(hdrBuf, hdrLen) != hdrLen) {
+                            ok = false;
+                            errMsg = Update.errorString();
+                            break;
+                        }
+                        totalWritten += hdrLen;
                     }
                 }
-                if (Update.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
-                    ok = false;
-                    errMsg = Update.errorString();
-                    break;
+                if (headerChecked && static_cast<size_t>(n) > offset) {
+                    const size_t remBytes = static_cast<size_t>(n) - offset;
+                    if (Update.write(buf.get() + offset, remBytes) != remBytes) {
+                        ok = false;
+                        errMsg = Update.errorString();
+                        break;
+                    }
+                    totalWritten += remBytes;
                 }
                 if (remaining > 0) {
                     remaining -= n;
@@ -810,9 +1014,13 @@ void WebPortal::handleOtaRemoteInstall() {
         ok = false;
         errMsg = "Incomplete firmware download";
     }
-    if (ok && !magicChecked) {
+    if (ok && remoteOtaSize_ > 0u && totalWritten != remoteOtaSize_) {
         ok = false;
-        errMsg = "Empty firmware response";
+        errMsg = "Downloaded size mismatch";
+    }
+    if (ok && !headerChecked) {
+        ok = false;
+        errMsg = "Empty or truncated firmware response";
     }
     if (ok && !Update.end(true)) {
         ok = false;
@@ -906,11 +1114,17 @@ void WebPortal::handleGifUpload() {
 
     if (upload.status == UPLOAD_FILE_START) {
         gifUploadSlot_[0] = '\0';
+        gifHeaderLen_ = 0;
+        gifUploadSize_ = 0;
         gifUploadValid_ = false;
         gifUploadSuccess_ = false;
         gifUploadError_.clear();
         if (gifUploadFile_) {
             gifUploadFile_.close();
+        }
+        if (!isAllowedMutationRequest(false)) {
+            gifUploadError_ = "Cross-origin request rejected";
+            return;
         }
 
         if (fs == nullptr) {
@@ -933,9 +1147,27 @@ void WebPortal::handleGifUpload() {
         if (!gifUploadError_.empty() || upload.currentSize == 0 || fs == nullptr) {
             return;
         }
+        if (gifUploadSize_ + upload.currentSize > kMaxGifUploadBytes) {
+            gifUploadError_ = "GIF exceeds 150 KB limit";
+            if (gifUploadFile_) {
+                gifUploadFile_.close();
+                char tmpPath[40];
+                std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
+                fs->remove(tmpPath);
+            }
+            return;
+        }
 
+        size_t writeOffset = 0;
         if (!gifUploadValid_) {
-            if (!GifSlot::isValidGifHeader(upload.buf, upload.currentSize)) {
+            const size_t need = std::min<size_t>(sizeof(gifHeader_) - gifHeaderLen_, upload.currentSize);
+            std::memcpy(gifHeader_ + gifHeaderLen_, upload.buf, need);
+            gifHeaderLen_ += need;
+            writeOffset = need;
+            if (gifHeaderLen_ < sizeof(gifHeader_)) {
+                return;
+            }
+            if (!GifSlot::isValidGifHeader(gifHeader_, gifHeaderLen_)) {
                 gifUploadError_ = "Invalid GIF file (expected GIF87a/GIF89a header)";
                 return;
             }
@@ -953,17 +1185,27 @@ void WebPortal::handleGifUpload() {
                 gifUploadError_ = "Failed to open destination file";
                 return;
             }
+            if (gifUploadFile_.write(gifHeader_, gifHeaderLen_) != gifHeaderLen_) {
+                gifUploadError_ = "Write failed (storage full?)";
+                gifUploadFile_.close();
+                fs->remove(tmpPath);
+                return;
+            }
+            gifUploadSize_ += gifHeaderLen_;
             gifUploadValid_ = true;
         }
 
-        if (gifUploadFile_) {
-            const size_t written = gifUploadFile_.write(upload.buf, upload.currentSize);
-            if (written != upload.currentSize) {
+        if (gifUploadFile_ && upload.currentSize > writeOffset) {
+            const size_t rem = upload.currentSize - writeOffset;
+            const size_t written = gifUploadFile_.write(upload.buf + writeOffset, rem);
+            if (written != rem) {
                 gifUploadError_ = "Write failed (storage full?)";
                 gifUploadFile_.close();
                 char tmpPath[40];
                 std::snprintf(tmpPath, sizeof(tmpPath), "/gifs/%s.tmp", gifUploadSlot_);
                 fs->remove(tmpPath);
+            } else {
+                gifUploadSize_ += rem;
             }
         }
     } else if (upload.status == UPLOAD_FILE_END) {
@@ -1017,15 +1259,28 @@ void WebPortal::handleGifUpload() {
 
 void WebPortal::handleGifUploadFinish() {
     JsonDocument doc;
-    if (gifUploadSuccess_) {
+    const bool ok = gifUploadSuccess_;
+    char slotCopy[16];
+    std::strncpy(slotCopy, gifUploadSlot_, sizeof(slotCopy) - 1);
+    slotCopy[sizeof(slotCopy) - 1] = '\0';
+    const std::string errCopy = gifUploadError_;
+
+    gifUploadSlot_[0] = '\0';
+    gifHeaderLen_ = 0;
+    gifUploadSize_ = 0;
+    gifUploadValid_ = false;
+    gifUploadSuccess_ = false;
+    gifUploadError_.clear();
+
+    if (ok) {
         doc["ok"] = true;
-        doc["slot"] = gifUploadSlot_;
+        doc["slot"] = slotCopy;
         String out;
         serializeJson(doc, out);
         sendJson(200, out);
     } else {
         doc["ok"] = false;
-        doc["error"] = gifUploadError_.empty() ? "GIF upload failed" : gifUploadError_.c_str();
+        doc["error"] = errCopy.empty() ? "GIF upload failed" : errCopy.c_str();
         String out;
         serializeJson(doc, out);
         sendJson(400, out);
@@ -1034,6 +1289,9 @@ void WebPortal::handleGifUploadFinish() {
 
 void WebPortal::handleGifDelete() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     if (!server_.hasArg("plain")) {
         sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -1067,6 +1325,9 @@ void WebPortal::handleGifDelete() {
 
 void WebPortal::handlePacksList() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(false)) {
+        return;
+    }
     JsonDocument doc;
     if (WiFi.status() != WL_CONNECTED) {
         doc["ok"] = false;
@@ -1111,8 +1372,19 @@ void WebPortal::handlePacksList() {
         return;
     }
 
-    const String body = http.getString();
+    String body;
+    const bool bodyOk = readBoundedResponse(http, body);
     http.end();
+    tlsClient.stop();
+
+    if (!bodyOk) {
+        doc["ok"] = false;
+        doc["error"] = "Packs index too large or timed out.";
+        String out;
+        serializeJson(doc, out);
+        sendJson(200, out);
+        return;
+    }
 
     JsonDocument indexDoc;
     if (deserializeJson(indexDoc, body)) {
@@ -1140,7 +1412,14 @@ void WebPortal::handlePacksList() {
         dst["name"] = p["name"] | id;
         dst["desc"] = p["desc"] | "";
         dst["installed"] = isPackInstalled(fs, id);
-        dst["slots"] = p["slots"];
+        JsonArray dstSlots = dst["slots"].to<JsonArray>();
+        JsonArrayConst inSlots = p["slots"].as<JsonArrayConst>();
+        for (JsonVariantConst s : inSlots) {
+            const char* sName = s.as<const char*>();
+            if (GifSlot::isValidSlotName(sName)) {
+                dstSlots.add(sName);
+            }
+        }
     }
 
     String out;
@@ -1208,22 +1487,38 @@ void WebPortal::handlePacksPreview() {
         return;
     }
 
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[1024]);
+    if (!buf) {
+        http.end();
+        tlsClient.stop();
+        server_.sendHeader("Cache-Control", "no-store");
+        server_.send(500, "text/plain", "Out of memory");
+        return;
+    }
+
     server_.sendHeader("Cache-Control", "public, max-age=3600");
     server_.setContentLength(contentLen > 0 ? static_cast<size_t>(contentLen) : CONTENT_LENGTH_UNKNOWN);
     server_.send(200, "image/gif", "");
 
-    uint8_t buf[1024];
     int remaining = contentLen;
     uint32_t lastDataMs = millis();
     while (client.connected() && (http.connected() || stream->available() > 0) &&
            (remaining > 0 || remaining == -1)) {
         const size_t avail = static_cast<size_t>(stream->available());
         if (avail > 0u) {
-            const size_t toRead = std::min(avail, sizeof(buf));
-            const int n = stream->readBytes(buf, toRead);
+            const size_t toRead = std::min<size_t>(avail, 1024u);
+            const int n = stream->readBytes(buf.get(), toRead);
             if (n > 0) {
                 lastDataMs = millis();
-                client.write(buf, static_cast<size_t>(n));
+                size_t sent = 0;
+                while (sent < static_cast<size_t>(n) && client.connected()) {
+                    const size_t w = client.write(buf.get() + sent, static_cast<size_t>(n) - sent);
+                    if (w == 0u) {
+                        delay(2);
+                        break;
+                    }
+                    sent += w;
+                }
                 if (remaining > 0) {
                     remaining -= n;
                 }
@@ -1242,6 +1537,9 @@ void WebPortal::handlePacksPreview() {
 
 void WebPortal::handlePacksInstall() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     JsonDocument doc;
     if (WiFi.status() != WL_CONNECTED) {
         doc["ok"] = false;
@@ -1302,17 +1600,50 @@ void WebPortal::handlePacksInstall() {
         fs->mkdir(dirPath);
     }
 
+    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[1024]);
+    if (!buf) {
+        sendJson(500, "{\"ok\":false,\"error\":\"Out of memory\"}");
+        return;
+    }
+
     uint32_t downloaded = 0;
     uint32_t failed = 0;
     WiFiClientSecure tlsClient;
 
+    const char* slotList[GifSlot::kSlotCount]{};
+    size_t slotCount = 0;
     JsonArrayConst reqSlots = req["slots"].as<JsonArrayConst>();
-    const size_t total = reqSlots.isNull() ? GifSlot::kSlotCount : reqSlots.size();
+    if (reqSlots.isNull()) {
+        for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
+            slotList[slotCount++] = GifSlot::slotName(i);
+        }
+    } else {
+        for (JsonVariantConst s : reqSlots) {
+            const char* slot = s | "";
+            if (!GifSlot::isValidSlotName(slot)) {
+                continue;
+            }
+            bool dup = false;
+            for (size_t j = 0; j < slotCount; ++j) {
+                if (std::strcmp(slotList[j], slot) == 0) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup && slotCount < GifSlot::kSlotCount) {
+                slotList[slotCount++] = slot;
+            }
+        }
+    }
 
-    for (size_t i = 0; i < total; ++i) {
-        const char* slot = reqSlots.isNull() ? GifSlot::slotName(i) : (reqSlots[i] | "");
-        if (!GifSlot::isValidSlotName(slot)) {
-            continue;
+    for (size_t i = 0; i < slotCount; ++i) {
+        const char* slot = slotList[i];
+
+        const uint64_t curTot = gifPlayer_->totalBytes();
+        const uint64_t curUsed = gifPlayer_->usedBytes();
+        if (((curTot > curUsed) ? (curTot - curUsed) : 0ull) < 16384ull) {
+            ++failed;
+            break;
         }
 
         char url[220];
@@ -1347,28 +1678,50 @@ void WebPortal::handlePacksInstall() {
         WiFiClient* stream = http.getStreamPtr();
         const int contentLen = http.getSize();
         int remaining = contentLen;
-        uint8_t buf[1024];
+        uint8_t hdr[6]{};
+        size_t hdrLen = 0;
+        size_t slotWritten = 0;
         bool headerChecked = false;
-        bool slotOk = (stream != nullptr);
+        bool slotOk = (stream != nullptr) && (contentLen <= static_cast<int>(kMaxGifUploadBytes));
         uint32_t lastDataMs = millis();
 
         while (slotOk && (http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
             const size_t avail = static_cast<size_t>(stream->available());
             if (avail > 0u) {
-                const size_t toRead = std::min(avail, sizeof(buf));
-                const int n = stream->readBytes(buf, toRead);
+                const size_t toRead = std::min<size_t>(avail, 1024u);
+                const int n = stream->readBytes(buf.get(), toRead);
                 if (n > 0) {
                     lastDataMs = millis();
+                    if (slotWritten + static_cast<size_t>(n) > kMaxGifUploadBytes) {
+                        slotOk = false;
+                        break;
+                    }
+                    size_t offset = 0;
                     if (!headerChecked) {
-                        headerChecked = true;
-                        if (!GifSlot::isValidGifHeader(buf, static_cast<size_t>(n))) {
+                        const size_t need = std::min<size_t>(sizeof(hdr) - hdrLen, static_cast<size_t>(n));
+                        std::memcpy(hdr + hdrLen, buf.get(), need);
+                        hdrLen += need;
+                        offset = need;
+                        if (hdrLen >= sizeof(hdr)) {
+                            headerChecked = true;
+                            if (!GifSlot::isValidGifHeader(hdr, hdrLen)) {
+                                slotOk = false;
+                                break;
+                            }
+                            if (f.write(hdr, hdrLen) != hdrLen) {
+                                slotOk = false;
+                                break;
+                            }
+                            slotWritten += hdrLen;
+                        }
+                    }
+                    if (headerChecked && static_cast<size_t>(n) > offset) {
+                        const size_t rem = static_cast<size_t>(n) - offset;
+                        if (f.write(buf.get() + offset, rem) != rem) {
                             slotOk = false;
                             break;
                         }
-                    }
-                    if (f.write(buf, static_cast<size_t>(n)) != static_cast<size_t>(n)) {
-                        slotOk = false;
-                        break;
+                        slotWritten += rem;
                     }
                     if (remaining > 0) {
                         remaining -= n;
@@ -1433,6 +1786,9 @@ void WebPortal::handlePacksInstall() {
 
 void WebPortal::handlePacksSelect() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     if (!server_.hasArg("plain")) {
         sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -1443,9 +1799,16 @@ void WebPortal::handlePacksSelect() {
         return;
     }
     const char* packId = req["id"] | "";
-    if (packId[0] != '\0' && !GifSlot::isValidPackId(packId)) {
-        sendJson(400, "{\"ok\":false,\"error\":\"Invalid pack id\"}");
-        return;
+    if (packId[0] != '\0') {
+        if (!GifSlot::isValidPackId(packId)) {
+            sendJson(400, "{\"ok\":false,\"error\":\"Invalid pack id\"}");
+            return;
+        }
+        fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+        if (!isPackInstalled(fs, packId)) {
+            sendJson(404, "{\"ok\":false,\"error\":\"Pack not installed\"}");
+            return;
+        }
     }
     if (gifPlayer_ != nullptr) {
         gifPlayer_->closeActive();
@@ -1459,6 +1822,9 @@ void WebPortal::handlePacksSelect() {
 
 void WebPortal::handlePacksDelete() {
     activityFlag_ = true;
+    if (!isAllowedMutationRequest(true)) {
+        return;
+    }
     if (!server_.hasArg("plain")) {
         sendJson(400, "{\"ok\":false,\"error\":\"Missing JSON body\"}");
         return;
@@ -1479,16 +1845,24 @@ void WebPortal::handlePacksDelete() {
     }
     fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
     if (fs != nullptr) {
-        char path[64];
-        for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
-            GifSlot::formatPackGifPath(packId, GifSlot::slotName(i), path, sizeof(path));
-            if (path[0] != '\0' && fs->exists(path)) {
-                fs->remove(path);
-            }
-        }
         char dirPath[40];
         std::snprintf(dirPath, sizeof(dirPath), "/gifs/%s", packId);
         if (fs->exists(dirPath)) {
+            fs::File dir = fs->open(dirPath);
+            if (dir && dir.isDirectory()) {
+                fs::File entry = dir.openNextFile();
+                while (entry) {
+                    const char* rawName = entry.name();
+                    const char* base = std::strrchr(rawName, '/');
+                    const char* fname = (base != nullptr) ? (base + 1) : rawName;
+                    char fullPath[96];
+                    std::snprintf(fullPath, sizeof(fullPath), "%s/%s", dirPath, fname);
+                    entry.close();
+                    fs->remove(fullPath);
+                    entry = dir.openNextFile();
+                }
+                dir.close();
+            }
             fs->rmdir(dirPath);
         }
     }
