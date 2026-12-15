@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,10 +45,7 @@ def main() -> int:
     args = parser.parse_args()
 
     with open(HTML_PATH, "rb") as f:
-        raw = f.read()
-
-    gz = gzip.compress(raw, compresslevel=9, mtime=0)
-    expected = render_header(gz, len(raw))
+        raw = f.read().replace(b"\r\n", b"\n")
 
     if args.check:
         if not os.path.exists(HEADER_PATH):
@@ -55,12 +53,24 @@ def main() -> int:
             return 1
         with open(HEADER_PATH, "r", encoding="utf-8") as f:
             actual = f.read()
-        if actual != expected:
+        m = re.search(r"kWebUiHtmlGz\[\]\s+PROGMEM\s*=\s*\{([^}]*)\};", actual, re.S)
+        if not m or "kWebUiHtmlGzLen" not in actual:
+            print("ERROR: include/WebUiHtml.h missing kWebUiHtmlGz[] or kWebUiHtmlGzLen", file=sys.stderr)
+            return 1
+        gz_bytes = bytes(int(h, 16) for h in re.findall(r"0x([0-9a-fA-F]{2})", m.group(1)))
+        try:
+            decompressed = gzip.decompress(gz_bytes).replace(b"\r\n", b"\n")
+        except Exception as exc:
+            print(f"ERROR: Failed to decompress kWebUiHtmlGz: {exc}", file=sys.stderr)
+            return 1
+        if decompressed != raw:
             print("ERROR: include/WebUiHtml.h is out of date. Run: python scripts/build_webui.py", file=sys.stderr)
             return 1
-        print(f"OK: WebUiHtml.h up to date ({len(raw)} B -> {len(gz)} B gzip)")
+        print(f"OK: WebUiHtml.h up to date ({len(raw)} B -> {len(gz_bytes)} B gzip)")
         return 0
 
+    gz = gzip.compress(raw, compresslevel=9, mtime=0)
+    expected = render_header(gz, len(raw))
     with open(HEADER_PATH, "w", encoding="utf-8", newline="\n") as f:
         f.write(expected)
     print(f"Generated include/WebUiHtml.h ({len(raw)} B -> {len(gz)} B gzip)")
