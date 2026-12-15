@@ -21,6 +21,8 @@ struct DirtyRect {
 class Renderer {
 public:
     void drawBootSplash(DottieCanvas& spr, float progress, const DottieConfig& cfg);
+    void drawTransferOverlay(DottieCanvas& spr, const char* title, int progressPct,
+                             const char* subtitle, const DottieConfig& cfg);
     void invalidateCache();
     DirtyRect renderFrame(DottieCanvas& spr, const PersonalityOutput& p, const SensorSnapshot& snap,
                           const DottieConfig& cfg, bool isNight, uint32_t nowMs,

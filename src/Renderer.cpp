@@ -1239,6 +1239,68 @@ void Renderer::drawBootSplash(DottieCanvas& spr, float progress, const DottieCon
     lastGifSpeedPill_ = false;
 }
 
+void Renderer::drawTransferOverlay(DottieCanvas& spr, const char* title, int progressPct,
+                                   const char* subtitle, const DottieConfig& cfg) {
+    const int16_t w = spr.width();
+    const int16_t h = spr.height();
+    const int16_t cx = w / 2;
+    const int16_t cy = h / 2;
+    const int16_t r = (w < h ? w : h) / 2;
+    const float scale = static_cast<float>(w) / 240.0f;
+
+    const ThemePalette pal = paletteFor(cfg, false);
+    spr.fillSprite(pal.bg);
+
+    const int16_t rOut = r - scMin1(4.0f, scale);
+    const int16_t rIn = r - scMin1(11.0f, scale);
+    drawFullRingTrack(spr, cx, cy, rOut, rIn, pal.track, pal.bg);
+
+    if (progressPct >= 0) {
+        const int clamped = std::max(0, std::min(100, progressPct));
+        const uint32_t sweep = static_cast<uint32_t>(std::lround((static_cast<float>(clamped) / 100.0f) * 359.0f));
+        if (sweep > 0u) {
+            spr.drawSmoothArc(cx, cy, rOut, rIn, 0u, sweep, pal.accent, pal.bg, true);
+        }
+    } else {
+        const uint32_t rot = (millis() / 8u) % 360u;
+        spr.drawSmoothArc(cx, cy, rOut, rIn, rot, (rot + 90u) % 360u, pal.accent, pal.bg, true);
+    }
+
+    const uint8_t fontScale = (scale >= 1.35f) ? 2 : 1;
+    spr.drawCenteredText((title != nullptr) ? title : "UPDATING", cx, cy - sc(28.0f, scale), 4, fontScale, pal.text, pal.bg);
+
+    const int16_t barW = sc(140.0f, scale);
+    const int16_t barH = scMin1(14.0f, scale);
+    const int16_t barX = cx - barW / 2;
+    const int16_t barY = cy + sc(4.0f, scale) - barH / 2;
+    const int16_t barR = barH / 2;
+    spr.fillSmoothRoundRect(barX, barY, barW, barH, barR, pal.track, pal.bg);
+
+    if (progressPct >= 0) {
+        const int clamped = std::max(0, std::min(100, progressPct));
+        const int16_t fillW = static_cast<int16_t>((static_cast<int32_t>(barW) * clamped) / 100);
+        if (fillW >= barH) {
+            spr.fillSmoothRoundRect(barX, barY, fillW, barH, barR, pal.accent, pal.track);
+        } else if (fillW > 0) {
+            spr.fillSmoothRoundRect(barX, barY, barH, barH, barR, pal.accent, pal.track);
+        }
+    } else {
+        const int16_t segW = std::max<int16_t>(barH, (barW * 35) / 100);
+        const int16_t travel = barW - segW;
+        const float phase = static_cast<float>((millis() % 1200u)) / 1200.0f;
+        const float tri = (phase < 0.5f) ? (phase * 2.0f) : (2.0f - phase * 2.0f);
+        const int16_t segX = barX + static_cast<int16_t>(std::lround(tri * static_cast<float>(travel)));
+        spr.fillSmoothRoundRect(segX, barY, segW, barH, barR, pal.accent, pal.track);
+    }
+
+    if (subtitle != nullptr && subtitle[0] != '\0') {
+        spr.drawCenteredText(subtitle, cx, cy + sc(32.0f, scale), 2, fontScale, pal.muted, pal.bg);
+    }
+
+    hudCacheValid_ = false;
+    lastGifSpeedPill_ = false;
+}
+
 void Renderer::invalidateCache() {
     hudCacheValid_ = false;
     lastGifSpeedPill_ = false;

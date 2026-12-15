@@ -212,6 +212,38 @@ bool SensorHub::consumeLearnedChime(uint16_t& outFreqHz) {
     return true;
 }
 
+const char* SensorHub::micSourceName() const {
+#ifndef DOTTIE_BOARD_S3_185
+    if (i2sMicDetected_) {
+        return "I2S INMP441";
+    }
+    if (baseSnap_.micPresent) {
+        return "Analog ADC (GPIO34)";
+    }
+    return "Not Detected";
+#else
+    if (!s3MicReady_) {
+        return "Not Detected";
+    }
+    return (s3MicPort_ == I2S_NUM_0) ? "Onboard I2S (ES7210)" : "Onboard I2S (MEMS)";
+#endif
+}
+
+const char* SensorHub::imuName() const {
+    if (!baseSnap_.imuPresent) {
+        return "Not Detected";
+    }
+#ifndef DOTTIE_BOARD_S3_185
+    if (imuAddr_ == kMpuAddrPrimary) return "MPU6050 (0x68)";
+    if (imuAddr_ == kMpuAddrSecondary) return "MPU6050 (0x69)";
+    return "MPU6050";
+#else
+    if (imuAddr_ == kQmiAddrPrimary) return "QMI8658 (0x6B)";
+    if (imuAddr_ == kQmiAddrSecondary) return "QMI8658 (0x6A)";
+    return "QMI8658";
+#endif
+}
+
 #ifndef DOTTIE_BOARD_S3_185
 bool SensorHub::probeImu() {
     if (initMpu6050(kMpuAddrPrimary)) {
@@ -295,7 +327,7 @@ void SensorHub::initEsp32I2sMic() {
     cfg.mode = static_cast<i2s_mode_t>(I2S_MODE_MASTER | I2S_MODE_RX);
     cfg.sample_rate = 16000;
     cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT;
-    cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
+    cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
     cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
     cfg.dma_buf_count = 4;
@@ -497,7 +529,7 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
     if (micGated) {
 #ifndef DOTTIE_BOARD_S3_185
         if (i2sMicDriverReady_) {
-            int32_t discardBuf[kMicSampleCount];
+            int32_t discardBuf[kMicSampleCount * 2];
             const size_t reqBytes = sizeof(discardBuf);
             for (int iter = 0; iter < 16; ++iter) {
                 size_t bytesRead = 0;
@@ -534,35 +566,52 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
     uint16_t samples[kMicSampleCount];
 #ifndef DOTTIE_BOARD_S3_185
     if (i2sMicDriverReady_) {
-        int32_t raw32[kMicSampleCount];
-        int32_t latestRaw32[kMicSampleCount];
+        int32_t rawBuf[2][kMicSampleCount * 2];
+        size_t writeIdx = 0;
+        size_t latestIdx = 0;
         size_t latestBytes = 0;
         for (int iter = 0; iter < 16; ++iter) {
             size_t bytesRead = 0;
-            if (i2s_read(I2S_NUM_0, raw32, sizeof(raw32), &bytesRead, 0) != ESP_OK || bytesRead == 0) {
+            if (i2s_read(I2S_NUM_0, rawBuf[writeIdx], sizeof(rawBuf[writeIdx]), &bytesRead, 0) != ESP_OK ||
+                bytesRead == 0) {
                 break;
             }
-            if (bytesRead >= sizeof(int32_t) * 16u) {
-                std::memcpy(latestRaw32, raw32, bytesRead);
+            if (bytesRead >= sizeof(int32_t) * 2u * 16u) {
+                latestIdx = writeIdx;
                 latestBytes = bytesRead;
+                writeIdx ^= 1u;
             }
         }
 
-        const size_t count = std::min<size_t>(kMicSampleCount, latestBytes / sizeof(int32_t));
-        if (count >= 16u) {
-            size_t nonRailCount = 0;
-            int32_t minS24 = 0x7FFFFF;
-            int32_t maxS24 = -0x7FFFFF;
-            for (size_t i = 0; i < count; ++i) {
-                const int32_t raw = latestRaw32[i];
-                const int32_t s24 = raw >> 8;
-                if (raw != 0 && raw != -1 && std::abs(s24) < 0x7F0000) {
-                    ++nonRailCount;
+        const size_t frames = std::min<size_t>(kMicSampleCount, latestBytes / (sizeof(int32_t) * 2u));
+        if (frames >= 16u) {
+            const int32_t* latest = rawBuf[latestIdx];
+            size_t activeCh = 0;
+            int64_t bestSpan = -1;
+            bool validI2s = false;
+
+            for (size_t ch = 0; ch < 2u; ++ch) {
+                size_t nonRailCount = 0;
+                int32_t minS24 = 0x7FFFFF;
+                int32_t maxS24 = -0x7FFFFF;
+                for (size_t i = 0; i < frames; ++i) {
+                    const int32_t raw = latest[i * 2u + ch];
+                    const int32_t s24 = raw >> 8;
+                    if (raw != 0 && raw != -1 && std::abs(s24) < 0x7F0000) {
+                        ++nonRailCount;
+                    }
+                    if (s24 < minS24) minS24 = s24;
+                    if (s24 > maxS24) maxS24 = s24;
                 }
-                if (s24 < minS24) minS24 = s24;
-                if (s24 > maxS24) maxS24 = s24;
+                const int64_t span = static_cast<int64_t>(maxS24) - static_cast<int64_t>(minS24);
+                const bool chValid = (nonRailCount >= frames / 2u) && (span >= 8) && (span < 0x700000);
+                if (chValid && span > bestSpan) {
+                    bestSpan = span;
+                    activeCh = ch;
+                    validI2s = true;
+                }
             }
-            const bool validI2s = (nonRailCount >= count / 2u) && (maxS24 > minS24);
+
             if (validI2s) {
                 i2sInvalidCount_ = 0;
                 if (i2sValidCount_ < 6u) {
@@ -582,17 +631,23 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
             }
 
             if (i2sMicDetected_) {
-                for (size_t i = 0; i < count; ++i) {
-                    const int32_t mapped = (latestRaw32[i] >> 16) + 2048;
+                int64_t chSum = 0;
+                for (size_t i = 0; i < frames; ++i) {
+                    chSum += static_cast<int64_t>(latest[i * 2u + activeCh]);
+                }
+                const int64_t chMean = chSum / static_cast<int64_t>(frames);
+                for (size_t i = 0; i < frames; ++i) {
+                    const int64_t ac = static_cast<int64_t>(latest[i * 2u + activeCh]) - chMean;
+                    const int32_t mapped = static_cast<int32_t>(ac >> 14) + 2048;
                     samples[i] = static_cast<uint16_t>(std::max<int32_t>(0, std::min<int32_t>(4095, mapped)));
                 }
                 baseSnap_.micPresent = true;
-                const BeatResult beat = beatDetector_.processBlock(samples, count, cfg.micSensitivity, nowMs);
+                const BeatResult beat = beatDetector_.processBlock(samples, frames, cfg.micSensitivity, nowMs);
                 baseSnap_.micLevel = beat.level;
                 baseSnap_.beatDetected = beat.beat;
                 baseSnap_.musicActive = beat.musicActive;
                 const ChimeResult chime = chimeDetector_.processBlock(
-                    samples, count, 16000.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
+                    samples, frames, 16000.0f, cfg.chimeFreqHz, cfg.micSensitivity, nowMs);
                 baseSnap_.chimeActive = chime.chimeActive;
                 baseSnap_.chimeFreqHz = chime.detectedFreqHz;
                 if (chime.learnCompleted) {

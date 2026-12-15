@@ -245,6 +245,22 @@ bool WebPortal::isAllowedMutationRequest(bool requireJson) {
     return true;
 }
 
+void WebPortal::setProgressCallback(ProgressCallback cb) {
+    progressCb_ = cb;
+}
+
+void WebPortal::reportProgress(const char* title, int pct, const char* detail, bool force) {
+    if (progressCb_ == nullptr) {
+        return;
+    }
+    const uint32_t nowMs = millis();
+    if (!force && static_cast<uint32_t>(nowMs - lastProgressDrawMs_) < 200u) {
+        return;
+    }
+    lastProgressDrawMs_ = nowMs;
+    progressCb_(title, pct, detail);
+}
+
 void WebPortal::restartMdns() {
     MDNS.end();
     if (MDNS.begin("dottie")) {
@@ -294,8 +310,10 @@ void WebPortal::handleGetStatus() {
     doc["chimeLearning"] = (sensors_ != nullptr) && sensors_->isChimeLearning();
 
     doc["imuPresent"] = snap.imuPresent;
+    doc["imuName"] = (sensors_ != nullptr) ? sensors_->imuName() : "Not Detected";
     doc["gpsPresent"] = snap.gpsPresent;
     doc["micPresent"] = snap.micPresent;
+    doc["micSource"] = (sensors_ != nullptr) ? sensors_->micSourceName() : "Not Detected";
     doc["sdPresent"] = (gifPlayer_ != nullptr) && gifPlayer_->isSdActive();
     doc["gifStorage"] = (gifPlayer_ != nullptr) ? gifPlayer_->storageName() : "LittleFS";
 #ifdef DOTTIE_BOARD_S3_185
@@ -314,7 +332,7 @@ void WebPortal::handleGetStatus() {
     doc["freeHeap"] = ESP.getFreeHeap();
 
     String out;
-    out.reserve(768);
+    out.reserve(1024);
     serializeJson(doc, out);
     sendJson(200, out);
 }
@@ -355,7 +373,7 @@ void WebPortal::handleGetConfig() {
     doc["buzzerEnabled"] = cfg_->buzzerEnabled;
 
     String out;
-    out.reserve(768);
+    out.reserve(1024);
     serializeJson(doc, out);
     sendJson(200, out);
 }
@@ -641,6 +659,14 @@ void WebPortal::handleOtaUpload() {
         otaStarted_ = false;
         otaSuccess_ = false;
         otaError_.clear();
+        otaWritten_ = 0;
+        otaExpectedSize_ = 0;
+        if (server_.hasArg("size")) {
+            const long parsedSize = server_.arg("size").toInt();
+            if (parsedSize > 0) {
+                otaExpectedSize_ = static_cast<size_t>(parsedSize);
+            }
+        }
         if (!isAllowedMutationRequest(false)) {
             otaError_ = "Cross-origin request rejected";
             return;
@@ -648,6 +674,7 @@ void WebPortal::handleOtaUpload() {
         if (gifPlayer_ != nullptr) {
             gifPlayer_->closeActive();
         }
+        reportProgress("FLASHING", 0, "Starting...", true);
     } else if (upload.status == UPLOAD_FILE_WRITE) {
         if (!otaError_.empty() || upload.currentSize == 0) {
             return;
@@ -682,12 +709,25 @@ void WebPortal::handleOtaUpload() {
         if (otaStarted_) {
             if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
                 otaError_ = Update.errorString();
+            } else {
+                otaWritten_ += upload.currentSize;
+                char detail[32];
+                int pct = -1;
+                if (otaExpectedSize_ > 0u) {
+                    pct = static_cast<int>(std::min<size_t>(99u, (otaWritten_ * 100u) / otaExpectedSize_));
+                    std::snprintf(detail, sizeof(detail), "%d%% (%u KB)", pct,
+                                  static_cast<unsigned>(otaWritten_ / 1024u));
+                } else {
+                    std::snprintf(detail, sizeof(detail), "%u KB", static_cast<unsigned>(otaWritten_ / 1024u));
+                }
+                reportProgress("FLASHING", pct, detail);
             }
         }
     } else if (upload.status == UPLOAD_FILE_END) {
         if (otaStarted_ && otaError_.empty()) {
             if (Update.end(true)) {
                 otaSuccess_ = true;
+                reportProgress("FLASHING", 100, "Rebooting...", true);
             } else {
                 otaError_ = Update.errorString();
             }
@@ -717,6 +757,7 @@ void WebPortal::handleOtaFinish() {
     otaError_.clear();
 
     if (ok) {
+        reportProgress("OTA COMPLETE", 100, "Rebooting...", true);
         doc["ok"] = true;
         doc["message"] = "Firmware uploaded. Rebooting...";
         String out;
@@ -939,6 +980,7 @@ void WebPortal::handleOtaRemoteInstall() {
     if (OtaManifest::isValidMd5Hex(remoteOtaMd5_)) {
         Update.setMD5(remoteOtaMd5_);
     }
+    reportProgress("OTA UPDATE", 0, "Connecting...", true);
 
     std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[1024]);
     if (!buf) {
@@ -998,6 +1040,19 @@ void WebPortal::handleOtaRemoteInstall() {
                 if (remaining > 0) {
                     remaining -= n;
                 }
+                {
+                    const size_t expected = (contentLen > 0) ? static_cast<size_t>(contentLen) : remoteOtaSize_;
+                    char detail[32];
+                    int pct = -1;
+                    if (expected > 0u) {
+                        pct = static_cast<int>(std::min<size_t>(99u, (totalWritten * 100u) / expected));
+                        std::snprintf(detail, sizeof(detail), "%d%% (%u KB)", pct,
+                                      static_cast<unsigned>(totalWritten / 1024u));
+                    } else {
+                        std::snprintf(detail, sizeof(detail), "%u KB", static_cast<unsigned>(totalWritten / 1024u));
+                    }
+                    reportProgress("FLASHING OTA", pct, detail);
+                }
                 yield();
             }
         } else {
@@ -1032,6 +1087,7 @@ void WebPortal::handleOtaRemoteInstall() {
     tlsClient.stop();
 
     if (ok) {
+        reportProgress("OTA COMPLETE", 100, "Rebooting...", true);
         doc["ok"] = true;
         doc["message"] = "Firmware updated from GitHub! Rebooting...";
         String out;
@@ -1273,6 +1329,7 @@ void WebPortal::handleGifUploadFinish() {
     gifUploadError_.clear();
 
     if (ok) {
+        reportProgress("OTA COMPLETE", 100, "Rebooting...", true);
         doc["ok"] = true;
         doc["slot"] = slotCopy;
         String out;
@@ -1638,6 +1695,13 @@ void WebPortal::handlePacksInstall() {
 
     for (size_t i = 0; i < slotCount; ++i) {
         const char* slot = slotList[i];
+        {
+            const int pct = (slotCount > 0u) ? static_cast<int>((i * 100u) / slotCount) : 0;
+            char detail[32];
+            std::snprintf(detail, sizeof(detail), "%u / %u GIFs",
+                          static_cast<unsigned>(i + 1u), static_cast<unsigned>(slotCount));
+            reportProgress("FACE PACK", pct, detail, true);
+        }
 
         const uint64_t curTot = gifPlayer_->totalBytes();
         const uint64_t curUsed = gifPlayer_->usedBytes();
@@ -1760,6 +1824,7 @@ void WebPortal::handlePacksInstall() {
     }
 
     if (downloaded > 0u) {
+        reportProgress("FACE PACK", 100, "Done!", true);
         std::strncpy(cfg_->gifPack, packId, sizeof(cfg_->gifPack) - 1);
         cfg_->gifPack[sizeof(cfg_->gifPack) - 1] = '\0';
         cfg_->faceStyle = FaceStyle::CustomGif;

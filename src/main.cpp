@@ -96,6 +96,15 @@ void setup() {
 
     gSensors.begin(gCfg);
     gGifPlayer.begin();
+    gPortal.setProgressCallback([](const char* title, int pct, const char* detail) {
+        if (gScreenOff) {
+            gScreenOff = false;
+            const bool isNight = resolveIsNight(gCfg, gSensors.snapshot());
+            gDisplay.setScreenOff(false, isNight ? gCfg.nightBrightness : gCfg.dayBrightness);
+        }
+        gRenderer.drawTransferOverlay(gDisplay.canvas(), title, pct, detail, gCfg);
+        gDisplay.pushFrame();
+    });
     gPortal.begin(gCfg, gStore, gSensors, gBuzzer, gGifPlayer);
     gLastMode = gCfg.mode;
     gLastFaceStyle = gCfg.faceStyle;

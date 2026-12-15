@@ -15,8 +15,11 @@
 
 class WebPortal {
 public:
+    using ProgressCallback = void (*)(const char* title, int progressPct, const char* subtitle);
+
     void begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
                GifPlayer& gifPlayer);
+    void setProgressCallback(ProgressCallback cb);
     void handleClient();
     void setRuntimeState(const PersonalityOutput& p, bool isNight, uint32_t fps, bool screenOff = false);
     bool consumeActivity();
@@ -45,6 +48,7 @@ private:
     void handlePacksDelete();
     void applyStaConnection();
     void restartMdns();
+    void reportProgress(const char* title, int pct, const char* detail, bool force = false);
     bool isAllowedMutationRequest(bool requireJson);
     void sendJson(int code, const String& body);
     void sendJson(int code, const char* body);
@@ -76,6 +80,10 @@ private:
     bool otaStarted_ = false;
     bool otaSuccess_ = false;
     std::string otaError_;
+    size_t otaExpectedSize_ = 0;
+    size_t otaWritten_ = 0;
+    ProgressCallback progressCb_ = nullptr;
+    uint32_t lastProgressDrawMs_ = 0;
     std::string remoteOtaUrl_;
     std::string remoteOtaVersion_;
     char remoteOtaMd5_[33]{};

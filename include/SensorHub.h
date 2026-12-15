@@ -28,6 +28,8 @@ public:
     void startChimeLearn(uint32_t nowMs);
     bool isChimeLearning() const;
     bool consumeLearnedChime(uint16_t& outFreqHz);
+    const char* micSourceName() const;
+    const char* imuName() const;
 
 private:
     bool probeImu();

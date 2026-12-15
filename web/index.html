@@ -33,6 +33,9 @@ button.active-btn{background:rgba(0,229,255,.18);border-color:var(--accent);colo
 .badges{display:flex;flex-wrap:wrap;gap:6px}
 .badge{font-size:.72rem;padding:4px 8px;border-radius:8px;background:#1a2230;border:1px solid var(--border);color:var(--muted)}
 .badge.on{border-color:var(--ok);color:var(--ok);background:rgba(44,230,155,.1)}
+.badge.warn{border-color:var(--warn);color:var(--warn);background:rgba(255,209,102,.12)}
+.hw-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(35,44,61,.55)}
+.hw-row:last-of-type{border-bottom:0}
 .bar-wrap{margin-bottom:9px}
 .bar-wrap:last-child{margin-bottom:0}
 .bar-lbl{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:4px;color:var(--muted)}
@@ -49,8 +52,11 @@ input[type=text],input[type=password],input[type=number],select{width:100%;backg
 .field-head b{color:var(--text)}
 .chk{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
-.prog-bg{height:10px;background:#0e131c;border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0}
+.prog-bg{height:10px;background:#0e131c;border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0;position:relative}
 .prog-fill{height:100%;width:0%;background:var(--ok);transition:width .15s}
+.prog-fill.flashing{width:100%!important;background:repeating-linear-gradient(-45deg,var(--accent),var(--accent) 10px,#0a7ea4 10px,#0a7ea4 20px);background-size:28px 28px;animation:flashSlide .7s linear infinite,flashPulse 1.1s ease-in-out infinite}
+@keyframes flashSlide{0%{background-position:0 0}100%{background-position:28px 0}}
+@keyframes flashPulse{0%,100%{opacity:1}50%{opacity:.62}}
 #toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5)}
 .pk-item{padding:8px 0;border-top:1px solid var(--border)}
 .pk-top{display:flex;align-items:center;gap:10px}
@@ -80,9 +86,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 <div class="tabs">
   <div class="tab active" onclick="showTab('dash',this)">Live</div>
   <div class="tab" onclick="showTab('sim',this)">Simulate</div>
-  <div class="tab" onclick="showTab('cfg',this)">Settings</div>
   <div class="tab" onclick="showTab('gifs',this);loadGifs()">GIFs</div>
   <div class="tab" onclick="showTab('ota',this)">OTA</div>
+  <div class="tab" onclick="showTab('cfg',this)">Settings</div>
 </div>
 
 <div id="dash" class="panel active">
@@ -116,15 +122,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   </div>
 
   <div class="card">
-    <h2>Hardware &amp; System</h2>
-    <div class="badges" style="margin-bottom:10px">
-      <span class="badge" id="bImu">IMU</span>
-      <span class="badge" id="bMic">MIC</span>
-      <span class="badge" id="bGps">GPS</span>
-      <span class="badge" id="bSd">SD</span>
-      <span class="badge" id="bSim">SIM</span>
-    </div>
-    <div class="row"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
+    <h2>Hardware Detected</h2>
+    <div class="hw-row"><span class="sub">Board / Firmware</span><span class="badge on" id="hwBoard">--</span></div>
+    <div class="hw-row"><span class="sub">IMU (G-Sensor)</span><span class="badge" id="hwImu">Checking...</span></div>
+    <div class="hw-row"><span class="sub">Microphone</span><span class="badge" id="hwMic">Checking...</span></div>
+    <div class="hint" id="hwMicHint" style="display:none;margin:2px 0 6px">INMP441 pins: SCK=GPIO15, WS=GPIO2, SD=GPIO35, L/R=GND</div>
+    <div class="hw-row"><span class="sub">GPS Module</span><span class="badge" id="hwGps">Checking...</span></div>
+    <div class="hw-row"><span class="sub">GIF Storage</span><span class="badge" id="hwStorage">--</span></div>
+    <div class="hw-row"><span class="sub">Simulator</span><span class="badge" id="hwSim">Off</span></div>
+    <div class="row" style="margin-top:8px"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
     <div class="row"><span class="sub">Internet Wi-Fi</span><span id="staInfo" style="font-size:.82rem">Not connected (AP only)</span></div>
   </div>
 </div>
@@ -160,6 +166,84 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <input type="range" id="simSpd" min="0" max="120" value="0" oninput="onSimSpeed(this.value)">
     </div>
     <div class="hint">Simulates GPS speed for Speedometer mode, High-Speed eyes, and Driving Chime (&ge;5 MPH).</div>
+  </div>
+</div>
+
+<div id="gifs" class="panel">
+  <div class="card">
+    <h2 id="gifHdr">Custom Anime GIFs</h2>
+    <div class="bar-wrap">
+      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-head"><span>Active Face Pack</span><b id="lblActivePack">Local (/gifs)</b></div>
+      <select id="selPack" onchange="selectPack(this.value)">
+        <option value="">Local (/gifs)</option>
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button style="flex:1" onclick="selectPack(selPack.value)">Activate Pack</button>
+      <button class="danger" onclick="deleteActivePack()">Delete Pack</button>
+    </div>
+    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
+  </div>
+  <div class="card">
+    <h2>GitHub Face Packs (ETPN/Dottie)</h2>
+    <button id="btnBrowsePacks" class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
+    <div class="prog-bg" id="ghPackProgWrap" style="display:none"><div class="prog-fill flashing" id="ghPackProg"></div></div>
+    <div id="ghPackList" class="sub" style="margin-top:8px">Optional: enter your home 2.4 GHz Wi-Fi or phone hotspot under Settings &rarr; Internet Wi-Fi to browse &amp; download face packs.</div>
+  </div>
+  <div class="card">
+    <h2>Upload GIF to Reaction Slot</h2>
+    <div class="field">
+      <div class="field-head"><span>Reaction Slot</span></div>
+      <select id="gifSlot">
+        <option value="idle">idle (Default / Fallback)</option>
+        <option value="happy">happy (Happy Mood)</option>
+        <option value="brake">brake (Hard Brake)</option>
+        <option value="accel">accel (Hard Accel / Highway)</option>
+        <option value="corner">corner (Hard Cornering)</option>
+        <option value="dance">dance (Music Beat)</option>
+        <option value="scared">scared (Panic Stop)</option>
+        <option value="surprised">surprised (Loud Noise)</option>
+        <option value="chime">chime (Car Chime)</option>
+      </select>
+    </div>
+    <div class="field">
+      <input type="file" id="gifFile" accept=".gif,image/gif" style="width:100%;color:var(--muted)">
+    </div>
+    <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
+    <div class="row">
+      <span class="sub" id="gifStatus">Select a .gif file to upload</span>
+      <button id="btnGifUpload" class="primary" onclick="uploadGif()">Upload GIF</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Installed Slots</h2>
+    <div id="gifSlotList" class="sub">Loading...</div>
+  </div>
+</div>
+
+<div id="ota" class="panel">
+  <div class="card">
+    <h2>GitHub Releases OTA (ETPN/Dottie)</h2>
+    <div class="row"><span class="sub">Installed</span><b id="otaCurVer" style="font-size:.82rem">--</b></div>
+    <button id="btnCheckOta" class="primary" style="width:100%;margin-top:8px" onclick="checkOta()">Check GitHub Updates</button>
+    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires Internet Wi-Fi (home 2.4 GHz router or phone hotspot) in Settings.</div>
+    <div class="prog-bg" id="ghOtaProgWrap" style="display:none"><div class="prog-fill flashing" id="ghOtaProg"></div></div>
+    <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
+  </div>
+  <div class="card">
+    <h2>Local Firmware Update (.bin)</h2>
+    <div class="field">
+      <input type="file" id="otaFile" accept=".bin,application/octet-stream" style="width:100%;color:var(--muted)">
+    </div>
+    <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
+    <div class="row">
+      <span class="sub" id="otaStatus">Select firmware.bin from PlatformIO build</span>
+      <button id="btnOtaUpload" class="primary" onclick="uploadOta()">Upload</button>
+    </div>
   </div>
 </div>
 
@@ -327,82 +411,6 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Wi-Fi &amp; Security</button>
 </div>
 
-<div id="gifs" class="panel">
-  <div class="card">
-    <h2 id="gifHdr">Custom Anime GIFs</h2>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
-    </div>
-    <div class="field" style="margin-top:10px">
-      <div class="field-head"><span>Active Face Pack</span><b id="lblActivePack">Local (/gifs)</b></div>
-      <select id="selPack" onchange="selectPack(this.value)">
-        <option value="">Local (/gifs)</option>
-      </select>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button style="flex:1" onclick="selectPack(selPack.value)">Activate Pack</button>
-      <button class="danger" onclick="deleteActivePack()">Delete Pack</button>
-    </div>
-    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
-  </div>
-  <div class="card">
-    <h2>GitHub Face Packs (ETPN/Dottie)</h2>
-    <button class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
-    <div id="ghPackList" class="sub" style="margin-top:8px">Optional: enter your home 2.4 GHz Wi-Fi or phone hotspot under Settings &rarr; Internet Wi-Fi to browse &amp; download face packs.</div>
-  </div>
-  <div class="card">
-    <h2>Upload GIF to Reaction Slot</h2>
-    <div class="field">
-      <div class="field-head"><span>Reaction Slot</span></div>
-      <select id="gifSlot">
-        <option value="idle">idle (Default / Fallback)</option>
-        <option value="happy">happy (Happy Mood)</option>
-        <option value="brake">brake (Hard Brake)</option>
-        <option value="accel">accel (Hard Accel / Highway)</option>
-        <option value="corner">corner (Hard Cornering)</option>
-        <option value="dance">dance (Music Beat)</option>
-        <option value="scared">scared (Panic Stop)</option>
-        <option value="surprised">surprised (Loud Noise)</option>
-        <option value="chime">chime (Car Chime)</option>
-      </select>
-    </div>
-    <div class="field">
-      <input type="file" id="gifFile" accept=".gif,image/gif" style="width:100%;color:var(--muted)">
-    </div>
-    <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
-    <div class="row">
-      <span class="sub" id="gifStatus">Select a .gif file to upload</span>
-      <button id="btnGifUpload" class="primary" onclick="uploadGif()">Upload GIF</button>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Installed Slots</h2>
-    <div id="gifSlotList" class="sub">Loading...</div>
-  </div>
-</div>
-
-<div id="ota" class="panel">
-  <div class="card">
-    <h2>GitHub Releases OTA (ETPN/Dottie)</h2>
-    <div class="row"><span class="sub">Installed</span><b id="otaCurVer" style="font-size:.82rem">--</b></div>
-    <button class="primary" style="width:100%;margin-top:8px" onclick="checkOta()">Check GitHub Updates</button>
-    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires Internet Wi-Fi (home 2.4 GHz router or phone hotspot) in Settings.</div>
-    <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
-  </div>
-  <div class="card">
-    <h2>Local Firmware Update (.bin)</h2>
-    <div class="field">
-      <input type="file" id="otaFile" accept=".bin,application/octet-stream" style="width:100%;color:var(--muted)">
-    </div>
-    <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
-    <div class="row">
-      <span class="sub" id="otaStatus">Select firmware.bin from PlatformIO build</span>
-      <button id="btnOtaUpload" class="primary" onclick="uploadOta()">Upload</button>
-    </div>
-  </div>
-</div>
-
 <div id="toast"></div>
 
 <script>
@@ -444,9 +452,11 @@ function showTab(id, el) {
   el.classList.add('active');
 }
 
-function setBadge(id, on) {
+function setHwPill(id, text, cls) {
   const el = document.getElementById(id);
-  el.classList.toggle('on', !!on);
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'badge' + (cls ? (' ' + cls) : '');
 }
 
 let polling = false;
@@ -497,11 +507,33 @@ async function pollStatus() {
     document.getElementById('valMic').textContent = Math.round(Number(s.micLevel || 0) * 100) + '%';
     document.getElementById('barMic').style.width = Math.min(100, Number(s.micLevel || 0) * 100) + '%';
 
-    setBadge('bImu', s.imuPresent);
-    setBadge('bMic', s.micPresent);
-    setBadge('bGps', s.gpsPresent);
-    setBadge('bSd', s.sdPresent);
-    setBadge('bSim', s.simActive);
+    setHwPill('hwBoard', (s.board || 'ESP32') + (s.fwVersion ? (' • v' + s.fwVersion) : ''), 'on');
+    setHwPill('hwImu', s.imuPresent ? (s.imuName || 'Detected') : 'Not Detected', s.imuPresent ? 'on' : '');
+    let micTxt = 'Not Detected';
+    if (s.micPresent) {
+      const pct = Math.round(Number(s.micLevel || 0) * 100);
+      let tag = pct > 2 ? (pct + '%') : 'Quiet';
+      if (s.chimeActive && s.chimeFreqHz > 0) tag = 'Chime ' + s.chimeFreqHz + ' Hz';
+      else if (s.beatDetected) tag = 'Beat!';
+      micTxt = (s.micSource || 'Detected') + ' • ' + tag;
+    }
+    setHwPill('hwMic', micTxt, s.micPresent ? 'on' : '');
+    const micHint = document.getElementById('hwMicHint');
+    if (micHint) {
+      micHint.style.display = (!s.micPresent && s.boardTarget === 'esp32dev') ? 'block' : 'none';
+    }
+    let gpsTxt = 'Not Detected';
+    let gpsCls = '';
+    if (s.gpsFix) {
+      gpsTxt = 'Fix (' + (s.gpsSats || 0) + ' sats)';
+      gpsCls = 'on';
+    } else if (s.gpsPresent) {
+      gpsTxt = 'Searching (' + (s.gpsSats || 0) + ' sats)';
+      gpsCls = 'warn';
+    }
+    setHwPill('hwGps', gpsTxt, gpsCls);
+    setHwPill('hwStorage', s.sdPresent ? 'SD Card' : (s.gifStorage || 'LittleFS'), s.sdPresent ? 'on' : '');
+    setHwPill('hwSim', s.simActive ? 'Active' : 'Off', s.simActive ? 'warn' : '');
 
     document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
     document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'Not connected (AP only)';
@@ -756,39 +788,59 @@ function uploadOta() {
   const f = document.getElementById('otaFile').files[0];
   if (!f) { toast('Choose a .bin file first'); return; }
   const btn = document.getElementById('btnOtaUpload');
+  const prog = document.getElementById('otaProg');
+  const st = document.getElementById('otaStatus');
   btn.disabled = true;
   uploading = true;
+  prog.classList.remove('flashing');
+  prog.style.width = '0%';
+  st.textContent = 'Starting upload...';
   const fd = new FormData();
   fd.append('firmware', f, f.name);
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/ota', true);
+  xhr.open('POST', '/api/ota?size=' + encodeURIComponent(f.size), true);
   xhr.upload.onprogress = e => {
     if (e.lengthComputable) {
       const pct = Math.round(e.loaded / e.total * 100);
-      document.getElementById('otaProg').style.width = pct + '%';
-      document.getElementById('otaStatus').textContent = 'Uploading ' + pct + '%';
+      prog.style.width = pct + '%';
+      if (pct >= 100) {
+        prog.classList.add('flashing');
+        st.textContent = 'Flashing & verifying firmware... Do not unplug!';
+      } else {
+        st.textContent = 'Uploading & flashing ' + pct + '%';
+      }
     }
+  };
+  xhr.upload.onload = () => {
+    prog.classList.add('flashing');
+    st.textContent = 'Flashing & verifying firmware... Do not unplug!';
   };
   xhr.onload = () => {
     uploading = false;
     btn.disabled = false;
+    prog.classList.remove('flashing');
     try {
       const j = JSON.parse(xhr.responseText);
       if (xhr.status === 200 && j.ok) {
-        document.getElementById('otaStatus').textContent = 'Success! Rebooting Dottie...';
+        prog.style.width = '100%';
+        st.textContent = 'Success! Rebooting Dottie...';
         toast('OTA complete, rebooting...');
         setTimeout(() => location.reload(), 6000);
       } else {
-        document.getElementById('otaStatus').textContent = 'Error: ' + (j.error || 'Upload rejected');
+        prog.style.width = '0%';
+        st.textContent = 'Error: ' + (j.error || 'Upload rejected');
       }
     } catch (e) {
-      document.getElementById('otaStatus').textContent = 'Upload failed';
+      prog.style.width = '0%';
+      st.textContent = 'Upload failed';
     }
   };
   xhr.onerror = () => {
     uploading = false;
     btn.disabled = false;
-    document.getElementById('otaStatus').textContent = 'Network error during upload';
+    prog.classList.remove('flashing');
+    prog.style.width = '0%';
+    st.textContent = 'Network error during upload';
   };
   xhr.send(fd);
 }
@@ -798,7 +850,14 @@ let pendingOtaUrl = '';
 async function checkOta() {
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
+  const chkBtn = document.getElementById('btnCheckOta');
+  const wrap = document.getElementById('ghOtaProgWrap');
+  const bar = document.getElementById('ghOtaProg');
   btn.style.display = 'none';
+  chkBtn.disabled = true;
+  bar.classList.add('flashing');
+  bar.style.width = '100%';
+  wrap.style.display = 'block';
   pendingOtaUrl = '';
   msg.textContent = 'Checking GitHub Releases...';
   try {
@@ -812,6 +871,9 @@ async function checkOta() {
     }
   } catch (e) {
     msg.textContent = 'Check failed';
+  } finally {
+    wrap.style.display = 'none';
+    chkBtn.disabled = false;
   }
 }
 
@@ -819,8 +881,16 @@ async function installRemoteOta() {
   if (!pendingOtaUrl) return;
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
+  const chkBtn = document.getElementById('btnCheckOta');
+  const wrap = document.getElementById('ghOtaProgWrap');
+  const bar = document.getElementById('ghOtaProg');
   btn.disabled = true;
-  msg.textContent = 'Streaming firmware from GitHub... Do not unplug!';
+  chkBtn.disabled = true;
+  uploading = true;
+  bar.classList.add('flashing');
+  bar.style.width = '100%';
+  wrap.style.display = 'block';
+  msg.textContent = 'Flashing firmware from GitHub... Do not unplug!';
   try {
     const r = await fetch('/api/ota/install', {
       method: 'POST',
@@ -829,16 +899,24 @@ async function installRemoteOta() {
     });
     const j = await r.json();
     if (j.ok) {
+      bar.classList.remove('flashing');
+      bar.style.width = '100%';
       msg.textContent = j.message || 'Success! Rebooting...';
       toast('OTA complete, rebooting...');
       setTimeout(() => location.reload(), 6500);
     } else {
+      uploading = false;
+      wrap.style.display = 'none';
       msg.textContent = 'Error: ' + (j.error || 'Install failed');
       btn.disabled = false;
+      chkBtn.disabled = false;
     }
   } catch (e) {
+    uploading = false;
+    wrap.style.display = 'none';
     msg.textContent = 'Network error during OTA';
     btn.disabled = false;
+    chkBtn.disabled = false;
   }
 }
 
@@ -966,6 +1044,13 @@ function togglePackPreview(id) {
 
 async function browsePacks() {
   const el = document.getElementById('ghPackList');
+  const btn = document.getElementById('btnBrowsePacks');
+  const wrap = document.getElementById('ghPackProgWrap');
+  const bar = document.getElementById('ghPackProg');
+  btn.disabled = true;
+  bar.classList.add('flashing');
+  bar.style.width = '100%';
+  wrap.style.display = 'block';
   el.textContent = 'Fetching ETPN/Dottie packs...';
   try {
     const r = await fetch('/api/packs/list', {method: 'POST'});
@@ -1003,12 +1088,23 @@ async function browsePacks() {
     }).join('');
   } catch (e) {
     el.textContent = 'Network error loading packs.';
+  } finally {
+    wrap.style.display = 'none';
+    btn.disabled = false;
   }
 }
 
 async function installPack(id, slots) {
   toast('Downloading ' + id + '...');
   const el = document.getElementById('ghPackList');
+  const btn = document.getElementById('btnBrowsePacks');
+  const wrap = document.getElementById('ghPackProgWrap');
+  const bar = document.getElementById('ghPackProg');
+  btn.disabled = true;
+  uploading = true;
+  bar.classList.add('flashing');
+  bar.style.width = '100%';
+  wrap.style.display = 'block';
   try {
     const r = await fetch('/api/packs/install', {
       method: 'POST',
@@ -1020,7 +1116,7 @@ async function installPack(id, slots) {
       toast('Installed ' + id + ' (' + j.downloaded + ' GIFs)');
       loadConfig();
       loadGifs();
-      browsePacks();
+      await browsePacks();
     } else {
       const msg = j.error || 'Pack install failed';
       toast(msg);
@@ -1028,6 +1124,10 @@ async function installPack(id, slots) {
     }
   } catch (e) {
     toast('Pack download failed');
+  } finally {
+    uploading = false;
+    wrap.style.display = 'none';
+    btn.disabled = false;
   }
 }
 
@@ -1035,8 +1135,13 @@ function uploadGif() {
   const f = document.getElementById('gifFile').files[0];
   if (!f) { toast('Choose a .gif file first'); return; }
   const btn = document.getElementById('btnGifUpload');
+  const prog = document.getElementById('gifProg');
+  const st = document.getElementById('gifStatus');
   btn.disabled = true;
   uploading = true;
+  prog.classList.remove('flashing');
+  prog.style.width = '0%';
+  st.textContent = 'Uploading...';
   const slot = document.getElementById('gifSlot').value;
   const fd = new FormData();
   fd.append('gif', f, f.name);
@@ -1045,31 +1150,42 @@ function uploadGif() {
   xhr.upload.onprogress = e => {
     if (e.lengthComputable) {
       const pct = Math.round(e.loaded / e.total * 100);
-      document.getElementById('gifProg').style.width = pct + '%';
-      document.getElementById('gifStatus').textContent = 'Uploading ' + pct + '%';
+      prog.style.width = pct + '%';
+      if (pct >= 100) {
+        prog.classList.add('flashing');
+        st.textContent = 'Saving GIF...';
+      } else {
+        st.textContent = 'Uploading ' + pct + '%';
+      }
     }
   };
   xhr.onload = () => {
     uploading = false;
     btn.disabled = false;
+    prog.classList.remove('flashing');
     try {
       const j = JSON.parse(xhr.responseText);
       if (xhr.status === 200 && j.ok) {
-        document.getElementById('gifStatus').textContent = 'Saved to slot: ' + j.slot;
+        prog.style.width = '100%';
+        st.textContent = 'Saved to slot: ' + j.slot;
         toast('Uploaded ' + j.slot + '.gif');
         loadConfig();
         loadGifs();
       } else {
-        document.getElementById('gifStatus').textContent = 'Error: ' + (j.error || 'Upload failed');
+        prog.style.width = '0%';
+        st.textContent = 'Error: ' + (j.error || 'Upload failed');
       }
     } catch (e) {
-      document.getElementById('gifStatus').textContent = 'Upload failed';
+      prog.style.width = '0%';
+      st.textContent = 'Upload failed';
     }
   };
   xhr.onerror = () => {
     uploading = false;
     btn.disabled = false;
-    document.getElementById('gifStatus').textContent = 'Network error';
+    prog.classList.remove('flashing');
+    prog.style.width = '0%';
+    st.textContent = 'Network error';
   };
   xhr.send(fd);
 }
