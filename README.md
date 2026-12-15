@@ -81,7 +81,9 @@ You only need **ONE** of the two hardware setups below:
 | **MPU6050 IMU** | `VCC` / `GND` | `3.3V` / `GND` | I2C (`0x68` or `0x69`) |
 | | `SDA` / `SCL` | `GPIO 21` / `GPIO 22` | I2C Bus |
 | **GPS (UART2)** | `TX` / `RX` | `GPIO 16` / `GPIO 17` | 9600 baud, 3.3V (leave `PPS` unconnected on ATGM336H) |
-| **Analog Mic** | `OUT` | `GPIO 34` | `ADC1` input-only (Wi-Fi safe) |
+| **I2S Mic (INMP441)** | `VDD` / `GND` & `L/R` | `3.3V` / `GND` | Tie `L/R` to `GND` for Left channel |
+| | `SD` / `SCK` / `WS` | `GPIO 35` / `15` / `2` | 16 kHz I2S digital MEMS (`I2S_NUM_0`) |
+| **Analog Mic (Fallback)** | `OUT` | `GPIO 34` | `ADC1` input-only (used if no I2S mic) |
 | **Passive Buzzer** | `+` / `-` | `GPIO 25` / `GND` | LEDC PWM ch 2 |
 | **Mode Button** | Pin 1 / Pin 2 | `GPIO 14` / `GND` | Internal `INPUT_PULLUP` |
 | **MicroSD (HSPI)** | `VCC` / `GND` | `5V (VIN)` / `GND` | Use `5V` on 5V-regulated modules (WWZMDiB) |
@@ -94,7 +96,7 @@ You only need **ONE** of the two hardware setups below:
 ## Build, Test & USB Flash (PlatformIO)
 
 ```powershell
-# Run Host Unit Tests (24 tests)
+# Run Host Unit Tests (37 tests)
 python -m platformio test -e native
 
 # Build & Flash ONLY the environment matching your board:
@@ -141,7 +143,7 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 
 ```text
 ├── src/ & include/        # Firmware source (core logic, renderers, board adapters, Web UI)
-├── test/                  # 24 host Unity unit tests (pio test -e native)
+├── test/                  # 37 host Unity unit tests (pio test -e native)
 ├── packs/                 # 10 downloadable 9-slot animated GIF packs + generator/verifier
 ├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide
 ├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference

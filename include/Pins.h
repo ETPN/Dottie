@@ -21,8 +21,13 @@ constexpr uint8_t I2C_SCL  = 22;
 constexpr uint8_t GPS_RX   = 16;
 constexpr uint8_t GPS_TX   = 17;
 
-// Analog Microphone (ADC1 only; never ADC2)
+// Analog Microphone (ADC1 fallback; never ADC2)
 constexpr uint8_t MIC_ADC  = 34;
+
+// Digital I2S MEMS Microphone (INMP441, L/R tied to GND -> Left channel)
+constexpr uint8_t MIC_I2S_SCK = 15;
+constexpr uint8_t MIC_I2S_WS  = 2;
+constexpr uint8_t MIC_I2S_SD  = 35;
 
 // Passive Buzzer (LEDC PWM)
 constexpr uint8_t BUZZER_PWM = 25;

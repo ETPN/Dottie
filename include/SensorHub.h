@@ -33,6 +33,7 @@ private:
     bool probeImu();
 #ifndef DOTTIE_BOARD_S3_185
     bool initMpu6050(uint8_t addr);
+    void initEsp32I2sMic();
 #else
     bool initQmi8658(uint8_t addr);
     void initS3Mic();
@@ -62,7 +63,13 @@ private:
     uint16_t chimeLearnedFreqHz_ = 0;
     bool micGateActive_ = false;
     uint32_t micGateUntilMs_ = 0;
-#ifdef DOTTIE_BOARD_S3_185
+#ifndef DOTTIE_BOARD_S3_185
+    bool i2sMicDriverReady_ = false;
+    bool i2sMicDetected_ = false;
+    uint8_t i2sValidCount_ = 0;
+    uint8_t i2sInvalidCount_ = 0;
+    uint32_t lastAnalogMicMs_ = 0;
+#else
     bool s3MicReady_ = false;
     int s3MicPort_ = 1;
 #endif
