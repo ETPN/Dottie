@@ -1,6 +1,8 @@
 #include <unity.h>
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "BuzzerSequencer.h"
 #include "ConfigModel.h"
@@ -101,6 +103,87 @@ void test_simulator_drives_personality_states() {
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Dancing), static_cast<uint8_t>(o3.state));
 }
 
+void test_buzzer_all_sound_events_and_mid_note_mute() {
+    const SoundEvent events[] = {
+        SoundEvent::Boot,
+        SoundEvent::HardBrake,
+        SoundEvent::HardAccel,
+        SoundEvent::ModeClick,
+        SoundEvent::CalibrateOk,
+    };
+    for (SoundEvent ev : events) {
+        BuzzerSequencer buzzer;
+        buzzer.enqueue(ev);
+        TEST_ASSERT_TRUE(buzzer.isBusy());
+        bool sawTone = false;
+        uint16_t last = 0;
+        for (uint32_t t = 0; t <= 1200; t += 10) {
+            const uint16_t f = buzzer.tick(t, false);
+            if (f > 0) {
+                sawTone = true;
+            }
+            last = f;
+        }
+        TEST_ASSERT_TRUE(sawTone);
+        TEST_ASSERT_EQUAL_UINT16(0, last);
+        TEST_ASSERT_FALSE(buzzer.isBusy());
+    }
+
+    // Mid-note mute immediately silences output and completes queue cleanly with 0 Hz
+    BuzzerSequencer midMute;
+    midMute.enqueue(SoundEvent::Boot);
+    TEST_ASSERT_TRUE(midMute.tick(10, false) > 0);
+    for (uint32_t t = 30; t <= 400; t += 20) {
+        TEST_ASSERT_EQUAL_UINT16(0, midMute.tick(t, true));
+    }
+    TEST_ASSERT_FALSE(midMute.isBusy());
+}
+
+void test_simulator_scared_surprised_chime_dance_seq_and_nan_speed() {
+    SimulatorOverride sim;
+    SensorSnapshot snap{};
+
+    sim.triggerScared(100, 500, -1.25f);
+    sim.apply(snap, 200);
+    TEST_ASSERT_TRUE(snap.simActive);
+    TEST_ASSERT_TRUE(snap.imuPresent);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, -1.25f, snap.lonG);
+
+    sim.clearReactions();
+    sim.triggerSurprised(300, 400);
+    SensorSnapshot surpSnap{};
+    sim.apply(surpSnap, 350);
+    TEST_ASSERT_TRUE(surpSnap.simActive);
+    TEST_ASSERT_FALSE(surpSnap.musicActive);
+    TEST_ASSERT_TRUE(surpSnap.micLevel >= 0.9f);
+
+    sim.triggerChime(400, 500);
+    SensorSnapshot chimeSnap{};
+    sim.apply(chimeSnap, 450);
+    TEST_ASSERT_TRUE(chimeSnap.chimeActive);
+    TEST_ASSERT_EQUAL_UINT16(1000u, chimeSnap.chimeFreqHz);
+
+    sim.clearReactions();
+    sim.triggerDance(500, 500);
+    SensorSnapshot d1{};
+    sim.apply(d1, 550);
+    sim.triggerDance(600, 500);
+    SensorSnapshot d2{};
+    sim.apply(d2, 650);
+    TEST_ASSERT_TRUE(d2.simDanceSeq != d1.simDanceSeq);
+
+    // NaN speed is safely clamped to 0.0f and expired windows prune cleanly
+    sim.setSpeedKmh(std::numeric_limits<float>::quiet_NaN(), 700, 300);
+    SensorSnapshot nanSpd{};
+    sim.apply(nanSpd, 750);
+    TEST_ASSERT_TRUE(nanSpd.gpsFix);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, nanSpd.speedKmh);
+
+    SensorSnapshot expired{};
+    sim.apply(expired, 2000);
+    TEST_ASSERT_FALSE(expired.simActive);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -108,5 +191,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_buzzer_sequencer_plays_notes_and_respects_mute);
     RUN_TEST(test_buzzer_sequencer_circular_buffer_and_rollover);
     RUN_TEST(test_simulator_drives_personality_states);
+    RUN_TEST(test_buzzer_all_sound_events_and_mid_note_mute);
+    RUN_TEST(test_simulator_scared_surprised_chime_dance_seq_and_nan_speed);
     return UNITY_END();
 }

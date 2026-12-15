@@ -494,7 +494,8 @@ def build_128_body() -> List[Tri]:
         (14.0,  lambda _: r_bezel,       r_pin_bay),
         (22.0,  lambda _: r_bezel,       lambda _: r_barrel_in),
         (22.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (22.5,  lambda _: r_barrel_out,  r_bore_with_rails),
+        (22.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (24.7,  lambda _: r_barrel_out,  r_bore_with_rails),
         (63.0,  lambda _: r_barrel_out,  r_bore_with_rails),
         (63.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (69.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
@@ -560,9 +561,9 @@ def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
             tris.append((a0, b0, b1))
             tris.append((a0, b1, a1))
 
-    # Outer fluted grip + 4-lug bayonet sleeve (z = 0..9.6)
+    # Outer fluted grip (flutes carved inward so max OD <= 51.7mm) + 4-lug bayonet sleeve
     def r_grip(th: float) -> float:
-        return r_outer_base + 0.45 * math.cos(12.0 * th)
+        return r_outer_base - 0.225 + 0.225 * math.cos(12.0 * th)
 
     def r_lug_profile(th: float, radial_extra: float) -> float:
         half_rad = math.radians(13.0)
@@ -659,12 +660,13 @@ def build_185_body() -> List[Tri]:
         (2.2,   lambda _: r_bezel,       lambda _: r_view),
         (2.25,  lambda _: r_bezel,       lambda _: r_pcb),
         (10.95, lambda _: r_bezel,       lambda _: r_pcb),
-        (11.0,  lambda _: r_bezel,       lambda _: r_barrel_in),
-        (11.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (26.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (31.7,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (34.1,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
-        (36.5,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (11.0,  lambda _: r_bezel,       lambda _: r_pcb),
+        (12.9,  lambda _: r_bezel,       lambda _: r_barrel_in),
+        (12.95, lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (28.4,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (33.6,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (36.0,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (38.4,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
     ]
     return build_profile_shell(rings, n_seg=128)
 
@@ -686,12 +688,13 @@ def build_dash_stand() -> List[Tri]:
     r_in = 51.2 * 0.5
     r_out = 59.2 * 0.5
     tilt_rad = math.radians(12.0)
-    depth = 26.0
+    depth = 23.5
     tan_t = math.tan(tilt_rad)
+    flange_h = 4.5 / math.cos(tilt_rad)
     half_open = math.radians(39.0)  # 78-deg top snap opening
 
     def make_section(z_val: float) -> List[Vec2]:
-        y_foot = -37.0 - (depth - z_val) * tan_t
+        y_foot = -37.0 - z_val * tan_t
         pts: List[Vec2] = []
         a_top_l = math.pi * 0.5 + half_open
         a_top_r = math.pi * 0.5 - half_open
@@ -709,11 +712,11 @@ def build_dash_stand() -> List[Tri]:
             a = a_top_l + (a_neck_l - a_top_l) * (i / n_arc)
             pts.append((r_out * math.cos(a), r_out * math.sin(a)))
 
-        # Flared pedestal foot (flat along y_foot)
-        pts.append((-29.0, y_foot + 4.5))
+        # Flared pedestal foot (flat along y_foot -> constant Z_world=0 after tilt rotation)
+        pts.append((-29.0, y_foot + flange_h))
         pts.append((-29.0, y_foot))
         pts.append((29.0, y_foot))
-        pts.append((29.0, y_foot + 4.5))
+        pts.append((29.0, y_foot + flange_h))
 
         # Right outer arc up from pedestal neck
         a_neck_r = math.radians(320.0)
@@ -726,7 +729,7 @@ def build_dash_stand() -> List[Tri]:
         pts.append((r_mid * math.cos(a_top_r + 0.04), r_mid * math.sin(a_top_r + 0.04)))
         pts.append((r_in * math.cos(a_top_r), r_in * math.sin(a_top_r)))
 
-        # Inner 275-deg C-clip bore CW back to left tip
+        # Inner 282-deg C-clip bore CW back to left tip
         a_in_l_cw = a_top_l - 2.0 * math.pi
         n_in = 64
         for i in range(1, n_in):
@@ -738,7 +741,7 @@ def build_dash_stand() -> List[Tri]:
     sec0 = make_section(0.0)
     sec1 = make_section(depth)
     tris0 = ear_clip_triangulate(sec0)
-    tris1 = tris0
+    tris1 = ear_clip_triangulate(sec1)
 
     def xform(x: float, y: float, z: float) -> Vec3:
         # Rotate by -12 deg around X so the foot lies flat on horizontal plane, then shift Z/Y
@@ -755,13 +758,13 @@ def build_dash_stand() -> List[Tri]:
     for i0, i1, i2 in tris0:
         a, b, c = sec0[i0], sec0[i1], sec0[i2]
         a2 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        if abs(a2) > 1e-10:
-            tris.append((xform(a[0], a[1], 0.0), xform(c[0], c[1], 0.0), xform(b[0], b[1], 0.0)))
+        assert a2 > 1e-10, f"Inverted/degenerate stand sec0 tri: {a2}"
+        tris.append((xform(a[0], a[1], 0.0), xform(c[0], c[1], 0.0), xform(b[0], b[1], 0.0)))
     for i0, i1, i2 in tris1:
         a, b, c = sec1[i0], sec1[i1], sec1[i2]
         a2 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        if abs(a2) > 1e-10:
-            tris.append((xform(a[0], a[1], depth), xform(b[0], b[1], depth), xform(c[0], c[1], depth)))
+        assert a2 > 1e-10, f"Inverted/degenerate stand sec1 tri: {a2}"
+        tris.append((xform(a[0], a[1], depth), xform(b[0], b[1], depth), xform(c[0], c[1], depth)))
 
     # Side walls connecting sec0 -> sec1
     n = len(sec0)
@@ -894,11 +897,48 @@ def verify_fit_clearances() -> None:
     z_pin_clear = 14.0 + 8.0 * t_clear
     assert z_pin_clear >= 18.5, f"Header pin hits taper too early at z={z_pin_clear:.2f}"
 
+    # 7. Dupont housing outer corner (8.89, -25.77) inside pin bay
+    dup_th = math.atan2(-25.77, 8.89)
+    dup_clr = r_keyhole(dup_th, r_barrel_in, tab_hw, tab_reach) - math.hypot(8.89, -25.77)
+    assert dup_clr >= 1.5, f"Dupont housing corner too tight: {dup_clr:.3f}"
+
+    # 8. 185 body & stand axial fit (23.5mm stand fits 25.5mm 185 rear barrel)
+    rear_185_len = 38.4 - 12.9
+    stand_depth = 23.5
+    assert rear_185_len >= stand_depth + 1.5, f"185 rear barrel ({rear_185_len:.1f}) too short for stand ({stand_depth:.1f})"
+    assert (38.4 - spigot_len - 12.9) >= 18.0, "185 rear speaker/wiring bay too short"
+
     print(
         f"[FIT OK] sled_rail>={min_sled_rail_clr:.2f}mm | sled_ledge>={min_sled_ledge_clr:.2f}mm | "
         f"cap_insert>={min_ins_clr:.2f}mm | cap_lock>={min_lock_clr:.2f}mm | "
-        f"disp_pkt>={min_disp_clr:.2f}mm | pin_clr_z={z_pin_clear:.1f}mm"
+        f"disp_pkt>={min_disp_clr:.2f}mm | pin_clr_z={z_pin_clear:.1f}mm | dup_clr={dup_clr:.2f}mm"
     )
+
+
+def verify_generated_meshes(parts: Sequence[Tuple[str, Sequence[Tri]]]) -> None:
+    part_map = {name: tris for name, tris in parts}
+
+    # Dash stand must have a flat Z=0 VHB footprint >= 20mm deep
+    stand_tris = part_map["dottie_dash_stand"]
+    base_ys = [p[1] for tri in stand_tris for p in tri if p[2] <= 0.01]
+    assert base_ys and (max(base_ys) - min(base_ys)) >= 20.0, "Dash stand Z=0 footprint not flat"
+
+    # Rear caps must stay <= 51.7mm OD to fit 52mm pods
+    for cap_name in ("dottie_128_rear_cap", "dottie_185_rear_cap"):
+        max_r = max(math.hypot(p[0], p[1]) for tri in part_map[cap_name] for p in tri)
+        assert max_r <= 51.701 * 0.5, f"{cap_name} OD {max_r * 2.0:.3f}mm exceeds 51.7mm"
+
+    # 128 and 185 rear-cap port holes must leave >= 1.0mm margin inside r_seam=18.1mm
+    r_seam = 18.1
+    cap128_pts = [(0.0, -10.0, 12.0, 8.0), (-5.5, 8.5, 14.0, 3.4), (8.5, 8.5, 6.3, 3.8)]
+    for cx, cy, w, h in cap128_pts:
+        mr = math.hypot(abs(cx) + w * 0.5, abs(cy) + h * 0.5)
+        assert r_seam - mr >= 1.0, f"128 rear cap port margin too small: {r_seam - mr:.2f}"
+    assert r_seam - (14.2 + 2.25) >= 1.0, "128 GPS port margin too small"
+
+    mr185_usb = math.hypot(6.0, 11.0 + 3.75)
+    assert r_seam - mr185_usb >= 1.0, f"185 USB port margin too small: {r_seam - mr185_usb:.2f}"
+    assert r_seam - (14.0 + 2.25) >= 1.0, "185 GPS port margin too small"
 
 
 def main() -> None:
@@ -912,6 +952,7 @@ def main() -> None:
         ("dottie_185_rear_cap", build_185_rear_cap()),
         ("dottie_dash_stand", build_dash_stand()),
     ]
+    verify_generated_meshes(parts)
     for name, tris in parts:
         validate_mesh(name, tris)
         write_binary_stl(os.path.join(out_dir, f"{name}.stl"), tris, f"Dottie {name}")

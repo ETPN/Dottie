@@ -76,14 +76,24 @@ module dottie_128_body() {
             cylinder(d = barrel_id, h = total_len);
     }
 
-    // Internal axial sled guide rails (left & right, starting behind Dupont taper)
-    rail_len = 40.5;
+    // Internal axial sled guide rails (left & right, anchored into barrel wall with 45-deg lead-in ramp)
+    rail_len = 38.3;
     for (sx = [-1, 1]) {
-        translate([sx * (barrel_id / 2 - 2.2), 0, 22.5]) {
+        hull() {
+            translate([sx * (barrel_id / 2 + 0.5), 0, 22.5]) {
+                translate([-0.5, -5.4, 0]) cube([1.0, 2.2, 0.1]);
+                translate([-0.5, 3.2, 0]) cube([1.0, 2.2, 0.1]);
+            }
+            translate([sx * (barrel_id / 2 - 2.2), 0, 24.7]) {
+                translate([-1.5, -5.4, 0]) cube([3.0, 2.2, 0.1]);
+                translate([-1.5, 3.2, 0]) cube([3.0, 2.2, 0.1]);
+            }
+        }
+        translate([sx * (barrel_id / 2 - 2.2), 0, 24.7]) {
             translate([-1.5, -5.4, 0])
-                cube([3.0, 2.2, rail_len]);
+                cube([3.7, 2.2, rail_len]);
             translate([-1.5, 3.2, 0])
-                cube([3.0, 2.2, rail_len]);
+                cube([3.7, 2.2, rail_len]);
         }
     }
 
@@ -103,38 +113,21 @@ module dottie_128_body() {
 }
 
 module dottie_128_pcb_sled() {
-    rail_span = sled_rail_w;
-    difference() {
-        union() {
-            for (sx = [-1, 1]) {
-                translate([sx * (rail_span / 2 - 2.0) - 2.0, -2.2, 0])
-                    cube([4.0, 4.4, sled_len]);
-            }
-            translate([-(esp_w / 2 + 2.2), -10.5, 0])
-                cube([esp_w + 4.4, 2.2, sled_len]);
-            for (sx = [-1, 1]) {
-                translate([sx * (esp_w / 2 + 1.1) - 1.1, -10.5, 0])
-                    cube([2.2, 6.5, sled_len]);
-            }
-            for (sx = [-1, 1], sz = [4.0, sled_len - 8.0]) {
-                translate([sx * (esp_w / 2 + 1.1) - 1.5, -8.5, sz])
-                    cube([3.0, deck_gap + 2.0, 4.0]);
-            }
-            translate([-17.5, deck_gap - 9.0, 0])
-                cube([35.0, 2.2, sled_len]);
-            translate([11.5, deck_gap - 6.8, 12.0])
-                rotate([-90, 0, 0])
-                    difference() {
-                        cylinder(d = 15.2, h = 6.0);
-                        translate([0, 0, -0.5])
-                            cylinder(d = 12.4, h = 7.0);
-                    }
+    linear_extrude(height = sled_len)
+        difference() {
+            polygon([
+                [-16.8, -10.5], [16.8, -10.5],
+                [16.8, -2.2],   [22.5, -2.2],
+                [22.5, 2.2],    [17.5, 2.2],
+                [17.5, 8.8],    [-17.5, 8.8],
+                [-17.5, 2.2],   [-22.5, 2.2],
+                [-22.5, -2.2],  [-16.8, -2.2]
+            ]);
+            polygon([
+                [-14.6, -8.2], [-14.6, 6.4],
+                [14.6, 6.4],   [14.6, -8.2]
+            ]);
         }
-        translate([-6.0, deck_gap - 10.0, 8.0])
-            cube([12.0, 4.0, 12.0]);
-        translate([-6.0, deck_gap - 10.0, sled_len - 18.0])
-            cube([12.0, 4.0, 10.0]);
-    }
 }
 
 module dottie_128_rear_cap() {

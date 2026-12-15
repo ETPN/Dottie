@@ -5,7 +5,7 @@
 barrel_od    = 51.7;
 collar_id    = 51.2;    // 0.5mm snug spring preload on 51.7mm barrel
 collar_od    = 59.2;    // 4.0mm spring wall
-collar_depth = 26.0;
+collar_depth = 23.5;
 tilt_deg     = 12.0;    // Driver-facing upward tilt
 open_deg     = 78.0;    // Top snap entry opening (282-deg wrap)
 base_w       = 58.0;
@@ -50,12 +50,14 @@ module dottie_dash_stand() {
         translate([0, 0, ring_cy])
             rotate([90 - tilt_deg, 0, 0])
                 translate([0, 0, -collar_depth / 2 - 1.0])
-                    linear_extrude(height = collar_depth + 2.0)
+                    linear_extrude(height = collar_depth + 2.0) {
+                        r_cut = collar_od + 20;
                         polygon([
                             [0, 0],
-                            [-(collar_od) * sin(half_open), (collar_od) * cos(half_open) + 20],
-                            [(collar_od) * sin(half_open),  (collar_od) * cos(half_open) + 20]
+                            [-r_cut * sin(half_open), r_cut * cos(half_open)],
+                            [r_cut * sin(half_open),  r_cut * cos(half_open)]
                         ]);
+                    }
     }
 }
 

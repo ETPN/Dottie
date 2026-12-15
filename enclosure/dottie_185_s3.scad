@@ -17,8 +17,8 @@ pcb_pocket_depth = 8.8;    // Display + ESP32-S3 board stack
 bezel_od         = (pod_mode == "60mm") ? 63.0 : 58.6;
 barrel_od        = (pod_mode == "60mm") ? 59.7 : 51.7;
 barrel_id        = (pod_mode == "60mm") ? 54.0 : 46.8;
-collar_len       = 11.0;   // Front collar housing the 50mm Waveshare PCB
-rear_len         = 25.5;   // Rear speaker & connector chamber (total 36.5mm)
+collar_len       = 12.9;   // Front collar housing 50mm Waveshare PCB + 45-deg internal taper
+rear_len         = 25.5;   // Rear speaker & connector chamber (total 38.4mm)
 total_len        = collar_len + rear_len;
 
 module dottie_185_body() {
@@ -40,10 +40,14 @@ module dottie_185_body() {
 
         // Front Waveshare PCB pocket
         translate([0, 0, front_wall])
-            cylinder(d = pcb_pocket_dia, h = pcb_pocket_depth + 0.2);
+            cylinder(d = pcb_pocket_dia, h = pcb_pocket_depth);
+
+        // 45-deg support-free internal taper from PCB pocket to rear barrel ID
+        translate([0, 0, front_wall + pcb_pocket_depth - 0.01])
+            cylinder(d1 = pcb_pocket_dia, d2 = barrel_id, h = (pcb_pocket_dia - barrel_id) / 2 + 0.02);
 
         // Rear chamber for 20x30mm 8-ohm 2W speaker + wiring
-        translate([0, 0, front_wall + pcb_pocket_depth])
+        translate([0, 0, collar_len])
             cylinder(d = barrel_id, h = total_len);
     }
 

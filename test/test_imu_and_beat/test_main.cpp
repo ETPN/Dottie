@@ -223,6 +223,83 @@ void test_chime_detector_detects_repeating_tone_and_rejects_noise() {
     TEST_ASSERT_EQUAL_UINT16(1500u, learnedHz);
 }
 
+void test_imu_upright_y_and_vertical_x_mounts() {
+    // Upright-Y dash mount: gravity along +Y -> +Z is forward, +X is lateral
+    ImuFilter uprightY;
+    uprightY.calibrate(0.0f, 1.0f, 0.0f);
+    const ImuReading restY = uprightY.update(0.0f, 1.0f, 0.0f, false, false, 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, restY.lonG);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, restY.latG);
+    const ImuReading fwdY = uprightY.update(0.0f, 1.0f, 0.5f, false, false, 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, fwdY.lonG);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, fwdY.latG);
+
+    // Vertical-X mount: gravity along +X -> +Y is lateral
+    ImuFilter vertX;
+    vertX.calibrate(1.0f, 0.0f, 0.0f);
+    const ImuReading latX = vertX.update(1.0f, 0.4f, 0.0f, false, false, 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.4f, latX.latG);
+}
+
+void test_beat_detector_two_beat_music_confirm_and_sensitivity() {
+    BeatDetector detector;
+    uint16_t samples[64]{};
+
+    // Single isolated clap sets beat=true, musicActive=false (does not block Surprised)
+    fillSquareWave(samples, 64, 2048, 500);
+    const BeatResult clap1 = detector.processBlock(samples, 64, 1.0f, 1000u);
+    TEST_ASSERT_TRUE(clap1.beat);
+    TEST_ASSERT_FALSE(clap1.musicActive);
+
+    // Second beat within 1500 ms confirms rhythmic music
+    const BeatResult clap2 = detector.processBlock(samples, 64, 1.0f, 1400u);
+    TEST_ASSERT_TRUE(clap2.beat);
+    TEST_ASSERT_TRUE(clap2.musicActive);
+
+    // Rollover across uint32_t max clears stale music hold
+    fillSquareWave(samples, 64, 2048, 12);
+    const BeatResult rollover = detector.processBlock(samples, 64, 1.0f, 0xFFFFFFFFu);
+    TEST_ASSERT_FALSE(rollover.musicActive);
+}
+
+void test_chime_detector_target_bounds_drift_hold_and_learn_edges() {
+    ChimeDetector detector;
+    uint16_t tone1000[128];
+    uint16_t tone2000[128];
+    for (size_t i = 0; i < 128; ++i) {
+        const float s1 = std::sin(6.2831853f * 1000.0f * static_cast<float>(i) / 16000.0f);
+        const float s2 = std::sin(6.2831853f * 2000.0f * static_cast<float>(i) / 16000.0f);
+        tone1000[i] = static_cast<uint16_t>(2048.0f + 700.0f * s1);
+        tone2000[i] = static_cast<uint16_t>(2048.0f + 700.0f * s2);
+    }
+
+    // Frequency drift > 250 Hz between consecutive tones must NOT trigger
+    TEST_ASSERT_FALSE(detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 1000u).chimeActive);
+    TEST_ASSERT_FALSE(detector.processBlock(tone2000, 128, 16000.0f, 0, 1.0f, 1500u).chimeActive);
+
+    // Locked targetFreqHz=1000 ignores 2000 Hz and triggers on repeating 1000 Hz; expires after 3000 ms
+    ChimeDetector locked;
+    TEST_ASSERT_FALSE(locked.processBlock(tone2000, 128, 16000.0f, 1000u, 1.0f, 1000u).chimeActive);
+    TEST_ASSERT_FALSE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1200u).chimeActive);
+    TEST_ASSERT_TRUE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1600u).chimeActive);
+    TEST_ASSERT_FALSE(locked.processBlock(nullptr, 0, 0.0f, 1000u, 1.0f, 4700u).chimeActive);
+
+    // Learn cancel & stale nowMs < learnStartMs safety + 4s timeout without tone
+    ChimeDetector learner;
+    learner.startLearn(1000u);
+    TEST_ASSERT_TRUE(learner.isLearning());
+    learner.cancelLearn();
+    TEST_ASSERT_FALSE(learner.isLearning());
+
+    learner.startLearn(2000u);
+    // Stale timestamp (1990 < 2000) must NOT underflow and abort learn
+    ChimeResult stale = learner.processBlock(nullptr, 0, 0.0f, 0, 1.0f, 1990u);
+    TEST_ASSERT_TRUE(stale.learning);
+    ChimeResult timedOut = learner.processBlock(nullptr, 0, 0.0f, 0, 1.0f, 6100u);
+    TEST_ASSERT_FALSE(timedOut.learning);
+    TEST_ASSERT_FALSE(timedOut.learnCompleted);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -233,5 +310,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_simulator_override_expires_and_handles_rollover);
     RUN_TEST(test_simulator_override_modes_and_clear);
     RUN_TEST(test_chime_detector_detects_repeating_tone_and_rejects_noise);
+    RUN_TEST(test_imu_upright_y_and_vertical_x_mounts);
+    RUN_TEST(test_beat_detector_two_beat_music_confirm_and_sensitivity);
+    RUN_TEST(test_chime_detector_target_bounds_drift_hold_and_learn_edges);
     return UNITY_END();
 }

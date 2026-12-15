@@ -1,6 +1,8 @@
 #include <unity.h>
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "ConfigModel.h"
 #include "PersonalityEngine.h"
@@ -309,6 +311,84 @@ void test_dance_style_variants_and_random_roll() {
     TEST_ASSERT_TRUE(r2.danceVariant != r1.danceVariant);
 }
 
+void test_surprised_cooldown_and_chime_preemption() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+
+    // Surprised emits ModeClick once, then cooldown suppresses repeat within 1500 ms
+    snap.micLevel = 0.92f;
+    PersonalityOutput s1 = engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Surprised), static_cast<uint8_t>(s1.state));
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SoundEvent::ModeClick), static_cast<uint8_t>(s1.sound));
+
+    // Chime immediately preempts Surprised hold
+    snap.micLevel = 0.0f;
+    snap.chimeActive = true;
+    PersonalityOutput chime = engine.update(snap, cfg, 1100u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::ChimeParked), static_cast<uint8_t>(chime.state));
+
+    // Chime hold expires after 2600 ms
+    snap.chimeActive = false;
+    PersonalityOutput afterChime = engine.update(snap, cfg, 3800u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle), static_cast<uint8_t>(afterChime.state));
+}
+
+void test_corner_preemption_scared_and_seamless_high_g_transition() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+
+    // Left corner preempted immediately by Right corner
+    snap.latG = -0.7f;
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardCornerLeft),
+                            static_cast<uint8_t>(engine.update(snap, cfg, 100u).state));
+    snap.latG = 0.7f;
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardCornerRight),
+                            static_cast<uint8_t>(engine.update(snap, cfg, 200u).state));
+
+    // Scared overrides HardBrake and transitions seamlessly to HardCornerRight when Scared hold expires
+    snap.lonG = -1.0f;
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Scared),
+                            static_cast<uint8_t>(engine.update(snap, cfg, 300u).state));
+    snap.lonG = 0.0f;
+    PersonalityOutput seamless = engine.update(snap, cfg, 1250u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::HardCornerRight),
+                            static_cast<uint8_t>(seamless.state));
+}
+
+void test_reset_reaction_hold_clears_stationary_and_nan_resilience() {
+    DottieConfig cfg = makeDefaultConfig();
+    PersonalityEngine engine;
+    SensorSnapshot snap{};
+
+    engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Sleepy),
+                            static_cast<uint8_t>(engine.update(snap, cfg, 125000u).state));
+
+    // resetReactionHold resets stationary timer so Sleepy does not re-latch on next frame
+    engine.resetReactionHold();
+    TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(ReactionState::Idle),
+                            static_cast<uint8_t>(engine.update(snap, cfg, 125050u).state));
+
+    // NaN sensor values remain finite in pose output
+    snap.lonG = std::numeric_limits<float>::quiet_NaN();
+    snap.latG = std::numeric_limits<float>::quiet_NaN();
+    snap.speedKmh = std::numeric_limits<float>::quiet_NaN();
+    PersonalityOutput safeOut = engine.update(snap, cfg, 125100u);
+    TEST_ASSERT_TRUE(std::isfinite(safeOut.pose.eyeOffsetX));
+    TEST_ASSERT_TRUE(std::isfinite(safeOut.pose.hudIntensity));
+
+    // DanceStyle::Random stays stable across consecutive frames while continuously dancing
+    cfg.danceStyle = DanceStyle::Random;
+    snap = SensorSnapshot{};
+    snap.musicActive = true;
+    snap.beatDetected = true;
+    const uint8_t v0 = engine.update(snap, cfg, 126000u).danceVariant;
+    const uint8_t v1 = engine.update(snap, cfg, 126100u).danceVariant;
+    TEST_ASSERT_EQUAL_UINT8(v0, v1);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -321,5 +401,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_scared_panic_stop_and_surprised_loud_noise);
     RUN_TEST(test_chime_parked_vs_driving_and_high_g_priority);
     RUN_TEST(test_dance_style_variants_and_random_roll);
+    RUN_TEST(test_surprised_cooldown_and_chime_preemption);
+    RUN_TEST(test_corner_preemption_scared_and_seamless_high_g_transition);
+    RUN_TEST(test_reset_reaction_hold_clears_stationary_and_nan_resilience);
     return UNITY_END();
 }

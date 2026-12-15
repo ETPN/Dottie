@@ -100,6 +100,8 @@ def lzw_encode(pixels: Sequence[int], min_code_size: int = 4) -> bytes:
             buf = (px,)
 
     emit(table[buf], code_size)
+    if next_code >= (1 << code_size) and code_size < 12:
+        code_size += 1
     emit(eoi_code, code_size)
 
     # Pack LSB-first into bytes
@@ -178,8 +180,8 @@ def encode_gif89a(frames: Sequence[Tuple[bytearray, int]]) -> bytes:
     """Encode a list of (120x120 indexed pixel buffers, delay_ms) into GIF89a."""
     out = bytearray()
     out.extend(b"GIF89a")
-    # Logical Screen Descriptor: 120x120, GCT flag=1, color res=3, sort=0, size=3 (16 colors)
-    out.extend(struct.pack("<HHBBB", W, H, 0xB3, 0, 0))
+    # Logical Screen Descriptor: 120x120, GCT flag=1, color res=7 (8-bit), sort=0, size=3 (16 colors)
+    out.extend(struct.pack("<HHBBB", W, H, 0xF3, 0, 0))
     # Global Color Table (16 * 3 bytes)
     for r, g, b in PALETTE:
         out.extend(bytes((r, g, b)))
@@ -210,20 +212,27 @@ def encode_gif89a(frames: Sequence[Tuple[bytearray, int]]) -> bytes:
 def verify_gif(raw: bytes, expected_frames: Sequence[Tuple[bytearray, int]], label: str) -> None:
     if not raw.startswith(b"GIF89a"):
         raise AssertionError(f"{label}: missing GIF89a header")
+    if raw[-1] != 0x3B:
+        raise AssertionError(f"{label}: missing GIF trailer 0x3B")
     if len(raw) >= 60 * 1024:
         raise AssertionError(f"{label}: too large ({len(raw)} bytes)")
     w, h = struct.unpack("<HH", raw[6:10])
     if (w, h) != (W, H):
         raise AssertionError(f"{label}: bad dims {w}x{h}")
 
-    # Parse image blocks and verify first & last frames decode pixel-exact
+    # Parse image blocks and verify every frame decodes pixel-exact + GCE delay >= 2 cs
     pos = 13 + 16 * 3
     decoded_frames: List[List[int]] = []
+    gce_delays: List[int] = []
     while pos < len(raw):
         b = raw[pos]
         if b == 0x3B:
             break
         if b == 0x21:
+            ext_label = raw[pos + 1]
+            if ext_label == 0xF9 and pos + 6 < len(raw):
+                delay_cs = struct.unpack("<H", raw[pos + 4 : pos + 6])[0]
+                gce_delays.append(delay_cs)
             pos += 2
             while True:
                 sub = raw[pos]
@@ -249,7 +258,9 @@ def verify_gif(raw: bytes, expected_frames: Sequence[Tuple[bytearray, int]], lab
 
     if len(decoded_frames) != len(expected_frames):
         raise AssertionError(f"{label}: frame count {len(decoded_frames)} != {len(expected_frames)}")
-    for idx in (0, len(decoded_frames) - 1):
+    if any(d < 2 for d in gce_delays):
+        raise AssertionError(f"{label}: GCE delay < 2 cs ({gce_delays})")
+    for idx in range(len(decoded_frames)):
         exp = list(expected_frames[idx][0])
         if decoded_frames[idx] != exp:
             raise AssertionError(f"{label}: LZW round-trip mismatch at frame {idx}")
@@ -281,13 +292,14 @@ class Canvas:
                     self.pset(xx, yy, col)
 
     def round_rect(self, x: int, y: int, w: int, h: int, r: int, col: int) -> None:
-        r = min(r, w // 2, h // 2)
+        r = max(0, min(r, (w - 1) // 2, (h - 1) // 2))
         self.rect(x + r, y, w - 2 * r, h, col)
         self.rect(x, y + r, w, h - 2 * r, col)
-        self.circle(x + r, y + r, r, col)
-        self.circle(x + w - r - 1, y + r, r, col)
-        self.circle(x + r, y + h - r - 1, r, col)
-        self.circle(x + w - r - 1, y + h - r - 1, r, col)
+        if r > 0:
+            self.circle(x + r, y + r, r, col)
+            self.circle(x + w - r - 1, y + r, r, col)
+            self.circle(x + r, y + h - r - 1, r, col)
+            self.circle(x + w - r - 1, y + h - r - 1, r, col)
 
     def line(self, x0: int, y0: int, x1: int, y1: int, thick: int, col: int) -> None:
         steps = max(1, int(math.hypot(x1 - x0, y1 - y0) * 1.5))
@@ -341,27 +353,37 @@ def make_neon_pulse(slot: str) -> List[Tuple[bytearray, int]]:
         c = Canvas(0)
         pulse = (f % 2 == 0)
         ey = 52 + (int(round(math.sin(f * 1.25) * 4)) if slot == "dance" else 0)
-        ex_off = -6 if slot == "corner" else (4 if slot == "idle" and f == 3 else 0)
-        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (9 if slot == "dance" else 2))
+        ex_off = -6 if slot == "corner" else (4 if slot == "idle" and f == 3 else ((1 if pulse else -1) if slot == "scared" else 0))
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (9 if slot == "dance" else (6 if slot == "accel" else 2)))
         halo = 3 if col == 2 else 13
         eh = 4 if (slot == "idle" and f == 4) else (22 if slot in ("scared", "surprised") else 18)
         ew = 14 if slot != "scared" else 16
-        for sx in (-20, 20):
+        for idx, sx in enumerate((-20, 20)):
             x = 60 + sx + ex_off
-            c.round_rect(x - ew // 2 - 2, ey - eh // 2 - 2, ew + 4, eh + 4, 6, halo)
-            c.round_rect(x - ew // 2, ey - eh // 2, ew, eh, 5, col)
-            if eh > 8:
-                c.circle(x - 2, ey - 3, 2, 1)
+            if slot == "brake":
+                arm = x - 7 if idx == 0 else x + 7
+                tip = x + 7 if idx == 0 else x - 7
+                c.line(arm, ey - 7, tip, ey, 4, col)
+                c.line(arm, ey + 7, tip, ey, 4, col)
+            else:
+                c.round_rect(x - ew // 2 - 2, ey - eh // 2 - 2, ew + 4, eh + 4, 6, halo)
+                c.round_rect(x - ew // 2, ey - eh // 2, ew, eh, 5, col)
+                if slot == "scared":
+                    c.circle(x, ey, 3, 0)
+                elif eh > 8:
+                    c.circle(x - 2 + (1 if slot == "happy" and pulse else 0), ey - 3, 2, 1)
         if slot == "dance":
             draw_eq5(c, 60, 77, f, col)
         elif slot == "happy":
-            c.line(48, 76, 60, 82, 3, col)
-            c.line(60, 82, 72, 76, 3, col)
+            c.line(48, 76, 60, 82 if pulse else 80, 3, col)
+            c.line(60, 82 if pulse else 80, 72, 76, 3, col)
         elif slot in ("brake", "scared", "surprised"):
-            c.circle(60, 78, 6 if pulse else 5, col)
+            c.circle(60, 78, 7 if (slot == "surprised" and pulse) else (6 if pulse else 5), col)
             c.circle(60, 78, 3, 0)
         elif slot == "accel":
-            c.round_rect(44, 75, 32, 5, 2, 2 if pulse else 6)
+            c.round_rect(44, 75, 32, 5, 2, 6 if pulse else 2)
+        elif slot == "corner":
+            c.line(48 + (f % 2), 77, 68, 74, 3, col)
         elif slot == "chime":
             c.circle(60, 78, 4, 5)
             if pulse:
@@ -377,10 +399,11 @@ def make_cozmo_bot(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else 2)
-        ey = 58 + (int(round(math.sin(f * 1.5) * 4)) if slot == "dance" else 0)
-        ex_off = -7 if slot == "corner" else (5 if slot == "idle" and f == 2 else 0)
-        eh = 3 if (slot == "idle" and f == 4) else (24 if slot in ("scared", "surprised") else 20)
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else 2))
+        ey = 58 + (int(round(math.sin(f * 1.5) * 4)) if slot == "dance" else (-2 if slot in ("happy", "brake") and pulse else 0))
+        ex_off = (-7 + (1 if pulse else 0)) if slot == "corner" else (5 if slot == "idle" and f == 2 else ((1 if pulse else -1) if slot == "scared" else 0))
+        eh = 3 if (slot == "idle" and f == 4) else (24 if slot in ("scared", "surprised") else (14 if slot == "accel" else 20))
         ew = 18
         for idx, sx in enumerate((-20, 20)):
             x = 60 + sx + ex_off
@@ -388,14 +411,17 @@ def make_cozmo_bot(slot: str) -> List[Tuple[bytearray, int]]:
             if slot == "happy":
                 c.rect(x - ew // 2, ey + 3, ew, eh // 2, 0)
             elif slot == "brake":
-                # Angry slanted brow cutout
                 if idx == 0:
                     c.line(x - 10, ey - 10, x + 10, ey - 3, 5, 0)
                 else:
                     c.line(x - 10, ey - 3, x + 10, ey - 10, 5, 0)
             elif slot == "scared":
-                c.circle(x + (1 if f % 2 else -1), ey, 4, 0)
-        if slot == "chime" and f % 2 == 0:
+                c.circle(x + (1 if pulse else -1), ey, 4, 0)
+            elif slot == "surprised":
+                c.circle(x, ey, 3 if pulse else 2, 1)
+        if slot == "accel":
+            c.line(24 + (f * 3) % 12, 42, 34 + (f * 3) % 12, 42, 2, 6)
+        elif slot == "chime" and pulse:
             c.text("!", 92, 42, 2, 5)
         elif slot == "dance":
             draw_eq5(c, 60, 81, f, col)
@@ -435,7 +461,8 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else 1)
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else 1))
         by = int(round(math.sin(f * 1.4) * 3)) if slot == "dance" else 0
         # Cat ears (pointed triangles via thick lines)
         for sx in (-1, 1):
@@ -443,17 +470,26 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
             c.line(ex - sx * 10, 36 + by, ex, 22 + by, 4, 8)
             c.line(ex, 22 + by, ex + sx * 8, 40 + by, 4, 8)
         # Eyes
-        ex_off = -5 if slot == "corner" else 0
+        ex_off = (-5 + (1 if pulse else 0)) if slot == "corner" else ((1 if pulse else -1) if slot == "scared" else 0)
         if slot == "happy" or (slot == "idle" and f == 4):
             for sx in (-16, 16):
                 c.line(60 + sx - 6, 54 + by, 60 + sx, 48 + by, 3, col)
                 c.line(60 + sx, 48 + by, 60 + sx + 6, 54 + by, 3, col)
+        elif slot == "brake":
+            c.line(38, 48, 50, 53, 3, col)
+            c.line(38, 58, 50, 53, 3, col)
+            c.line(82, 48, 70, 53, 3, col)
+            c.line(82, 58, 70, 53, 3, col)
         else:
             r = 8 if slot in ("scared", "surprised") else 6
             for sx in (-16, 16):
                 c.circle(60 + sx + ex_off, 52 + by, r, col)
                 if slot == "scared":
-                    c.circle(60 + sx, 52 + by, 2, 0)
+                    c.circle(60 + sx + ex_off, 52 + by, 2, 0)
+                elif slot == "accel":
+                    c.circle(60 + sx + 2, 50 + by, 2, 1 if pulse else 0)
+                elif slot == "chime":
+                    c.circle(60 + sx, 52 + by, 2, 1 if pulse else 5)
         # Pink cheek blush & whiskers
         for sx in (-26, 26):
             c.rect(60 + sx - 4, 62 + by, 8, 4, 8)
@@ -461,10 +497,12 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
         if slot == "dance":
             draw_eq5(c, 60, 73 + by, f, 8)
         elif slot in ("brake", "scared", "surprised"):
-            c.circle(60, 72 + by, 5, 4 if slot != "surprised" else 5)
+            c.circle(60, 72 + by, 6 if (slot in ("surprised", "brake") and pulse) else 5, 4 if slot != "surprised" else 5)
             c.circle(60, 72 + by, 2, 0)
         else:
-            c.text(":3", 60, 70 + by, 2, 8)
+            c.text(":3", 60, 70 + by + (1 if slot == "happy" and pulse else 0), 2, 8)
+        if slot == "chime" and pulse:
+            c.text("!", 92, 42, 2, 5)
         frames.append((c.px, 130 if slot == "dance" else 190))
     return frames
 
@@ -473,19 +511,30 @@ def make_mecha_visor(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else 2)
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else 2))
         c.round_rect(22, 42, 76, 36, 6, 13)
         c.round_rect(25, 45, 70, 30, 4, 0)
-        ox = -8 if slot == "corner" else (4 * (f % 3 - 1) if slot == "dance" else 0)
+        ox = -8 if slot == "corner" else (4 * (f % 3 - 1) if slot == "dance" else ((1 if pulse else -1) if slot == "scared" else 0))
         if slot in ("scared", "surprised"):
-            c.line(34, 52, 54, 60, 4, col)
-            c.line(86, 52, 66, 60, 4, col)
-            c.circle(60, 62, 6 if f % 2 == 0 else 4, col)
+            c.line(34 + ox, 52, 54 + ox, 60, 4, col)
+            c.line(86 + ox, 52, 66 + ox, 60, 4, col)
+            c.circle(60, 62, 6 if pulse else 4, col)
+        elif slot == "happy":
+            c.line(34, 60, 44, 52 if pulse else 54, 4, col)
+            c.line(44, 52 if pulse else 54, 54, 60, 4, col)
+            c.line(66, 60, 76, 52 if pulse else 54, 4, col)
+            c.line(76, 52 if pulse else 54, 86, 60, 4, col)
+        elif slot == "brake":
+            c.line(34, 52, 52, 60, 5, col)
+            c.line(34, 68, 52, 60, 5, col)
+            c.line(86, 52, 68, 60, 5, col)
+            c.line(86, 68, 68, 60, 5, col)
         else:
-            # Angular tactical visor slits
             c.line(32 + ox, 54, 54 + ox, 62, 5, col)
             c.line(88 + ox, 54, 66 + ox, 62, 5, col)
-        # Chin vent bars or 5-bar dance equalizer
+        if slot == "chime" and pulse:
+            c.text("!", 92, 40, 2, 5)
         if slot == "dance":
             draw_eq5(c, 60, 84, f, col)
         else:
@@ -499,24 +548,37 @@ def make_retro_crt(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else 5
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (6 if slot == "accel" else 5)
         dim = 14
         c.round_rect(24, 30, 72, 60, 10, dim)
         c.round_rect(27, 33, 66, 54, 8, 0)
-        eh = 3 if (slot == "idle" and f == 4) else 14
-        ox = -6 if slot == "corner" else 0
-        for sx in (-14, 14):
-            c.round_rect(60 + sx - 5 + ox, 52 - eh // 2, 10, eh, 3, col)
+        eh = 3 if (slot == "idle" and f == 4) else (18 if slot in ("scared", "surprised") else 14)
+        ox = (-6 + (1 if pulse else 0)) if slot == "corner" else ((1 if pulse else -1) if slot == "scared" else 0)
+        for idx, sx in enumerate((-14, 14)):
+            if slot == "brake":
+                arm = 60 + sx - 5 if idx == 0 else 60 + sx + 5
+                tip = 60 + sx + 5 if idx == 0 else 60 + sx - 5
+                c.line(arm, 46, tip, 52, 3, col)
+                c.line(arm, 58, tip, 52, 3, col)
+            else:
+                c.round_rect(60 + sx - 5 + ox, 52 - eh // 2, 10, eh, 3, col)
         if slot == "dance":
             draw_eq5(c, 60, 72, f, col)
         elif slot == "happy":
-            c.line(48, 70, 60, 76, 3, col)
-            c.line(60, 76, 72, 70, 3, col)
+            c.line(48, 70, 60, 76 if pulse else 74, 3, col)
+            c.line(60, 76 if pulse else 74, 72, 70, 3, col)
         elif slot in ("scared", "surprised", "brake"):
-            c.circle(60, 72, 5, col)
+            c.circle(60, 72, 6 if (slot in ("surprised", "brake") and pulse) else 5, col)
             c.circle(60, 72, 2, 0)
+        elif slot == "accel":
+            c.rect(42 + (f * 3) % 10, 71, 28, 4, col)
+        elif slot == "chime":
+            c.circle(60, 72, 4, 5)
+            if pulse:
+                c.text("!", 84, 42, 1, 5)
         else:
-            c.rect(50, 72, 20, 3, col)
+            c.rect(50, 72, 20, 3 if pulse else 2, col)
         c.scanlines(2, 0)
         frames.append((c.px, 160))
     return frames
@@ -526,21 +588,29 @@ def make_arcade_ghost(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        body_col = 10 if slot in ("scared", "brake") else (8 if slot == "happy" else (9 if slot == "dance" else 2))
+        pulse = (f % 2 == 0)
+        body_col = 10 if slot in ("scared", "brake") else (8 if slot == "happy" else (9 if slot == "dance" else (6 if slot == "accel" else (5 if slot in ("surprised", "chime") else 2))))
         by = int(round(math.sin(f * 1.4) * 3))
-        # Ghost dome + torso
         c.circle(60, 50 + by, 24, body_col)
         c.rect(36, 50 + by, 48, 26, body_col)
-        # Wavy skirt cutouts
         for wx in (-16, 0, 16):
-            c.circle(60 + wx + (2 if f % 2 else -2), 78 + by, 6, 0)
-        # Big eyes + pupils
-        px_off = -3 if slot == "corner" else (3 if f == 2 else 0)
-        for sx in (-10, 10):
-            c.circle(60 + sx, 48 + by, 7, 1)
-            c.circle(60 + sx + px_off, 48 + by, 3, 4 if slot == "scared" else 13)
-        if slot in ("scared", "surprised"):
-            c.line(48, 64 + by, 72, 64 + by, 3, 15)
+            c.circle(60 + wx + (2 if pulse else -2), 78 + by, 6, 0)
+        px_off = -3 if slot == "corner" else (3 if slot == "accel" else (2 if f == 2 else 0))
+        for idx, sx in enumerate((-10, 10)):
+            if slot == "happy":
+                c.line(60 + sx - 5, 50 + by, 60 + sx, 44 + by, 3, 1)
+                c.line(60 + sx, 44 + by, 60 + sx + 5, 50 + by, 3, 1)
+            else:
+                c.circle(60 + sx, 48 + by, 7, 1)
+                c.circle(60 + sx + px_off, 48 + by, 3, 4 if slot in ("scared", "brake") else 13)
+                if slot == "brake":
+                    c.line(60 + sx - 5, 40 + by + (2 if idx == 0 else -2), 60 + sx + 5, 40 + by + (-2 if idx == 0 else 2), 3, 0)
+        if slot == "dance":
+            draw_eq5(c, 60, 65 + by, f, 1)
+        elif slot in ("scared", "surprised"):
+            c.line(48, 64 + by, 72, 64 + by, 3, 15 if slot == "scared" else 4)
+        elif slot == "chime" and pulse:
+            c.text("!", 92, 38, 2, 5)
         frames.append((c.px, 130))
     return frames
 
@@ -549,25 +619,34 @@ def make_sakura_kawaii(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else 8
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else 8))
         by = int(round(math.sin(f * 1.3) * 3)) if slot == "dance" else 0
+        ex_off = -4 if slot == "corner" else 0
         if slot == "happy" or slot == "dance":
             for sx in (-17, 17):
                 c.line(60 + sx - 8, 54 + by, 60 + sx, 46 + by, 4, col)
                 c.line(60 + sx, 46 + by, 60 + sx + 8, 54 + by, 4, col)
+        elif slot == "brake":
+            c.line(35, 46, 49, 52, 4, col)
+            c.line(35, 58, 49, 52, 4, col)
+            c.line(85, 46, 71, 52, 4, col)
+            c.line(85, 58, 71, 52, 4, col)
         else:
             for sx in (-17, 17):
-                c.circle(60 + sx, 52 + by, 10, 1)
-                c.circle(60 + sx, 53 + by, 7, 9 if slot != "scared" else 4)
-                c.star4(60 + sx + 2, 52 + by, 4 if f % 2 == 0 else 3, 5)
-        # Blush & cute mouth or 5-bar dance equalizer
+                c.circle(60 + sx + ex_off, 52 + by, 10, 1)
+                c.circle(60 + sx + ex_off, 53 + by, 7, col if slot in ("brake", "scared", "accel") else 9)
+                c.star4(60 + sx + ex_off + 2, 52 + by, 4 if pulse else 3, 5)
         for sx in (-25, 25):
             c.line(60 + sx - 4, 67 + by, 60 + sx + 4, 63 + by, 2, 8)
         if slot == "dance":
             draw_eq5(c, 60, 75 + by, f, 8)
+        elif slot == "chime":
+            c.circle(60, 74 + by, 4, 5)
+            if pulse:
+                c.text("!", 92, 42, 2, 5)
         else:
-            c.circle(60, 74 + by, 5 if slot in ("surprised", "scared") else 4, 8)
-        # Floating sakura petal
+            c.circle(60, 74 + by, 5 if slot in ("surprised", "scared") else 4, col)
         px = 26 + (f * 16) % 68
         py = 26 + (f * 7) % 20
         c.circle(px, py, 2, 8)
@@ -579,20 +658,25 @@ def make_synth_shades(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else (5 if slot == "chime" else 9)
-        # Retrowave visor sunglasses frame
-        c.round_rect(22, 40, 34, 22, 5, 1)
-        c.round_rect(64, 40, 34, 22, 5, 1)
-        c.rect(54, 45, 12, 4, 1)
-        c.round_rect(24, 42, 30, 18, 4, col)
-        c.round_rect(66, 42, 30, 18, 4, col)
-        # Animated reflection stripe across lenses
-        rx = 26 + (f * 6) % 22
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else (8 if slot == "happy" else 9)))
+        ox = -4 if slot == "corner" else 0
+        c.round_rect(22 + ox, 40, 34, 22, 5, 1)
+        c.round_rect(64 + ox, 40, 34, 22, 5, 1)
+        c.rect(54 + ox, 45, 12, 4, 1)
+        c.round_rect(24 + ox, 42, 30, 18, 4, col)
+        c.round_rect(66 + ox, 42, 30, 18, 4, col)
+        rx = 26 + ox + (f * 6) % 22
         c.line(rx, 58, rx + 8, 44, 3, 2 if slot != "scared" else 5)
         c.line(rx + 42, 58, rx + 50, 44, 3, 2 if slot != "scared" else 5)
-        # Equalizer mouth bar
         if slot == "dance":
             draw_eq5(c, 60, 76, f, 5)
+        elif slot == "scared":
+            c.circle(60, 76, 6 if pulse else 4, 4)
+        elif slot == "surprised":
+            c.circle(60, 76, 5 if pulse else 3, 5)
+        elif slot == "chime" and pulse:
+            c.text("!", 94, 38, 2, 5)
         else:
             for i in range(-2, 3):
                 c.rect(60 + i * 7 - 2, 74, 4, 4, 5 if slot != "brake" else 4)
@@ -604,16 +688,23 @@ def make_turbo_tach(slot: str) -> List[Tuple[bytearray, int]]:
     frames = []
     for f in range(5):
         c = Canvas(0)
-        col = 4 if slot in ("brake", "scared") else (11 if slot in ("accel", "dance") else 2)
-        # LED-segment eyes
+        pulse = (f % 2 == 0)
+        col = 4 if slot in ("brake", "scared") else (11 if slot in ("accel", "dance") else (5 if slot in ("surprised", "chime") else (6 if slot == "happy" else 2)))
+        ox = -4 if slot == "corner" else 0
         for sx in (-16, 16):
             for seg in range(3):
-                c.rect(60 + sx - 7, 42 + seg * 7, 14, 4, col if (f + seg) % 3 != 0 or slot != "dance" else 5)
-        # Mini boost / shift-light bar below
-        lit = 5 if slot in ("accel", "scared", "brake") else (2 + f % 4)
+                active = (f + seg) % 3 != 0 if slot in ("dance", "scared") else (not (slot == "idle" and f == 4))
+                c.rect(60 + sx - 7 + ox, 42 + seg * 7, 14, 4, col if active else 5)
+        lit = (5 if pulse else 4) if slot == "accel" else (5 if slot in ("scared", "brake") else (2 + f % 4))
         for i in range(5):
             bc = (4 if i >= 3 else (5 if i == 2 else 6)) if i < lit else 13
             c.round_rect(34 + i * 11, 74, 8, 8, 2, bc)
+        if slot == "brake":
+            c.text("!", 92, 42, 2, 4 if pulse else 5)
+        elif slot == "chime" and pulse:
+            c.text("!", 92, 42, 2, 5)
+        elif slot == "surprised":
+            c.circle(60, 32, 3 if pulse else 2, 5)
         frames.append((c.px, 100 if slot in ("accel", "dance", "scared") else 160))
     return frames
 
@@ -641,10 +732,17 @@ def main() -> None:
     for pack_id, name, desc, builder in PACK_SPECS:
         pack_dir = os.path.join(base_dir, pack_id)
         os.makedirs(pack_dir, exist_ok=True)
+        seen_raws = set()
         for slot in SLOTS:
             frames = builder(slot)
+            if len(frames) > 1:
+                assert any(frames[i][0] != frames[i + 1][0] for i in range(len(frames) - 1)), (
+                    f"{pack_id}/{slot}.gif has static frames"
+                )
             raw = encode_gif89a(frames)
             verify_gif(raw, frames, f"{pack_id}/{slot}.gif")
+            assert raw not in seen_raws, f"{pack_id}/{slot}.gif duplicates another slot in {pack_id}"
+            seen_raws.add(raw)
             out_path = os.path.join(pack_dir, f"{slot}.gif")
             with open(out_path, "wb") as f:
                 f.write(raw)

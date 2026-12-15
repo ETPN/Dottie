@@ -285,6 +285,82 @@ void test_ap_passphrase_validation() {
     TEST_ASSERT_EQUAL_STRING("DottiePass123!", cfg.apPass);
 }
 
+void test_config_exact_clamps_gifpack_and_nan() {
+    DottieConfig cfg = makeDefaultConfig();
+    cfg.dayBrightness = 255;
+    cfg.nightBrightness = 255;
+    cfg.brakeThresholdG = std::numeric_limits<float>::quiet_NaN();
+    cfg.accelThresholdG = std::numeric_limits<float>::infinity();
+    cfg.cornerThresholdG = 0.01f;
+    cfg.micSensitivity = std::numeric_limits<float>::quiet_NaN();
+    cfg.highwayThresholdKmh = 999.0f;
+    cfg.calBaseX = std::numeric_limits<float>::quiet_NaN();
+    cfg.calBaseY = std::numeric_limits<float>::quiet_NaN();
+    std::strcpy(cfg.gifPack, "../bad");
+    sanitizeConfig(cfg);
+
+    TEST_ASSERT_EQUAL_UINT8(255, cfg.dayBrightness);
+    TEST_ASSERT_EQUAL_UINT8(255, cfg.nightBrightness);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.45f, cfg.brakeThresholdG);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.40f, cfg.accelThresholdG);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.15f, cfg.cornerThresholdG);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.0f, cfg.micSensitivity);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 250.0f, cfg.highwayThresholdKmh);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cfg.calBaseX);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, cfg.calBaseY);
+    TEST_ASSERT_EQUAL_STRING("", cfg.gifPack);
+
+    std::strcpy(cfg.gifPack, "neon-pulse");
+    sanitizeConfig(cfg);
+    TEST_ASSERT_EQUAL_STRING("neon-pulse", cfg.gifPack);
+}
+
+void test_solar_hemispheres_leap_day_and_sunrise_sunset() {
+    // Sydney (-33.87, +151.21) on leap day 2028-02-29: 02:00 UTC (~1:00 PM AEDT) is day, 14:00 UTC is night
+    TEST_ASSERT_FALSE(SolarCalc::isNightUtc(2028, 2, 29, 2, 0, -33.87, 151.21, true));
+    TEST_ASSERT_TRUE(SolarCalc::isNightUtc(2028, 2, 29, 14, 0, -33.87, 151.21, true));
+
+    // Equator/prime meridian (0, 0) on equinox 2026-03-20: 12:00 UTC is noon (day), 00:00 UTC is midnight (night)
+    TEST_ASSERT_FALSE(SolarCalc::isNightUtc(2026, 3, 20, 12, 0, 0.0, 0.0, true));
+    TEST_ASSERT_TRUE(SolarCalc::isNightUtc(2026, 3, 20, 0, 0, 0.0, 0.0, true));
+}
+
+void test_auto_sleep_rollover_stays_asleep() {
+    AutoSleepTracker tracker;
+    SensorSnapshot snap{};
+    tracker.reset(0xFFFFFF00u);
+    TEST_ASSERT_TRUE(tracker.update(snap, 1u, 60000u));
+    TEST_ASSERT_TRUE(tracker.isScreenOff());
+    // Advancing past another rollover window while still idle must keep screenOff_ true
+    TEST_ASSERT_TRUE(tracker.update(snap, 1u, 0xFFFFFF50u));
+}
+
+void test_ota_manifest_https_md5_and_esp_image_header() {
+    TEST_ASSERT_TRUE(OtaManifest::isSafeHttpsUrl("https://github.com/ETPN/Dottie/releases/download/v0.5.7/dottie-esp32dev.bin"));
+    TEST_ASSERT_FALSE(OtaManifest::isSafeHttpsUrl("http://192.168.4.2/dottie.bin"));
+    TEST_ASSERT_FALSE(OtaManifest::isSafeHttpsUrl("https://"));
+
+    TEST_ASSERT_TRUE(OtaManifest::isValidMd5Hex("0123456789abcdef0123456789ABCDEF"));
+    TEST_ASSERT_FALSE(OtaManifest::isValidMd5Hex("0123456789abcdef"));
+    TEST_ASSERT_FALSE(OtaManifest::isValidMd5Hex("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));
+
+    uint8_t esp32Hdr[16]{};
+    esp32Hdr[0] = 0xE9;
+    esp32Hdr[12] = 0x00;
+    esp32Hdr[13] = 0x00;
+    TEST_ASSERT_TRUE(OtaManifest::isValidEspImageHeader(esp32Hdr, sizeof(esp32Hdr), 0x0000u));
+    TEST_ASSERT_FALSE(OtaManifest::isValidEspImageHeader(esp32Hdr, sizeof(esp32Hdr), 0x0009u));
+
+    uint8_t s3Hdr[16]{};
+    s3Hdr[0] = 0xE9;
+    s3Hdr[12] = 0x09;
+    s3Hdr[13] = 0x00;
+    TEST_ASSERT_TRUE(OtaManifest::isValidEspImageHeader(s3Hdr, sizeof(s3Hdr), 0x0009u));
+    TEST_ASSERT_FALSE(OtaManifest::isValidEspImageHeader(s3Hdr, 13u, 0x0009u));
+    s3Hdr[0] = 0x00;
+    TEST_ASSERT_FALSE(OtaManifest::isValidEspImageHeader(s3Hdr, sizeof(s3Hdr), 0x0009u));
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -297,5 +373,9 @@ int main(int argc, char** argv) {
     RUN_TEST(test_auto_sleep_tracker_timeout_wake_and_rollover);
     RUN_TEST(test_ota_manifest_semver_and_url_validation);
     RUN_TEST(test_ap_passphrase_validation);
+    RUN_TEST(test_config_exact_clamps_gifpack_and_nan);
+    RUN_TEST(test_solar_hemispheres_leap_day_and_sunrise_sunset);
+    RUN_TEST(test_auto_sleep_rollover_stays_asleep);
+    RUN_TEST(test_ota_manifest_https_md5_and_esp_image_header);
     return UNITY_END();
 }
