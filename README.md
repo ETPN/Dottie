@@ -42,7 +42,7 @@ You only need **ONE** of the two hardware setups below:
 | **ESP-WROOM-32 Dev Board** (30-pin or 38-pin, 4 MB Flash) | 1 | **Required** | Dual-core 240 MHz + 2.4 GHz Wi-Fi; fits `dottie_128_pcb_sled` |
 | **1.28" Round 240×240 GC9A01 IPS TFT LCD** (4-wire SPI, 7-pin) | 1 | **Required** | e.g., Teyleten Robot (`38.0 × 45.5 mm` round PCB + 7-pin tab) |
 | **GY-521 MPU6050** 6-Axis IMU (I2C, 3.3V) | 1 | Optional | Braking, accel, cornering, scared & auto-wake reactions |
-| **MAX4466** (or **MAX9814**) Analog Electret Mic Amp | 1 | Optional | Music Dance mode & Car Chime detection |
+| **INMP441** I2S MEMS Mic *(recommended; MAX4466/9814 analog fallback also supported)* | 1 | Optional | Music Dance mode & Car Chime detection |
 | **WWZMDiB 6-Pin SPI MicroSD TF Card Reader** (5V-regulated w/ level shifter) | 1 | Optional | Extra storage for all 10+ GIF face packs |
 | **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Used with the MicroSD reader |
 | **ATGM336H** GPS+BDS Module w/ Slim Bar Antenna *(recommended; NEO-6M/M8N also supported)* | 1 | Optional | 9600 baud, 3.3V — tiny `12×16 mm` PCB + slim antenna fit inside the 52 mm shell; powers Speedometer, High-Speed eyes & Auto-Sunset |
@@ -149,3 +149,10 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 ├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference
 └── .github/workflows/     # CI (native tests, packs, STLs, builds) & tagged OTA releases
 ```
+
+---
+
+## Contributors
+
+- **ETPN** — Project Creator, Hardware Design & Testing
+- **Antigravity** — AI Co-Author (Firmware, Web Portal, 3D Enclosures, GIF Packs & Unit Tests)
