@@ -53,6 +53,7 @@ void test_default_config_values() {
     TEST_ASSERT_EQUAL_UINT16(0, cfg.chimeFreqHz);
 
     TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(SpeedUnit::Mph), static_cast<uint8_t>(cfg.speedUnit));
+    TEST_ASSERT_TRUE(cfg.speedoShowFace);
     TEST_ASSERT_FLOAT_WITHIN(0.0001f, 96.5f, cfg.highwayThresholdKmh);
     TEST_ASSERT_TRUE(cfg.buzzerEnabled);
 }

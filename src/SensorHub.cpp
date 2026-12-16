@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <driver/gpio.h>
 #include <driver/i2s.h>
 #ifndef DOTTIE_BOARD_S3_185
 // platformio.ini defines TFT_* pin macros for TFT_eSPI; undefine them before Pins.h
@@ -79,7 +80,14 @@ void SensorHub::begin(const DottieConfig& cfg) {
 
     // GPS (UART2)
     Serial2.begin(9600, SERIAL_8N1, Pins::GPS_RX, Pins::GPS_TX);
+    gpio_set_pull_mode(static_cast<gpio_num_t>(Pins::GPS_RX), GPIO_PULLUP_ONLY);
+    while (Serial2.available() > 0) {
+        Serial2.read();
+    }
     baseSnap_.gpsPresent = false;
+    lastGpsPassedChecksums_ = 0;
+    lastGpsSentenceMs_ = 0;
+    gpsSeenValidSentence_ = false;
 
     // Mode button
     pinMode(Pins::MODE_BTN, INPUT_PULLUP);
@@ -103,7 +111,7 @@ void SensorHub::update(const DottieConfig& cfg, uint32_t nowMs, bool speakerActi
 
     updateImu(cfg, nowMs);
     updateMic(cfg, nowMs, micGated);
-    updateGps();
+    updateGps(nowMs);
 
     snapshot_ = baseSnap_;
     simulator_.apply(snapshot_, nowMs);
@@ -785,7 +793,7 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
 #endif
 }
 
-void SensorHub::updateGps() {
+void SensorHub::updateGps(uint32_t nowMs) {
     size_t count = 0;
     while (Serial2.available() > 0 && count < kMaxGpsBytesPerTick) {
         const char ch = static_cast<char>(Serial2.read());
@@ -793,12 +801,23 @@ void SensorHub::updateGps() {
         ++count;
     }
 
-    baseSnap_.gpsPresent = (gps_.charsProcessed() > 16 || gps_.passedChecksum() > 0);
-    baseSnap_.gpsFix = gps_.location.isValid() && gps_.location.age() < 5000;
-    baseSnap_.gpsSats = (gps_.satellites.isValid() && gps_.satellites.age() < 5000)
+    const uint32_t passed = gps_.passedChecksum();
+    if (passed != lastGpsPassedChecksums_) {
+        lastGpsPassedChecksums_ = passed;
+        lastGpsSentenceMs_ = nowMs;
+        if (passed >= 2u) {
+            gpsSeenValidSentence_ = true;
+        }
+    }
+
+    const bool gpsAlive = gpsSeenValidSentence_ &&
+                          static_cast<uint32_t>(nowMs - lastGpsSentenceMs_) < 5000u;
+    baseSnap_.gpsPresent = gpsAlive;
+    baseSnap_.gpsFix = gpsAlive && gps_.location.isValid() && gps_.location.age() < 5000u;
+    baseSnap_.gpsSats = (gpsAlive && gps_.satellites.isValid() && gps_.satellites.age() < 5000u)
                             ? static_cast<uint8_t>(gps_.satellites.value())
                             : 0;
-    baseSnap_.speedKmh = (gps_.speed.isValid() && gps_.speed.age() < 5000)
+    baseSnap_.speedKmh = (gpsAlive && gps_.speed.isValid() && gps_.speed.age() < 5000u)
                              ? static_cast<float>(gps_.speed.kmph())
                              : 0.0f;
 

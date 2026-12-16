@@ -77,6 +77,7 @@ struct DottieConfig {
     uint16_t chimeFreqHz;
 
     SpeedUnit speedUnit;
+    bool speedoShowFace;
     float highwayThresholdKmh;
     bool buzzerEnabled;
 };

@@ -126,6 +126,92 @@ public:
             }
         }
     }
+    void blitRegionRow(int16_t dstX, int16_t dstY, int16_t dstW, int16_t dstH,
+                       int16_t srcCanvasW, int16_t srcX0, int16_t srcWidth,
+                       int16_t oyStart, int16_t oyEnd,
+                       const uint8_t* pixels, const uint16_t* palette,
+                       bool hasTrans, uint8_t transIdx,
+                       bool circularMask, int16_t clipX, int16_t clipY, int16_t clipW, int16_t clipH) {
+        if (pixels == nullptr || palette == nullptr || dstW <= 0 || dstH <= 0 ||
+            srcCanvasW <= 0 || srcWidth <= 0 || oyStart >= oyEnd) {
+            return;
+        }
+        uint8_t* ptr8 = static_cast<uint8_t*>(spr_.getPointer());
+        if (ptr8 == nullptr) {
+            return;
+        }
+        const int16_t sprW = spr_.width();
+        const int16_t sprH = spr_.height();
+
+        int16_t oxStart = static_cast<int16_t>((static_cast<int32_t>(srcX0) * dstW + srcCanvasW - 1) / srcCanvasW);
+        int16_t oxEnd = static_cast<int16_t>((static_cast<int32_t>(srcX0 + srcWidth) * dstW + srcCanvasW - 1) / srcCanvasW);
+        oxStart = std::max<int16_t>(0, std::min<int16_t>(dstW, oxStart));
+        oxEnd = std::max<int16_t>(0, std::min<int16_t>(dstW, oxEnd));
+        if (dstX + oxStart < 0) {
+            oxStart = static_cast<int16_t>(-dstX);
+        }
+        if (dstX + oxEnd > sprW) {
+            oxEnd = static_cast<int16_t>(sprW - dstX);
+        }
+        if (oxStart >= oxEnd) {
+            return;
+        }
+
+        const int16_t yStart = std::max<int16_t>(0, static_cast<int16_t>(dstY + oyStart));
+        const int16_t yEnd = std::min<int16_t>(sprH, static_cast<int16_t>(dstY + oyEnd));
+        if (yStart >= yEnd) {
+            return;
+        }
+
+        auto to332 = [](uint16_t c) -> uint8_t {
+            return static_cast<uint8_t>(((c & 0xE000u) >> 8) | ((c & 0x0700u) >> 6) | ((c & 0x0018u) >> 3));
+        };
+
+        const bool useCircle = circularMask && clipW > 0 && clipH > 0;
+        const int32_t cx2 = static_cast<int32_t>(clipX) * 2 + clipW - 1;
+        const int32_t cy2 = static_cast<int32_t>(clipY) * 2 + clipH - 1;
+        const int32_t r2 = static_cast<int32_t>(std::min(clipW, clipH));
+        const int32_t r2Sq = r2 * r2;
+
+        for (int16_t y = yStart; y < yEnd; ++y) {
+            int16_t rowOxStart = oxStart;
+            int16_t rowOxEnd = oxEnd;
+            if (useCircle) {
+                const int32_t dy2 = static_cast<int32_t>(y) * 2 - cy2;
+                const int32_t rem = r2Sq - dy2 * dy2;
+                if (rem < 0) {
+                    continue;
+                }
+                const int32_t hw2 = static_cast<int32_t>(std::sqrt(static_cast<float>(rem)));
+                const int32_t rawMin = cx2 - hw2 + 1;
+                const int32_t xMin = (rawMin <= 0) ? 0 : (rawMin / 2);
+                const int32_t rawMax = cx2 + hw2;
+                if (rawMax < 0) {
+                    continue;
+                }
+                const int32_t xMaxExcl = rawMax / 2 + 1;
+                rowOxStart = std::max<int16_t>(rowOxStart, static_cast<int16_t>(xMin - dstX));
+                rowOxEnd = std::min<int16_t>(rowOxEnd, static_cast<int16_t>(xMaxExcl - dstX));
+                if (rowOxStart >= rowOxEnd) {
+                    continue;
+                }
+            }
+            uint8_t* dstRow = ptr8 + static_cast<int32_t>(y) * sprW + dstX;
+            for (int16_t ox = rowOxStart; ox < rowOxEnd; ++ox) {
+                int32_t sx = (static_cast<int32_t>(ox) * srcCanvasW) / dstW - srcX0;
+                if (sx < 0) {
+                    sx = 0;
+                } else if (sx >= srcWidth) {
+                    sx = srcWidth - 1;
+                }
+                const uint8_t idx = pixels[sx];
+                if (hasTrans && idx == transIdx) {
+                    continue;
+                }
+                dstRow[ox] = to332(palette[idx]);
+            }
+        }
+    }
     void drawSmoothArc(int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
                        uint32_t startAngle, uint32_t endAngle, uint16_t fg, uint16_t bg, bool roundEnds) {
         spr_.drawSmoothArc(cx, cy, rOut, rIn, startAngle, endAngle, fg, bg, roundEnds);
@@ -307,6 +393,88 @@ public:
             }
         }
     }
+    void blitRegionRow(int16_t dstX, int16_t dstY, int16_t dstW, int16_t dstH,
+                       int16_t srcCanvasW, int16_t srcX0, int16_t srcWidth,
+                       int16_t oyStart, int16_t oyEnd,
+                       const uint8_t* pixels, const uint16_t* palette,
+                       bool hasTrans, uint8_t transIdx,
+                       bool circularMask, int16_t clipX, int16_t clipY, int16_t clipW, int16_t clipH) {
+        if (!gfx_ || pixels == nullptr || palette == nullptr || dstW <= 0 || dstH <= 0 ||
+            srcCanvasW <= 0 || srcWidth <= 0 || oyStart >= oyEnd) {
+            return;
+        }
+        uint16_t* fb = gfx_->getFramebuffer();
+        if (fb == nullptr) {
+            return;
+        }
+        const int16_t sprW = gfx_->width();
+        const int16_t sprH = gfx_->height();
+
+        int16_t oxStart = static_cast<int16_t>((static_cast<int32_t>(srcX0) * dstW + srcCanvasW - 1) / srcCanvasW);
+        int16_t oxEnd = static_cast<int16_t>((static_cast<int32_t>(srcX0 + srcWidth) * dstW + srcCanvasW - 1) / srcCanvasW);
+        oxStart = std::max<int16_t>(0, std::min<int16_t>(dstW, oxStart));
+        oxEnd = std::max<int16_t>(0, std::min<int16_t>(dstW, oxEnd));
+        if (dstX + oxStart < 0) {
+            oxStart = static_cast<int16_t>(-dstX);
+        }
+        if (dstX + oxEnd > sprW) {
+            oxEnd = static_cast<int16_t>(sprW - dstX);
+        }
+        if (oxStart >= oxEnd) {
+            return;
+        }
+
+        const int16_t yStart = std::max<int16_t>(0, static_cast<int16_t>(dstY + oyStart));
+        const int16_t yEnd = std::min<int16_t>(sprH, static_cast<int16_t>(dstY + oyEnd));
+        if (yStart >= yEnd) {
+            return;
+        }
+
+        const bool useCircle = circularMask && clipW > 0 && clipH > 0;
+        const int32_t cx2 = static_cast<int32_t>(clipX) * 2 + clipW - 1;
+        const int32_t cy2 = static_cast<int32_t>(clipY) * 2 + clipH - 1;
+        const int32_t r2 = static_cast<int32_t>(std::min(clipW, clipH));
+        const int32_t r2Sq = r2 * r2;
+
+        for (int16_t y = yStart; y < yEnd; ++y) {
+            int16_t rowOxStart = oxStart;
+            int16_t rowOxEnd = oxEnd;
+            if (useCircle) {
+                const int32_t dy2 = static_cast<int32_t>(y) * 2 - cy2;
+                const int32_t rem = r2Sq - dy2 * dy2;
+                if (rem < 0) {
+                    continue;
+                }
+                const int32_t hw2 = static_cast<int32_t>(std::sqrt(static_cast<float>(rem)));
+                const int32_t rawMin = cx2 - hw2 + 1;
+                const int32_t xMin = (rawMin <= 0) ? 0 : (rawMin / 2);
+                const int32_t rawMax = cx2 + hw2;
+                if (rawMax < 0) {
+                    continue;
+                }
+                const int32_t xMaxExcl = rawMax / 2 + 1;
+                rowOxStart = std::max<int16_t>(rowOxStart, static_cast<int16_t>(xMin - dstX));
+                rowOxEnd = std::min<int16_t>(rowOxEnd, static_cast<int16_t>(xMaxExcl - dstX));
+                if (rowOxStart >= rowOxEnd) {
+                    continue;
+                }
+            }
+            uint16_t* dstRow = fb + static_cast<int32_t>(y) * sprW + dstX;
+            for (int16_t ox = rowOxStart; ox < rowOxEnd; ++ox) {
+                int32_t sx = (static_cast<int32_t>(ox) * srcCanvasW) / dstW - srcX0;
+                if (sx < 0) {
+                    sx = 0;
+                } else if (sx >= srcWidth) {
+                    sx = srcWidth - 1;
+                }
+                const uint8_t idx = pixels[sx];
+                if (hasTrans && idx == transIdx) {
+                    continue;
+                }
+                dstRow[ox] = palette[idx];
+            }
+        }
+    }
 
 private:
     Arduino_Canvas* gfx_ = nullptr;
@@ -341,6 +509,7 @@ public:
         drawSmoothArcCount = 0;
         textCount = 0;
         blitRowCount = 0;
+        blitRegionRowCount = 0;
     }
 
     void fillSprite(uint16_t) { ++fillSpriteCount; }
@@ -358,6 +527,11 @@ public:
     void blitScaledRow(int16_t, int16_t, int16_t, const uint8_t*, int16_t, const uint16_t*, bool, uint8_t) {
         ++blitRowCount;
     }
+    void blitRegionRow(int16_t, int16_t, int16_t, int16_t, int16_t, int16_t, int16_t, int16_t, int16_t,
+                       const uint8_t*, const uint16_t*, bool, uint8_t, bool, int16_t, int16_t, int16_t, int16_t) {
+        ++blitRowCount;
+        ++blitRegionRowCount;
+    }
 
     uint32_t fillSpriteCount = 0;
     uint32_t fillRectCount = 0;
@@ -370,6 +544,7 @@ public:
     uint32_t drawSmoothArcCount = 0;
     uint32_t textCount = 0;
     uint32_t blitRowCount = 0;
+    uint32_t blitRegionRowCount = 0;
 
 private:
     int16_t width_ = 240;

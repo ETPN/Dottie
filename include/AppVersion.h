@@ -2,7 +2,7 @@
 
 namespace AppVersion {
 
-constexpr const char* kFirmwareVersion = "0.6.10";
+constexpr const char* kFirmwareVersion = "0.6.11";
 
 #ifdef DOTTIE_BOARD_S3_185
 constexpr const char* kBoardTarget = "esp32s3_185";

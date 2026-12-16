@@ -43,7 +43,7 @@ private:
     bool readRawImu(float& xG, float& yG, float& zG);
     void updateImu(const DottieConfig& cfg, uint32_t nowMs);
     void updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated);
-    void updateGps();
+    void updateGps(uint32_t nowMs);
 
     ImuFilter imuFilter_;
     BeatDetector beatDetector_;
@@ -65,6 +65,9 @@ private:
     uint16_t chimeLearnedFreqHz_ = 0;
     bool micGateActive_ = false;
     uint32_t micGateUntilMs_ = 0;
+    uint32_t lastGpsPassedChecksums_ = 0;
+    uint32_t lastGpsSentenceMs_ = 0;
+    bool gpsSeenValidSentence_ = false;
 #ifndef DOTTIE_BOARD_S3_185
     bool i2sMicDriverReady_ = false;
     bool i2sMicDetected_ = false;

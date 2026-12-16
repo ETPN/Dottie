@@ -1197,9 +1197,35 @@ void renderCompanion(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float
     drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
 }
 
+void fillSpriteExceptRect(DottieCanvas& spr, int16_t rx, int16_t ry, int16_t rw, int16_t rh, uint16_t color) {
+    const int16_t w = spr.width();
+    const int16_t h = spr.height();
+    const int16_t x0 = std::max<int16_t>(0, rx);
+    const int16_t y0 = std::max<int16_t>(0, ry);
+    const int16_t x1 = std::min<int16_t>(w, static_cast<int16_t>(rx + rw));
+    const int16_t y1 = std::min<int16_t>(h, static_cast<int16_t>(ry + rh));
+    if (x0 >= x1 || y0 >= y1) {
+        spr.fillSprite(color);
+        return;
+    }
+    if (y0 > 0) {
+        spr.fillRect(0, 0, w, y0, color);
+    }
+    if (y1 < h) {
+        spr.fillRect(0, y1, w, static_cast<int16_t>(h - y1), color);
+    }
+    if (x0 > 0) {
+        spr.fillRect(0, y0, x0, static_cast<int16_t>(y1 - y0), color);
+    }
+    if (x1 < w) {
+        spr.fillRect(x1, y0, static_cast<int16_t>(w - x1), static_cast<int16_t>(y1 - y0), color);
+    }
+}
+
 void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, float scale,
                        const PersonalityOutput& p, const SensorSnapshot& snap,
-                       const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs) {
+                       const DottieConfig& cfg, const ThemePalette& pal, uint32_t nowMs,
+                       bool drawProceduralFace = true) {
     // 270-degree arc: 45 deg (7:30) clockwise to 315 deg (4:30)
     constexpr uint32_t kStartDeg = 45u;
     constexpr uint32_t kEndDeg = 315u;
@@ -1239,9 +1265,11 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
     }
 
     // Mini reactive Dottie face in upper-center dial
-    const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
-    drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
-                   cfg.theme == ThemeId::Custom);
+    if (drawProceduralFace && cfg.speedoShowFace) {
+        const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
+        drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
+                       cfg.theme == ThemeId::Custom);
+    }
 
     // Large crisp digital speed readout
     char speedBuf[12];
@@ -1249,13 +1277,15 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
     std::snprintf(speedBuf, sizeof(speedBuf), "%d", speedInt);
 
     const uint8_t textSize = (scale >= 1.35f) ? 2 : 1;
-    spr.drawCenteredText(speedBuf, cx, cy + sc(10.0f, scale), 6, textSize, pal.text, pal.bg);
-    spr.drawCenteredText(useMph ? "MPH" : "KM/H", cx, cy + sc(38.0f, scale), 2, textSize, pal.muted, pal.bg);
+    const int16_t speedY = cfg.speedoShowFace ? (cy + sc(10.0f, scale)) : (cy - sc(10.0f, scale));
+    const int16_t unitY = cfg.speedoShowFace ? (cy + sc(38.0f, scale)) : (cy + sc(26.0f, scale));
+    spr.drawCenteredText(speedBuf, cx, speedY, 6, textSize, pal.text, pal.bg);
+    spr.drawCenteredText(useMph ? "MPH" : "KM/H", cx, unitY, 2, textSize, pal.muted, pal.bg);
 
     // Live G-force horizontal bar at bottom
     const int16_t barW = scMin1(96.0f, scale);
     const int16_t barH = scMin1(8.0f, scale);
-    const int16_t barY = cy + sc(58.0f, scale);
+    const int16_t barY = cfg.speedoShowFace ? (cy + sc(58.0f, scale)) : (cy + sc(50.0f, scale));
     spr.fillSmoothRoundRect(cx - barW / 2, barY - barH / 2, barW, barH, barH / 2, pal.track, pal.bg);
 
     const float gNorm = clampf(snap.latG / 1.0f, -1.0f, 1.0f);
@@ -1267,7 +1297,7 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
     // GPS fix / Sim indicator icon at bottom-center
     const uint8_t iconScale = std::max<uint8_t>(1, static_cast<uint8_t>(std::lround(scale)));
     const int16_t iconW = static_cast<int16_t>(PixelIcons::kIconWidth * iconScale);
-    const int16_t iconY = cy + sc(74.0f, scale);
+    const int16_t iconY = cfg.speedoShowFace ? (cy + sc(74.0f, scale)) : (cy + sc(68.0f, scale));
     if (snap.simActive) {
         spr.drawCenteredText("SIM", cx, iconY + sc(6.0f, scale), 2, textSize, pal.warn, pal.bg);
     } else {
@@ -1316,6 +1346,8 @@ void Renderer::drawBootSplash(DottieCanvas& spr, float progress, const DottieCon
     spr.drawCenteredText("DOTTIE", cx, cy + sc(38.0f, scale), 4, (scale >= 1.35f) ? 2 : 1, pal.text, pal.bg);
     hudCacheValid_ = false;
     lastGifSpeedPill_ = false;
+    lastFrameWasGif_ = false;
+    lastFrameWasMiniGif_ = false;
 }
 
 void Renderer::drawTransferOverlay(DottieCanvas& spr, const char* title, int progressPct,
@@ -1378,11 +1410,15 @@ void Renderer::drawTransferOverlay(DottieCanvas& spr, const char* title, int pro
 
     hudCacheValid_ = false;
     lastGifSpeedPill_ = false;
+    lastFrameWasGif_ = false;
+    lastFrameWasMiniGif_ = false;
 }
 
 void Renderer::invalidateCache() {
     hudCacheValid_ = false;
     lastGifSpeedPill_ = false;
+    lastFrameWasGif_ = false;
+    lastFrameWasMiniGif_ = false;
 }
 
 namespace {
@@ -1411,6 +1447,7 @@ uint32_t computeLayoutSignature(const PersonalityOutput& p, const SensorSnapshot
     h = fnvHash(h, static_cast<uint32_t>(std::lround(displaySpeed)));
 
     if (cfg.mode == DisplayMode::Speedometer) {
+        h = fnvHash(h, cfg.speedoShowFace ? 1u : 0u);
         h = fnvHash(h, (snap.speedKmh >= cfg.highwayThresholdKmh) ? 1u : 0u);
         h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 40.0f)));
         h = fnvHash(h, (snap.lonG < -0.25f) ? 1u : 0u);
@@ -1477,6 +1514,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             drawSpeedPill(spr, cx, cy, scale, snap, cfg, pal);
             lastGifSpeedPill_ = pillVisible;
             lastFrameWasGif_ = true;
+            lastFrameWasMiniGif_ = false;
             hudCacheValid_ = true;
             lastLayoutSig_ = layoutSig;
             lastRingSig_ = ringSig;
@@ -1485,12 +1523,74 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
     }
     lastGifSpeedPill_ = false;
 
-    const bool needFull = !hudCacheValid_ || (layoutSig != lastLayoutSig_) || lastFrameWasGif_;
+    if (cfg.mode == DisplayMode::Speedometer && cfg.speedoShowFace && cfg.faceStyle == FaceStyle::CustomGif &&
+        gifPlayer != nullptr) {
+        const int16_t miniSize = scMin1(60.0f, scale);
+        const int16_t miniX = cx - miniSize / 2;
+        const int16_t miniY = cy - sc(50.0f, scale) - miniSize / 2;
+        const GifTargetRect miniRect{miniX, miniY, miniSize, miniSize, true};
+        const char* primarySlot = GifSlot::primarySlotFor(p.state, p.mood, p.danceVariant);
+
+        const bool needFullDial = !hudCacheValid_ || (layoutSig != lastLayoutSig_) || lastFrameWasGif_;
+        const bool bgChanged = !lastFrameWasMiniGif_ || (pal.bg != lastMiniGifBg_);
+
+        if (!needFullDial && lastFrameWasMiniGif_ && !bgChanged) {
+            bool gifFrameDrawn = false;
+            const bool gifRendered = gifPlayer->renderToRegion(
+                spr, primarySlot, pal.bg, nowMs, miniRect, cfg.gifPack, false, &gifFrameDrawn);
+            if (gifRendered) {
+                lastRingSig_ = ringSig;
+                if (!gifFrameDrawn) {
+                    return {0, 0, 0, 0, false, true, false, 0, 0};
+                }
+                return {miniX, miniY, miniSize, miniSize, false, false, false, 0, 0};
+            }
+        }
+
+        const bool preserveMini = lastFrameWasMiniGif_ && !bgChanged && !lastFrameWasGif_ && hudCacheValid_;
+        if (preserveMini) {
+            fillSpriteExceptRect(spr, miniX, miniY, miniSize, miniSize, pal.bg);
+        } else {
+            spr.fillSprite(pal.bg);
+        }
+        renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, false);
+
+        bool gifFrameDrawn = false;
+        const bool gifRendered = gifPlayer->renderToRegion(
+            spr, primarySlot, pal.bg, nowMs, miniRect, cfg.gifPack, !preserveMini, &gifFrameDrawn);
+        if (gifRendered) {
+            lastFrameWasGif_ = false;
+            lastFrameWasMiniGif_ = true;
+            lastMiniGifBg_ = pal.bg;
+            hudCacheValid_ = true;
+            lastLayoutSig_ = layoutSig;
+            lastRingSig_ = ringSig;
+            return {0, 0, w, h, true, false, false, 0, 0};
+        }
+
+        if (preserveMini) {
+            spr.fillRect(miniX, miniY, miniSize, miniSize, pal.bg);
+        }
+        drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, FaceStyle::Anime, nowMs, false,
+                       cfg.theme == ThemeId::Custom);
+        lastFrameWasGif_ = false;
+        lastFrameWasMiniGif_ = false;
+        hudCacheValid_ = true;
+        lastLayoutSig_ = layoutSig;
+        lastRingSig_ = ringSig;
+        return {0, 0, w, h, true, false, false, 0, 0};
+    }
+
+    const bool needFull = !hudCacheValid_ || (layoutSig != lastLayoutSig_) || lastFrameWasGif_ || lastFrameWasMiniGif_;
     const bool ringDirty = (ringSig != lastRingSig_) || animatedRing;
     lastFrameWasGif_ = false;
+    lastFrameWasMiniGif_ = false;
 
     if (!needFull) {
         if (cfg.mode == DisplayMode::Speedometer) {
+            if (!cfg.speedoShowFace) {
+                return {0, 0, 0, 0, false, true, false, 0, 0};
+            }
             const int16_t rx = sc(76.0f, scale);
             const int16_t ry = sc(48.0f, scale);
             const int16_t rw = sc(88.0f, scale);
@@ -1522,7 +1622,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
 
     if (cfg.mode == DisplayMode::Speedometer) {
         spr.fillSprite(pal.bg);
-        renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
+        renderSpeedometer(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs, cfg.speedoShowFace);
     } else {
         renderCompanion(spr, cx, cy, r, scale, p, snap, cfg, pal, nowMs);
     }

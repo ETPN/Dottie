@@ -97,7 +97,7 @@ You only need **ONE** of the two hardware setups below:
 ## Build, Test & USB Flash (PlatformIO)
 
 ```powershell
-# Run Host Unit Tests (46 tests)
+# Run Host Unit Tests (48 tests)
 python -m platformio test -e native
 
 # Build & Flash ONLY the environment matching your board:
@@ -144,7 +144,7 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 
 ```text
 ├── src/ & include/        # Firmware source (core logic, renderers, board adapters, Web UI)
-├── test/                  # 46 host Unity unit tests (pio test -e native)
+├── test/                  # 48 host Unity unit tests (pio test -e native)
 ├── packs/                 # 14 downloadable animated GIF packs (10 procedural 10-slot + 4 anime 12-slot)
 ├── certs/ & scripts/      # Trusted root CA PEMs, binary CA bundle & Web UI gzip builders
 ├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide

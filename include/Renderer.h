@@ -37,4 +37,6 @@ private:
     uint32_t lastRingSig_ = 0;
     bool lastGifSpeedPill_ = false;
     bool lastFrameWasGif_ = false;
+    bool lastFrameWasMiniGif_ = false;
+    uint16_t lastMiniGifBg_ = 0;
 };

@@ -453,6 +453,7 @@ void WebPortal::handleGetStatus() {
     doc["moodName"] = moodName(runtimePersonality_.mood);
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
     doc["faceStyle"] = static_cast<uint8_t>(cfg_->faceStyle);
+    doc["speedoShowFace"] = cfg_->speedoShowFace;
     doc["danceStyle"] = static_cast<uint8_t>(cfg_->danceStyle);
     doc["danceVariant"] = runtimePersonality_.danceVariant;
     doc["gifPack"] = cfg_->gifPack;
@@ -537,6 +538,7 @@ void WebPortal::handleGetConfig() {
     doc["chimeEnabled"] = cfg_->chimeEnabled;
     doc["chimeFreqHz"] = cfg_->chimeFreqHz;
     doc["speedUnit"] = static_cast<uint8_t>(cfg_->speedUnit);
+    doc["speedoShowFace"] = cfg_->speedoShowFace;
     doc["highwayThresholdKmh"] = cfg_->highwayThresholdKmh;
     doc["buzzerEnabled"] = cfg_->buzzerEnabled;
 
@@ -666,6 +668,9 @@ void WebPortal::handlePostConfig() {
     }
     if (!doc["speedUnit"].isNull()) {
         next.speedUnit = static_cast<SpeedUnit>(doc["speedUnit"].as<uint8_t>());
+    }
+    if (!doc["speedoShowFace"].isNull()) {
+        next.speedoShowFace = doc["speedoShowFace"].as<bool>();
     }
     if (!doc["highwayThresholdKmh"].isNull()) {
         next.highwayThresholdKmh = doc["highwayThresholdKmh"].as<float>();

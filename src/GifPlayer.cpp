@@ -41,11 +41,17 @@ struct GifDrawContext {
     int16_t curY;
     int16_t curW;
     int16_t curH;
+    bool useRegion;
+    int16_t dstX;
+    int16_t dstY;
+    int16_t dstW;
+    int16_t dstH;
+    bool circularMask;
 };
 
 fs::File* gActiveFile = nullptr;
 fs::FS* gActiveFs = nullptr;
-GifDrawContext gDrawCtx{nullptr, 0, 240, false, 0, 0, 0, 0};
+GifDrawContext gDrawCtx{nullptr, 0, 240, false, 0, 0, 0, 0, false, 0, 0, 0, 0, false};
 
 void* gifOpenFile(const char* filename, int32_t* pFileSize) {
     if (gActiveFile == nullptr || gActiveFs == nullptr) {
@@ -99,6 +105,54 @@ void gifDrawCallback(GIFDRAW* pDraw) {
         return;
     }
 
+    const bool hasTrans = (pDraw->ucHasTransparency != 0);
+    const uint8_t transIdx = pDraw->ucTransparent;
+
+    if (gDrawCtx.useRegion) {
+        const int16_t canvasW = std::max<int16_t>(1, static_cast<int16_t>(pDraw->iCanvasWidth));
+        const int16_t canvasH = std::max<int16_t>(1, gDrawCtx.canvasH);
+        int16_t fitW = gDrawCtx.dstW;
+        int16_t fitH = gDrawCtx.dstH;
+        if (static_cast<int32_t>(canvasW) * gDrawCtx.dstH >= static_cast<int32_t>(gDrawCtx.dstW) * canvasH) {
+            fitH = std::max<int16_t>(1, static_cast<int16_t>((static_cast<int32_t>(gDrawCtx.dstW) * canvasH) / canvasW));
+        } else {
+            fitW = std::max<int16_t>(1, static_cast<int16_t>((static_cast<int32_t>(gDrawCtx.dstH) * canvasW) / canvasH));
+        }
+        const int16_t fitX = gDrawCtx.dstX + (gDrawCtx.dstW - fitW) / 2;
+        const int16_t fitY = gDrawCtx.dstY + (gDrawCtx.dstH - fitH) / 2;
+
+        if (pDraw->y == 0) {
+            gDrawCtx.curDispose2 = (pDraw->ucDisposalMethod == 2);
+            const int16_t ox0 = static_cast<int16_t>((static_cast<int32_t>(pDraw->iX) * fitW + canvasW - 1) / canvasW);
+            const int16_t ox1 = static_cast<int16_t>((static_cast<int32_t>(pDraw->iX + pDraw->iWidth) * fitW + canvasW - 1) / canvasW);
+            const int16_t oy0 = static_cast<int16_t>((static_cast<int32_t>(pDraw->iY) * fitH + canvasH - 1) / canvasH);
+            const int16_t oy1 = static_cast<int16_t>((static_cast<int32_t>(pDraw->iY + pDraw->iHeight) * fitH + canvasH - 1) / canvasH);
+            const int16_t rx0 = std::max<int16_t>(gDrawCtx.dstX, static_cast<int16_t>(fitX + ox0));
+            const int16_t rx1 = std::min<int16_t>(static_cast<int16_t>(gDrawCtx.dstX + gDrawCtx.dstW), static_cast<int16_t>(fitX + ox1));
+            const int16_t ry0 = std::max<int16_t>(gDrawCtx.dstY, static_cast<int16_t>(fitY + oy0));
+            const int16_t ry1 = std::min<int16_t>(static_cast<int16_t>(gDrawCtx.dstY + gDrawCtx.dstH), static_cast<int16_t>(fitY + oy1));
+            gDrawCtx.curX = rx0;
+            gDrawCtx.curY = ry0;
+            gDrawCtx.curW = std::max<int16_t>(0, static_cast<int16_t>(rx1 - rx0));
+            gDrawCtx.curH = std::max<int16_t>(0, static_cast<int16_t>(ry1 - ry0));
+        }
+
+        const int32_t srcY = static_cast<int32_t>(pDraw->iY) + static_cast<int32_t>(pDraw->y);
+        int16_t oyStart = static_cast<int16_t>((srcY * fitH + canvasH - 1) / canvasH);
+        int16_t oyEnd = static_cast<int16_t>(((srcY + 1) * fitH + canvasH - 1) / canvasH);
+        oyStart = std::max<int16_t>(0, std::min<int16_t>(fitH, oyStart));
+        oyEnd = std::max<int16_t>(0, std::min<int16_t>(fitH, oyEnd));
+        if (oyStart >= oyEnd) {
+            return;
+        }
+
+        spr->blitRegionRow(fitX, fitY, fitW, fitH, canvasW,
+                           static_cast<int16_t>(pDraw->iX), static_cast<int16_t>(pDraw->iWidth),
+                           oyStart, oyEnd, pDraw->pPixels, pDraw->pPalette, hasTrans, transIdx,
+                           gDrawCtx.circularMask, gDrawCtx.dstX, gDrawCtx.dstY, gDrawCtx.dstW, gDrawCtx.dstH);
+        return;
+    }
+
     const int16_t sprW = spr->width();
     const int16_t sprH = spr->height();
     const int16_t canvasH = std::max<int16_t>(1, gDrawCtx.canvasH);
@@ -113,9 +167,6 @@ void gifDrawCallback(GIFDRAW* pDraw) {
     if (dy + scale <= 0 || dy >= sprH) {
         return;
     }
-
-    const bool hasTrans = (pDraw->ucHasTransparency != 0);
-    const uint8_t transIdx = pDraw->ucTransparent;
 
     if (pDraw->y == 0) {
         gDrawCtx.curDispose2 = (pDraw->ucDisposalMethod == 2);
@@ -210,11 +261,13 @@ void GifPlayer::closeActive() {
     prevDispW_ = 0;
     prevDispH_ = 0;
     activePath_[0] = '\0';
+    lastRegionMode_ = false;
     cachedValid_ = false;
     cachedMissing_ = false;
     cachedPack_[0] = '\0';
     cachedSlot_[0] = '\0';
     cachedPath_[0] = '\0';
+    lastRegionMode_ = false;
 }
 
 bool GifPlayer::openPath(const char* path) {
@@ -232,6 +285,7 @@ bool GifPlayer::openPath(const char* path) {
     prevDispW_ = 0;
     prevDispH_ = 0;
     activePath_[0] = '\0';
+    lastRegionMode_ = false;
 
     gActiveFile = &file_;
     gActiveFs = activeFs_;
@@ -249,6 +303,18 @@ bool GifPlayer::openPath(const char* path) {
 
 bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
                                const char* activePack, bool* outFrameDrawn) {
+    return renderInternal(spr, primarySlot, bgColor, nowMs, activePack, nullptr, false, outFrameDrawn);
+}
+
+bool GifPlayer::renderToRegion(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
+                               const GifTargetRect& rect, const char* activePack,
+                               bool forceRedraw, bool* outFrameDrawn) {
+    return renderInternal(spr, primarySlot, bgColor, nowMs, activePack, &rect, forceRedraw, outFrameDrawn);
+}
+
+bool GifPlayer::renderInternal(DottieCanvas& spr, const char* primarySlot, uint16_t bgColor, uint32_t nowMs,
+                               const char* activePack, const GifTargetRect* region, bool forceRedraw,
+                               bool* outFrameDrawn) {
     if (outFrameDrawn != nullptr) {
         *outFrameDrawn = false;
     }
@@ -342,12 +408,31 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
         cachedPath_[sizeof(cachedPath_) - 1] = '\0';
     }
 
+    auto clearTarget = [&]() {
+        if (region != nullptr) {
+            spr.fillRect(region->x, region->y, region->w, region->h, bgColor);
+        } else {
+            spr.fillSprite(bgColor);
+        }
+    };
+
+    const bool viewportChanged = (region != nullptr)
+                                   ? (!lastRegionMode_ || lastRegX_ != region->x || lastRegY_ != region->y ||
+                                      lastRegW_ != region->w || lastRegH_ != region->h ||
+                                      lastRegCirc_ != region->circularMask)
+                                   : lastRegionMode_;
+
     const bool switching = !activeOpen_ || (std::strcmp(activePath_, targetPath) != 0);
     if (switching) {
         if (!openPath(targetPath)) {
             return false;
         }
-        spr.fillSprite(bgColor);
+        clearTarget();
+    } else if (viewportChanged || forceRedraw) {
+        gif_.reset();
+        loopPending_ = false;
+        prevDispose2_ = false;
+        clearTarget();
     } else if (static_cast<uint32_t>(nowMs - lastFrameMs_) < nextDelayMs_) {
         return true;
     }
@@ -356,7 +441,7 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
         gif_.reset();
         loopPending_ = false;
         prevDispose2_ = false;
-        spr.fillSprite(bgColor);
+        clearTarget();
     } else if (prevDispose2_ && prevDispW_ > 0 && prevDispH_ > 0) {
         spr.fillRect(prevDispX_, prevDispY_, prevDispW_, prevDispH_, bgColor);
         prevDispose2_ = false;
@@ -370,6 +455,21 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
     gDrawCtx.curY = 0;
     gDrawCtx.curW = 0;
     gDrawCtx.curH = 0;
+    if (region != nullptr) {
+        gDrawCtx.useRegion = true;
+        gDrawCtx.dstX = region->x;
+        gDrawCtx.dstY = region->y;
+        gDrawCtx.dstW = region->w;
+        gDrawCtx.dstH = region->h;
+        gDrawCtx.circularMask = region->circularMask;
+    } else {
+        gDrawCtx.useRegion = false;
+        gDrawCtx.dstX = 0;
+        gDrawCtx.dstY = 0;
+        gDrawCtx.dstW = 0;
+        gDrawCtx.dstH = 0;
+        gDrawCtx.circularMask = false;
+    }
 
     int delayMs = 60;
     int rc = gif_.playFrame(false, &delayMs);
@@ -378,7 +478,7 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
             loopPending_ = true;
         } else {
             gif_.reset();
-            spr.fillSprite(bgColor);
+            clearTarget();
             rc = gif_.playFrame(false, &delayMs);
             if (rc == 0 && gif_.getLastError() == GIF_SUCCESS) {
                 loopPending_ = true;
@@ -394,6 +494,17 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
     if (rc < 0) {
         closeActive();
         return false;
+    }
+
+    if (region != nullptr) {
+        lastRegionMode_ = true;
+        lastRegX_ = region->x;
+        lastRegY_ = region->y;
+        lastRegW_ = region->w;
+        lastRegH_ = region->h;
+        lastRegCirc_ = region->circularMask;
+    } else {
+        lastRegionMode_ = false;
     }
 
     prevDispose2_ = gDrawCtx.curDispose2;

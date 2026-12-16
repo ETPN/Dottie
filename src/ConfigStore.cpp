@@ -62,6 +62,7 @@ bool ConfigStore::load(DottieConfig& cfg) {
     cfg.chimeFreqHz = prefs.getUShort("chimeHz", cfg.chimeFreqHz);
 
     cfg.speedUnit = static_cast<SpeedUnit>(prefs.getUChar("spdUnit", static_cast<uint8_t>(cfg.speedUnit)));
+    cfg.speedoShowFace = prefs.getBool("spdFace", cfg.speedoShowFace);
     cfg.highwayThresholdKmh = prefs.getFloat("hwyThr", cfg.highwayThresholdKmh);
     cfg.buzzerEnabled = prefs.getBool("buzEn", cfg.buzzerEnabled);
 
@@ -125,6 +126,7 @@ bool ConfigStore::save(const DottieConfig& cfg) {
     ok &= (prefs.putUShort("chimeHz", clean.chimeFreqHz) > 0u);
 
     ok &= (prefs.putUChar("spdUnit", static_cast<uint8_t>(clean.speedUnit)) > 0u);
+    ok &= (prefs.putBool("spdFace", clean.speedoShowFace) > 0u);
     ok &= (prefs.putFloat("hwyThr", clean.highwayThresholdKmh) > 0u);
     ok &= (prefs.putBool("buzEn", clean.buzzerEnabled) > 0u);
 

@@ -5,421 +5,555 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dottie Gauge</title>
 <style>
-:root{--bg:#0b0e14;--card:#141a24;--border:#232c3d;--text:#e6edf7;--muted:#8896ab;--accent:#00e5ff;--warn:#ffd166;--danger:#ff4d6d;--ok:#2ce69b}
+:root{--bg:#0b0e14;--card:#141a24;--card2:#0e131c;--border:#232c3d;--text:#e6edf7;--muted:#8896ab;--accent:#00e5ff;--warn:#ffd166;--danger:#ff4d6d;--ok:#2ce69b}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:12px;max-width:540px;margin:0 auto;padding-bottom:36px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:14px}
-.brand{display:flex;align-items:center;gap:10px}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-h1{font-size:1.1rem;font-weight:700;letter-spacing:.3px}
-.sub{font-size:.75rem;color:var(--muted)}
-.pill{font-size:.72rem;font-weight:600;padding:4px 9px;border-radius:999px;background:#1d2636;border:1px solid var(--border);color:var(--accent)}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
-.tab{background:var(--card);border:1px solid var(--border);color:var(--muted);padding:9px 4px;border-radius:10px;font-size:.8rem;font-weight:600;cursor:pointer;text-align:center}
-.tab.active{background:rgba(0,229,255,.12);border-color:var(--accent);color:var(--accent)}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:10px 12px 36px;max-width:540px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+.top-sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding-top:2px;padding-bottom:8px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding:9px 12px;background:var(--card);border:1px solid var(--border);border-radius:14px}
+.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);flex-shrink:0}
+h1{font-size:1.05rem;font-weight:700;letter-spacing:.3px;line-height:1.15}
+.sub{font-size:.74rem;color:var(--muted)}
+.hdr-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.pill{font-size:.71rem;font-weight:600;padding:4px 9px;border-radius:999px;background:#1d2636;border:1px solid var(--border);color:var(--accent);white-space:nowrap}
+.sim-chip{font-size:.7rem;font-weight:700;padding:4px 8px;border-radius:999px;background:rgba(255,209,102,.16);border:1px solid var(--warn);color:var(--warn);cursor:pointer;display:none;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tab{background:var(--card);border:1px solid var(--border);color:var(--muted);padding:9px 4px;border-radius:10px;font-size:.82rem;font-weight:600;cursor:pointer;text-align:center;transition:.15s}
+.tab.active{background:rgba(0,229,255,.13);border-color:var(--accent);color:var(--accent)}
 .panel{display:none;flex-direction:column;gap:10px}
 .panel.active{display:flex}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:13px}
-.card h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:10px}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 13px}
+.card h2{font-size:.78rem;text-transform:uppercase;letter-spacing:.85px;color:var(--muted);margin-bottom:9px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .row:last-child{margin-bottom:0}
 .btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-button{background:#1c2536;border:1px solid var(--border);color:var(--text);padding:11px 12px;border-radius:10px;font-size:.85rem;font-weight:600;cursor:pointer;transition:.15s}
+.btn-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+button{background:#1c2536;border:1px solid var(--border);color:var(--text);padding:10px 11px;border-radius:10px;font-size:.83rem;font-weight:600;cursor:pointer;transition:.15s}
 button:active{transform:scale(.98)}
 button.primary{background:var(--accent);color:#061018;border-color:var(--accent)}
 button.danger{background:rgba(255,77,109,.15);border-color:var(--danger);color:#ff8fa3}
 button.warn{background:rgba(255,209,102,.15);border-color:var(--warn);color:var(--warn)}
 button.active-btn{background:rgba(0,229,255,.18);border-color:var(--accent);color:var(--accent)}
-.badges{display:flex;flex-wrap:wrap;gap:6px}
-.badge{font-size:.72rem;padding:4px 8px;border-radius:8px;background:#1a2230;border:1px solid var(--border);color:var(--muted)}
+button.sm{padding:6px 10px;font-size:.75rem;border-radius:8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--card2);border:1px solid var(--border);border-radius:11px;padding:3px}
+.seg button{background:transparent;border:0;color:var(--muted);padding:7px 4px;font-size:.77rem;border-radius:8px}
+.seg button.active{background:rgba(0,229,255,.17);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(0,229,255,.45)}
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0}
+.sw-row+.sw-row{border-top:1px solid rgba(35,44,61,.45)}
+.sw{position:relative;display:inline-block;width:42px;height:24px;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw-sl{position:absolute;inset:0;background:#1c2536;border:1px solid var(--border);border-radius:999px;cursor:pointer;transition:.18s}
+.sw-sl:before{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:#9eb0c7;border-radius:50%;transition:.18s}
+.sw input:checked+.sw-sl{background:rgba(0,229,255,.25);border-color:var(--accent)}
+.sw input:checked+.sw-sl:before{transform:translateX(18px);background:var(--accent)}
+.telem-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.telem-box{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.bar-lbl{display:flex;justify-content:space-between;font-size:.74rem;margin-bottom:5px;color:var(--muted)}
+.bar-lbl span:last-child{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.bar-bg{height:6px;background:#171f2d;border-radius:6px;overflow:hidden}
+.bar-fill{height:100%;width:0%;background:var(--accent);transition:width .12s linear}
+.badge{font-size:.71rem;padding:3px 8px;border-radius:8px;background:#1a2230;border:1px solid var(--border);color:var(--muted)}
 .badge.on{border-color:var(--ok);color:var(--ok);background:rgba(44,230,155,.1)}
 .badge.warn{border-color:var(--warn);color:var(--warn);background:rgba(255,209,102,.12)}
 .hw-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(35,44,61,.55)}
-.hw-row:last-of-type{border-bottom:0}
-.bar-wrap{margin-bottom:9px}
-.bar-wrap:last-child{margin-bottom:0}
-.bar-lbl{display:flex;justify-content:space-between;font-size:.78rem;margin-bottom:4px;color:var(--muted)}
-.bar-lbl span:last-child{color:var(--text);font-variant-numeric:tabular-nums}
-.bar-bg{height:8px;background:#0e131c;border-radius:6px;overflow:hidden;border:1px solid var(--border)}
-.bar-fill{height:100%;width:0%;background:var(--accent);transition:width .12s linear}
+.hw-row:last-child{border-bottom:0}
 label{font-size:.82rem;color:var(--text)}
-.hint{font-size:.74rem;color:var(--muted);margin-top:4px;line-height:1.35}
+.hint{font-size:.73rem;color:var(--muted);margin-top:5px;line-height:1.35}
 input[type=range]{width:100%;accent-color:var(--accent)}
-input[type=text],input[type=password],input[type=number],select{width:100%;background:#0e131c;border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;font-size:.85rem}
+input[type=text],input[type=password],input[type=number],select{width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:9px;font-size:.84rem}
 .field{margin-bottom:10px}
 .field:last-child{margin-bottom:0}
-.field-head{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px;color:var(--muted)}
+.field-head{display:flex;justify-content:space-between;align-items:center;font-size:.78rem;margin-bottom:5px;color:var(--muted)}
 .field-head b{color:var(--text)}
-.chk{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
-input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
-.prog-bg{height:10px;background:#0e131c;border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0;position:relative}
+.swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.swatch{display:flex;align-items:center;gap:6px;padding:8px;font-size:.75rem;border-radius:9px;background:var(--card2);border:1px solid var(--border);color:var(--muted);justify-content:flex-start}
+.swatch.active{border-color:var(--accent);color:var(--text);background:rgba(0,229,255,.12)}
+.sw-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+details.acc{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+details.acc>summary{list-style:none;cursor:pointer;padding:12px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary:after{content:"+";font-size:1rem;color:var(--accent);font-weight:700;margin-left:auto}
+details.acc[open]>summary:after{content:"−"}
+details.acc>summary .sum-right{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:600}
+.acc-body{padding:2px 13px 13px;border-top:1px solid rgba(35,44,61,.55)}
+.sub-box{background:var(--card2);border:1px solid var(--border);border-radius:11px;padding:10px;margin-top:10px}
+.sub-title{font-size:.76rem;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.prog-bg{height:9px;background:var(--card2);border-radius:8px;overflow:hidden;border:1px solid var(--border);margin:8px 0;position:relative}
 .prog-fill{height:100%;width:0%;background:var(--ok);transition:width .15s}
 .prog-fill.flashing{width:100%!important;background:repeating-linear-gradient(-45deg,var(--accent),var(--accent) 10px,#0a7ea4 10px,#0a7ea4 20px);background-size:28px 28px;animation:flashSlide .7s linear infinite,flashPulse 1.1s ease-in-out infinite}
 @keyframes flashSlide{0%{background-position:0 0}100%{background-position:28px 0}}
 @keyframes flashPulse{0%,100%{opacity:1}50%{opacity:.62}}
-#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5)}
-.pk-item{padding:8px 0;border-top:1px solid var(--border)}
-.pk-item.installed{opacity:.58}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5);max-width:90vw;text-align:center}
+.pk-item{padding:9px 0;border-top:1px solid var(--border)}
+.pk-item.installed{opacity:.62}
 .pk-item.installed .pk-thumb,.pk-item.installed .pk-thumb-ph{filter:grayscale(65%)}
 .pk-item.installed .pk-acts button[disabled]{opacity:.75;cursor:default;background:#1a2232;border-color:var(--border);color:var(--muted)}
-.pk-upd-tag{color:var(--warn);font-size:.75rem;font-weight:600}
+.pk-upd-tag{color:var(--warn);font-size:.74rem;font-weight:600}
 .pk-top{display:flex;align-items:center;gap:10px}
-.pk-thumb{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#05080f;border:2px solid var(--border);flex-shrink:0;cursor:pointer}
-.pk-thumb-ph{width:52px;height:52px;border-radius:50%;background:#0e1626;border:2px solid var(--border);flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;color:var(--accent)}
+.pk-thumb{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#05080f;border:2px solid var(--border);flex-shrink:0;cursor:pointer}
+.pk-thumb-ph{width:48px;height:48px;border-radius:50%;background:#0e1626;border:2px solid var(--border);flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;color:var(--accent)}
 .pk-acts{display:flex;gap:6px;flex-shrink:0}
-.pk-acts button{padding:6px 10px;font-size:.75rem}
-.pk-prev{display:none;margin-top:8px;padding:8px;background:#0e131c;border:1px solid var(--border);border-radius:10px}
+.pk-acts button{padding:6px 10px;font-size:.74rem}
+.pk-prev{display:none;margin-top:8px;padding:8px;background:var(--card2);border:1px solid var(--border);border-radius:10px}
 .pk-prev.open{display:block}
 .pk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .pk-cell{display:flex;flex-direction:column;align-items:center;gap:3px}
-.pk-cell img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#05080f;border:1px solid var(--border)}
+.pk-cell img{width:60px;height:60px;border-radius:50%;object-fit:cover;background:#05080f;border:1px solid var(--border)}
 .pk-cell span{font-size:.66rem;color:var(--muted);text-transform:capitalize}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="dot"></div>
-    <div>
-      <h1>Dottie</h1>
-      <div class="sub" id="hdrMood">Idle • Happy</div>
+<div class="top-sticky">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      <div>
+        <h1>Dottie</h1>
+        <div class="sub" id="hdrMood">Idle &bull; Happy</div>
+      </div>
     </div>
-  </div>
-  <div class="pill" id="hdrState">DAY • 60 FPS</div>
-</header>
+    <div class="hdr-right">
+      <button type="button" class="sim-chip" id="hdrSimChip" onclick="sim('clear')">Sim On &times;</button>
+      <div class="pill" id="hdrState">DAY &bull; 60 FPS</div>
+    </div>
+  </header>
 
-<div class="tabs">
-  <div class="tab active" onclick="showTab('dash',this)">Live</div>
-  <div class="tab" onclick="showTab('sim',this)">Simulate</div>
-  <div class="tab" onclick="showTab('gifs',this);loadGifs()">GIFs</div>
-  <div class="tab" onclick="showTab('ota',this)">OTA</div>
-  <div class="tab" onclick="showTab('cfg',this)">Settings</div>
+  <div class="tabs">
+    <div class="tab active" id="tabDash" onclick="showTab('dash',this)">Live</div>
+    <div class="tab" id="tabFaces" onclick="showTab('faces',this);loadGifs()">Faces</div>
+    <div class="tab" id="tabSim" onclick="showTab('sim',this)">Test</div>
+    <div class="tab" id="tabCfg" onclick="showTab('cfg',this)">Settings</div>
+  </div>
 </div>
 
 <div id="dash" class="panel active">
   <div class="card">
     <h2>Quick Controls</h2>
-    <div class="btn-grid">
-      <button id="btnMode" onclick="toggleMode()">Mode: Companion</button>
-      <button id="btnNight" onclick="toggleNight()">Theme: Day</button>
-      <button id="btnFace" style="grid-column:1 / -1" onclick="toggleFace()">Face: Buddy</button>
+    <div class="field">
+      <div class="field-head"><span>Display Mode</span><span id="lblAutoGps" class="sub" style="display:none">Auto-GPS Dim</span></div>
+      <div class="btn-grid">
+        <div class="seg">
+          <button type="button" id="segMode0" class="active" onclick="setMode(0)">Companion</button>
+          <button type="button" id="segMode1" onclick="setMode(1)">Speedo</button>
+        </div>
+        <div class="seg">
+          <button type="button" id="segDay" class="active" onclick="setNight(false)">Day</button>
+          <button type="button" id="segNight" onclick="setNight(true)">Night</button>
+        </div>
+      </div>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Face Style</span></div>
+      <div class="seg">
+        <button type="button" id="segFace3" class="active" onclick="setFace(3)">Buddy</button>
+        <button type="button" id="segFace0" onclick="setFace(0)">Classic</button>
+        <button type="button" id="segFace1" onclick="setFace(1)">Anime</button>
+        <button type="button" id="segFace2" onclick="setFace(2)">GIF</button>
+      </div>
+    </div>
+    <div id="dashPackBar" class="row" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(35,44,61,.55)">
+      <span class="sub">Active Pack: <b id="lblDashPack" style="color:var(--text)">Local (/gifs)</b></span>
+      <button type="button" class="sm" onclick="showTab('faces',document.getElementById('tabFaces'));loadGifs()">Packs &rarr;</button>
+    </div>
+    <div id="dashSpeedoRow" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(35,44,61,.55)">
+      <div class="row">
+        <label for="dSpeedoFace">Face / GIF on Speedo</label>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="seg" style="width:116px">
+            <button type="button" id="segUnit0" class="active" onclick="setUnit(0)">MPH</button>
+            <button type="button" id="segUnit1" onclick="setUnit(1)">KM/H</button>
+          </div>
+          <label class="sw"><input type="checkbox" id="dSpeedoFace" checked onchange="setSpeedoFace(this.checked)"><span class="sw-sl"></span></label>
+        </div>
+      </div>
     </div>
   </div>
 
   <div class="card">
     <h2>Live Telemetry</h2>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Longitudinal G</span><span id="valLon">0.00 G</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barLon"></div></div>
-    </div>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Lateral G</span><span id="valLat">0.00 G</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barLat"></div></div>
-    </div>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Speed</span><span id="valSpd">0 MPH</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barSpd"></div></div>
-    </div>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Mic Level</span><span id="valMic">0%</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barMic"></div></div>
+    <div class="telem-grid">
+      <div class="telem-box">
+        <div class="bar-lbl"><span>Longitudinal G</span><span id="valLon">0.00 G</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="barLon"></div></div>
+      </div>
+      <div class="telem-box">
+        <div class="bar-lbl"><span>Lateral G</span><span id="valLat">0.00 G</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="barLat"></div></div>
+      </div>
+      <div class="telem-box">
+        <div class="bar-lbl"><span>Speed</span><span id="valSpd">0 MPH</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="barSpd"></div></div>
+      </div>
+      <div class="telem-box">
+        <div class="bar-lbl"><span>Mic Level</span><span id="valMic">0%</span></div>
+        <div class="bar-bg"><div class="bar-fill" id="barMic"></div></div>
+      </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>Hardware Detected</h2>
+    <h2>Hardware &amp; System</h2>
     <div class="hw-row"><span class="sub">Board / Firmware</span><span class="badge on" id="hwBoard">--</span></div>
     <div class="hw-row"><span class="sub">IMU (G-Sensor)</span><span class="badge" id="hwImu">Checking...</span></div>
     <div class="hw-row"><span class="sub">Microphone</span><span class="badge" id="hwMic">Checking...</span></div>
     <div class="hint" id="hwMicHint" style="display:none;margin:2px 0 6px">INMP441 pins: SCK=GPIO15, WS=GPIO2, SD=GPIO35, L/R=GND</div>
     <div class="hw-row"><span class="sub">GPS Module</span><span class="badge" id="hwGps">Checking...</span></div>
     <div class="hw-row"><span class="sub">GIF Storage</span><span class="badge" id="hwStorage">--</span></div>
-    <div class="hw-row"><span class="sub">Simulator</span><span class="badge" id="hwSim">Off</span></div>
-    <div class="row" style="margin-top:8px"><span class="sub">FPS / Free Heap</span><span id="sysInfo" style="font-size:.82rem">--</span></div>
-    <div class="row"><span class="sub">Internet Wi-Fi</span><span id="staInfo" style="font-size:.82rem">Not connected (AP only)</span></div>
+    <div class="hw-row">
+      <span class="sub">Simulator</span>
+      <span style="display:flex;align-items:center;gap:6px">
+        <button type="button" class="sm warn" id="btnSimClearInline" style="display:none;padding:3px 8px;font-size:.7rem" onclick="sim('clear')">Clear</button>
+        <span class="badge" id="hwSim">Off</span>
+      </span>
+    </div>
+    <div class="hw-row"><span class="sub">Internet Wi-Fi</span><span id="staInfo" class="sub" style="color:var(--text)">AP only</span></div>
+    <div class="hw-row"><span class="sub">Performance</span><span id="sysInfo" class="sub" style="color:var(--text)">--</span></div>
   </div>
+</div>
+
+<div id="faces" class="panel">
+  <div class="card">
+    <h2>Face Style &amp; Colors</h2>
+    <div class="field">
+      <div class="seg">
+        <button type="button" id="segFace2_3" class="active" onclick="setFace(3)">Buddy</button>
+        <button type="button" id="segFace2_0" onclick="setFace(0)">Classic</button>
+        <button type="button" id="segFace2_1" onclick="setFace(1)">Anime</button>
+        <button type="button" id="segFace2_2" onclick="setFace(2)">Custom GIF</button>
+      </div>
+    </div>
+    <div class="field">
+      <div class="field-head"><span>Color Theme</span></div>
+      <div class="swatches">
+        <button type="button" class="swatch" id="thm0" onclick="setTheme(0)"><span class="sw-dot" style="background:#00e5ff"></span>Cyan</button>
+        <button type="button" class="swatch" id="thm1" onclick="setTheme(1)"><span class="sw-dot" style="background:#ff4d6d"></span>JDM Red</button>
+        <button type="button" class="swatch" id="thm2" onclick="setTheme(2)"><span class="sw-dot" style="background:#ff8fab"></span>Sakura</button>
+        <button type="button" class="swatch" id="thm3" onclick="setTheme(3)"><span class="sw-dot" style="background:#2ce69b"></span>Matrix</button>
+        <button type="button" class="swatch" id="thm4" onclick="setTheme(4)"><span class="sw-dot" style="background:#ffaa00"></span>Amber</button>
+        <button type="button" class="swatch" id="thm5" onclick="setTheme(5)"><span class="sw-dot" style="background:linear-gradient(135deg,#00e5ff,#ff4d6d)"></span>Custom</button>
+      </div>
+    </div>
+    <div class="field" id="customColorRow" style="display:none">
+      <div class="btn-grid">
+        <label class="row" style="background:var(--card2);border:1px solid var(--border);border-radius:9px;padding:6px 10px;margin:0">
+          <span class="sub">Accent</span>
+          <input type="color" id="cCustomAcc" value="#00e5ff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="queuePatch({theme:5,customAccent:this.value},'Custom Accent')">
+        </label>
+        <label class="row" style="background:var(--card2);border:1px solid var(--border);border-radius:9px;padding:6px 10px;margin:0">
+          <span class="sub">Eyes</span>
+          <input type="color" id="cCustomEye" value="#ffffff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="queuePatch({theme:5,customEye:this.value},'Custom Eyes')">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="gifHdr">Installed Face Packs</h2>
+    <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
+    <div class="bar-bg" style="margin-bottom:10px"><div class="bar-fill" id="barGifSpace"></div></div>
+    <div class="field">
+      <div class="field-head"><span>Active Pack</span><b id="lblActivePack">Local (/gifs)</b></div>
+      <div class="row">
+        <select id="selPack" onchange="selectPack(this.value)" style="flex:1">
+          <option value="">Local (/gifs)</option>
+        </select>
+        <button type="button" class="danger sm" onclick="deleteActivePack()">Delete</button>
+      </div>
+    </div>
+    <div class="hint">Selecting a pack activates it immediately. Set Face Style to <b>Custom GIF</b> above to display it.</div>
+  </div>
+
+  <div class="card">
+    <h2>GitHub Face Packs (ETPN/Dottie)</h2>
+    <button type="button" id="btnBrowsePacks" class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
+    <div id="ghPackWifiHint" class="row" style="display:none;margin-top:8px">
+      <span class="hint" style="margin:0">Needs Internet Wi-Fi in Settings.</span>
+      <button type="button" class="sm" onclick="openSettingsSection('secWifi')">Wi-Fi Setup &rarr;</button>
+    </div>
+    <div class="prog-bg" id="ghPackProgWrap" style="display:none"><div class="prog-fill flashing" id="ghPackProg"></div></div>
+    <div id="ghPackList" class="sub" style="margin-top:8px">Tap Browse to preview and install anime &amp; character packs from GitHub.</div>
+  </div>
+
+  <details class="acc">
+    <summary><span>Custom Slot GIF Upload</span></summary>
+    <div class="acc-body">
+      <div class="sub-box" style="margin-top:8px">
+        <div class="field">
+          <div class="field-head"><span>Reaction Slot</span></div>
+          <select id="gifSlot">
+            <option value="idle">idle (Default / Fallback)</option>
+            <option value="happy">happy (Happy Mood)</option>
+            <option value="brake">brake (Hard Brake)</option>
+            <option value="accel">accel (Hard Accel / Highway)</option>
+            <option value="corner">corner (Hard Cornering)</option>
+            <option value="dance">dance (Dance 1 — EQ)</option>
+            <option value="dance2">dance2 (Dance 2 — Groove)</option>
+            <option value="dance3">dance3 (Dance 3 — Rave)</option>
+            <option value="scared">scared (Panic Stop)</option>
+            <option value="surprised">surprised (Loud Noise)</option>
+            <option value="chime">chime (Car Chime)</option>
+            <option value="sleepy">sleepy (Sleepy / Bored)</option>
+          </select>
+        </div>
+        <div class="field">
+          <input type="file" id="gifFile" accept=".gif,image/gif" style="width:100%;color:var(--muted)">
+        </div>
+        <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
+        <div class="row">
+          <span class="sub" id="gifStatus">Square 120&times;120 or 240&times;240 .gif</span>
+          <button type="button" id="btnGifUpload" class="primary sm" onclick="uploadGif()">Upload GIF</button>
+        </div>
+      </div>
+      <div class="sub-box">
+        <div class="sub-title"><span>Installed Local Slots</span></div>
+        <div id="gifSlotList" class="sub">Loading...</div>
+      </div>
+    </div>
+  </details>
 </div>
 
 <div id="sim" class="panel">
   <div class="card">
-    <h2>Desk Simulator</h2>
+    <h2>Driving Reactions <button type="button" class="sm" onclick="sim('clear')">Clear All</button></h2>
     <div class="btn-grid">
-      <button class="danger" onclick="sim('brake')">Hard Brake</button>
-      <button class="warn" onclick="sim('accel')">Hard Accel</button>
-      <button onclick="sim('left')">Left Turn</button>
-      <button onclick="sim('right')">Right Turn</button>
-      <button class="primary" onclick="sim('dance')">Music Dance</button>
-      <button class="primary" onclick="sim('chime')">Car Chime</button>
-      <button class="danger" onclick="sim('scared')">Scared</button>
-      <button class="warn" onclick="sim('surprised')">Surprised</button>
-      <button onclick="sim('bored')">Bored</button>
-      <button onclick="sim('tired')">Tired</button>
-      <button style="grid-column:1 / -1" onclick="sim('clear')">Clear</button>
+      <button type="button" class="danger" onclick="sim('brake')">Hard Brake</button>
+      <button type="button" class="warn" onclick="sim('accel')">Hard Accel</button>
+      <button type="button" onclick="sim('left')">Left Turn</button>
+      <button type="button" onclick="sim('right')">Right Turn</button>
+      <button type="button" class="danger" style="grid-column:1 / -1" onclick="sim('scared')">Scared (Panic Stop)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Audio &amp; Moods</h2>
+    <div class="btn-grid">
+      <button type="button" class="primary" onclick="sim('dance')">Music Dance</button>
+      <button type="button" class="primary" onclick="sim('chime')">Car Chime</button>
+      <button type="button" class="warn" onclick="sim('surprised')">Surprised</button>
+      <button type="button" onclick="sim('bored')">Bored</button>
+      <button type="button" style="grid-column:1 / -1" onclick="sim('tired')">Tired / Sleepy</button>
     </div>
     <div class="field" style="margin-top:10px">
-      <div class="field-head"><span>Dance Style</span><b id="lblDanceSel">Dance 1</b></div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
-        <button id="btnD0" class="active-btn" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(0)">Dance 1</button>
-        <button id="btnD1" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(1)">Dance 2</button>
-        <button id="btnD2" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(2)">Dance 3</button>
-        <button id="btnD3" style="padding:8px 4px;font-size:.76rem" onclick="pickDance(3)">Random</button>
+      <div class="field-head"><span>Dance Style Preview</span><b id="lblDanceSel">Dance 1 (EQ)</b></div>
+      <div class="seg">
+        <button type="button" id="btnD0" class="active" onclick="pickDance(0)">EQ</button>
+        <button type="button" id="btnD1" onclick="pickDance(1)">Groove</button>
+        <button type="button" id="btnD2" onclick="pickDance(2)">Rave</button>
+        <button type="button" id="btnD3" onclick="pickDance(3)">Random</button>
       </div>
     </div>
   </div>
+
   <div class="card">
     <h2>Simulated Speed</h2>
     <div class="field">
       <div class="field-head"><span>Target Speed</span><b id="simSpdLbl">0 MPH</b></div>
       <input type="range" id="simSpd" min="0" max="120" value="0" oninput="onSimSpeed(this.value)">
     </div>
-    <div class="hint">Simulates GPS speed for Speedometer mode, High-Speed eyes, and Driving Chime (&ge;5 MPH).</div>
-  </div>
-</div>
-
-<div id="gifs" class="panel">
-  <div class="card">
-    <h2 id="gifHdr">Custom Anime GIFs</h2>
-    <div class="bar-wrap">
-      <div class="bar-lbl"><span>Storage Used</span><span id="gifSpace">-- / --</span></div>
-      <div class="bar-bg"><div class="bar-fill" id="barGifSpace"></div></div>
+    <div class="btn-grid" style="grid-template-columns:repeat(4,1fr);margin-top:8px">
+      <button type="button" class="sm" onclick="setSimPreset(0)">0</button>
+      <button type="button" class="sm" onclick="setSimPreset(25)">25</button>
+      <button type="button" class="sm" onclick="setSimPreset(45)">45</button>
+      <button type="button" class="sm" onclick="setSimPreset(70)">70</button>
     </div>
-    <div class="field" style="margin-top:10px">
-      <div class="field-head"><span>Active Face Pack</span><b id="lblActivePack">Local (/gifs)</b></div>
-      <select id="selPack" onchange="selectPack(this.value)">
-        <option value="">Local (/gifs)</option>
-      </select>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button style="flex:1" onclick="selectPack(selPack.value)">Activate Pack</button>
-      <button class="danger" onclick="deleteActivePack()">Delete Pack</button>
-    </div>
-    <div class="hint">Square 120×120 or 240×240 GIFs under ~150 KB work best. Switch Face Style to <b>Custom GIF</b> on the Live tab to show them.</div>
-  </div>
-  <div class="card">
-    <h2>GitHub Face Packs (ETPN/Dottie)</h2>
-    <button id="btnBrowsePacks" class="primary" style="width:100%" onclick="browsePacks()">Browse GitHub Packs</button>
-    <div class="prog-bg" id="ghPackProgWrap" style="display:none"><div class="prog-fill flashing" id="ghPackProg"></div></div>
-    <div id="ghPackList" class="sub" style="margin-top:8px">Optional: enter your home 2.4 GHz Wi-Fi or phone hotspot under Settings &rarr; Internet Wi-Fi to browse &amp; download face packs.</div>
-  </div>
-  <div class="card">
-    <h2>Upload GIF to Reaction Slot</h2>
-    <div class="field">
-      <div class="field-head"><span>Reaction Slot</span></div>
-      <select id="gifSlot">
-        <option value="idle">idle (Default / Fallback)</option>
-        <option value="happy">happy (Happy Mood)</option>
-        <option value="brake">brake (Hard Brake)</option>
-        <option value="accel">accel (Hard Accel / Highway)</option>
-        <option value="corner">corner (Hard Cornering)</option>
-        <option value="dance">dance (Dance 1 — EQ)</option>
-        <option value="dance2">dance2 (Dance 2 — Groove)</option>
-        <option value="dance3">dance3 (Dance 3 — Rave)</option>
-        <option value="scared">scared (Panic Stop)</option>
-        <option value="surprised">surprised (Loud Noise)</option>
-        <option value="chime">chime (Car Chime)</option>
-        <option value="sleepy">sleepy (Sleepy / Bored)</option>
-      </select>
-    </div>
-    <div class="field">
-      <input type="file" id="gifFile" accept=".gif,image/gif" style="width:100%;color:var(--muted)">
-    </div>
-    <div class="prog-bg"><div class="prog-fill" id="gifProg"></div></div>
-    <div class="row">
-      <span class="sub" id="gifStatus">Select a .gif file to upload</span>
-      <button id="btnGifUpload" class="primary" onclick="uploadGif()">Upload GIF</button>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Installed Slots</h2>
-    <div id="gifSlotList" class="sub">Loading...</div>
-  </div>
-</div>
-
-<div id="ota" class="panel">
-  <div class="card">
-    <h2>GitHub Releases OTA (ETPN/Dottie)</h2>
-    <div class="row"><span class="sub">Installed</span><b id="otaCurVer" style="font-size:.82rem">--</b></div>
-    <button id="btnCheckOta" class="primary" style="width:100%;margin-top:8px" onclick="checkOta()">Check GitHub Updates</button>
-    <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires Internet Wi-Fi (home 2.4 GHz router or phone hotspot) in Settings.</div>
-    <div class="prog-bg" id="ghOtaProgWrap" style="display:none"><div class="prog-fill flashing" id="ghOtaProg"></div></div>
-    <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
-  </div>
-  <div class="card">
-    <h2>Local Firmware Update (.bin)</h2>
-    <div class="field">
-      <input type="file" id="otaFile" accept=".bin,application/octet-stream" style="width:100%;color:var(--muted)">
-    </div>
-    <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
-    <div class="row">
-      <span class="sub" id="otaStatus">Select firmware.bin from PlatformIO build</span>
-      <button id="btnOtaUpload" class="primary" onclick="uploadOta()">Upload</button>
-    </div>
+    <div class="hint">Tests Speedometer mode, High-Speed eyes, and Driving Chime (&ge;5 MPH).</div>
   </div>
 </div>
 
 <div id="cfg" class="panel">
-  <div class="card">
-    <h2>Display &amp; Theme</h2>
-    <div class="field">
-      <div class="field-head"><span>Face Style</span></div>
-      <select id="cFace" onchange="patchConfig({faceStyle:Number(this.value)}, this.options[this.selectedIndex].text)">
-        <option value="0">Classic (Dottie)</option>
-        <option value="1">Anime (Sparkle)</option>
-        <option value="3">Buddy (Minimal)</option>
-        <option value="2">Custom GIF (Upload)</option>
-      </select>
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Color Theme</span></div>
-      <select id="cTheme" onchange="patchConfig({theme:Number(this.value)}, this.options[this.selectedIndex].text)">
-        <option value="0">Cyber Cyan</option>
-        <option value="1">JDM Red</option>
-        <option value="2">Sakura Pink</option>
-        <option value="3">Matrix Green</option>
-        <option value="4">Amber</option>
-        <option value="5">Custom Colors</option>
-      </select>
-    </div>
-    <div class="field" id="customColorRow">
-      <div class="field-head"><span>Custom Colors (Accent / Eyes)</span></div>
-      <div class="btn-grid">
-        <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
-          <span class="sub">Accent</span>
-          <input type="color" id="cCustomAcc" value="#00e5ff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5';queuePatch({theme:5,customAccent:this.value},'Custom Accent')">
-        </label>
-        <label class="row" style="background:#0e131c;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin:0">
-          <span class="sub">Eyes</span>
-          <input type="color" id="cCustomEye" value="#ffffff" style="width:36px;height:26px;border:0;background:none;padding:0" oninput="cTheme.value='5';queuePatch({theme:5,customEye:this.value},'Custom Eyes')">
-        </label>
+  <details class="acc" open>
+    <summary><span>Display &amp; Speedometer</span></summary>
+    <div class="acc-body" style="padding-top:10px">
+      <div class="field">
+        <div class="field-head"><span>Day Brightness</span><b id="lblDayBri">220</b></div>
+        <input type="range" id="cDayBri" min="15" max="255" value="220" oninput="lblDayBri.textContent=this.value;queuePatch({dayBrightness:Number(this.value)})">
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Night Brightness</span><b id="lblNightBri">60</b></div>
+        <input type="range" id="cNightBri" min="5" max="255" value="60" oninput="lblNightBri.textContent=this.value;queuePatch({nightBrightness:Number(this.value)})">
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Night Dimming</span></div>
+        <select id="cDimMode" onchange="patchConfig({dimMode:Number(this.value)}, this.options[this.selectedIndex].text)">
+          <option value="0">Manual (Day / Night toggle)</option>
+          <option value="1">Auto-GPS Sunset</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Screen Rotation</span></div>
+        <div class="seg">
+          <button type="button" id="segRot0" class="active" onclick="setRot(0)">0&deg;</button>
+          <button type="button" id="segRot1" onclick="setRot(1)">90&deg;</button>
+          <button type="button" id="segRot2" onclick="setRot(2)">180&deg;</button>
+          <button type="button" id="segRot3" onclick="setRot(3)">270&deg;</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Auto Screen-Off</span></div>
+        <select id="cAutoOff" onchange="patchConfig({autoOffMinutes:Number(this.value)}, 'Auto Screen-Off: '+this.options[this.selectedIndex].text)">
+          <option value="0">Off (Stay On)</option>
+          <option value="2">2 min</option>
+          <option value="5">5 min (Default)</option>
+          <option value="10">10 min</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Speed Unit</span></div>
+        <div class="seg">
+          <button type="button" id="segCfgUnit0" class="active" onclick="setUnit(0)">MPH</button>
+          <button type="button" id="segCfgUnit1" onclick="setUnit(1)">KM/H</button>
+        </div>
+      </div>
+      <div class="sw-row">
+        <label for="cSpeedoFace">Show Face / GIF on Speedometer</label>
+        <label class="sw"><input type="checkbox" id="cSpeedoFace" checked onchange="setSpeedoFace(this.checked)"><span class="sw-sl"></span></label>
+      </div>
+      <div class="field" style="margin-top:6px">
+        <div class="field-head"><span>Highway Alert Threshold</span><b id="lblHwy">60 MPH</b></div>
+        <input type="range" id="cHwy" min="30" max="250" step="0.5" value="96.5" oninput="updateHwyLabel(this.value);queuePatch({highwayThresholdKmh:Number(this.value)})">
       </div>
     </div>
-    <div class="field">
-      <div class="field-head"><span>Night Dimming</span></div>
-      <select id="cDimMode" onchange="patchConfig({dimMode:Number(this.value)}, this.options[this.selectedIndex].text)">
-        <option value="0">Manual</option>
-        <option value="1">Auto-GPS Sunset</option>
-      </select>
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Day Brightness</span><b id="lblDayBri">220</b></div>
-      <input type="range" id="cDayBri" min="15" max="255" value="220" oninput="lblDayBri.textContent=this.value;queuePatch({dayBrightness:Number(this.value)})">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Night Brightness</span><b id="lblNightBri">60</b></div>
-      <input type="range" id="cNightBri" min="5" max="255" value="60" oninput="lblNightBri.textContent=this.value;queuePatch({nightBrightness:Number(this.value)})">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Screen Rotation</span></div>
-      <select id="cRot" onchange="patchConfig({rotation:Number(this.value)}, 'Rotation '+this.options[this.selectedIndex].text)">
-        <option value="0">0° (Default)</option>
-        <option value="1">90°</option>
-        <option value="2">180°</option>
-        <option value="3">270°</option>
-      </select>
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Auto Screen-Off</span></div>
-      <select id="cAutoOff" onchange="patchConfig({autoOffMinutes:Number(this.value)}, 'Auto Screen-Off: '+this.options[this.selectedIndex].text)">
-        <option value="0">Off (Stay On)</option>
-        <option value="2">2 min</option>
-        <option value="5">5 min (Default)</option>
-        <option value="10">10 min</option>
-        <option value="15">15 min</option>
-        <option value="30">30 min</option>
-      </select>
-    </div>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>IMU &amp; Calibration</h2>
-    <div class="field">
-      <div class="field-head"><span>Brake Threshold (G)</span><b id="lblBrk">0.45</b></div>
-      <input type="range" id="cBrk" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblBrk.textContent=Number(this.value).toFixed(2);queuePatch({brakeThresholdG:Number(this.value)})">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Accel Threshold (G)</span><b id="lblAcc">0.40</b></div>
-      <input type="range" id="cAcc" min="0.15" max="2.50" step="0.05" value="0.40" oninput="lblAcc.textContent=Number(this.value).toFixed(2);queuePatch({accelThresholdG:Number(this.value)})">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Corner Threshold (G)</span><b id="lblCrn">0.45</b></div>
-      <input type="range" id="cCrn" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblCrn.textContent=Number(this.value).toFixed(2);queuePatch({cornerThresholdG:Number(this.value)})">
-    </div>
-    <div class="chk"><label for="cFlipLon">Flip Longitudinal Axis</label><input type="checkbox" id="cFlipLon" onchange="patchConfig({flipLon:this.checked}, 'Flip Lon '+(this.checked?'On':'Off'))"></div>
-    <div class="chk"><label for="cFlipLat">Flip Lateral Axis</label><input type="checkbox" id="cFlipLat" onchange="patchConfig({flipLat:this.checked}, 'Flip Lat '+(this.checked?'On':'Off'))"></div>
-    <button style="width:100%;margin-top:8px" onclick="calibrateImu()">Zero / Calibrate IMU Now</button>
-  </div>
-
-  <div class="card">
-    <h2>Audio, Mic &amp; GPS</h2>
-    <div class="chk"><label for="cDance">Music Dance Mode</label><input type="checkbox" id="cDance" onchange="patchConfig({danceEnabled:this.checked}, 'Music Dance '+(this.checked?'On':'Off'))"></div>
-    <div class="field">
-      <div class="field-head"><span>Dance Style</span></div>
-      <select id="cDanceStyle" onchange="patchConfig({danceStyle:Number(this.value)}, this.options[this.selectedIndex].text)">
-        <option value="0">Dance 1 (5-Bar Equalizer)</option>
-        <option value="1">Dance 2 (Head-Bob Groove)</option>
-        <option value="2">Dance 3 (Beat-Pop Rave)</option>
-        <option value="3">Random (Auto-Pick)</option>
-      </select>
-    </div>
-    <div class="chk"><label for="cChime">Car Chime Reactions</label><input type="checkbox" id="cChime" onchange="patchConfig({chimeEnabled:this.checked}, 'Car Chime '+(this.checked?'On':'Off'))"></div>
-    <div class="field">
-      <div class="field-head"><span>Car Chime Pitch</span><b id="lblChimeHz">Auto (Any Car)</b></div>
-      <div class="btn-grid">
-        <button id="btnLearnChime" onclick="learnChime()">Learn Chime (4s)</button>
-        <button onclick="resetChimeAuto()">Reset Auto</button>
+  <details class="acc" open>
+    <summary><span>Audio &amp; Reactions</span></summary>
+    <div class="acc-body" style="padding-top:6px">
+      <div class="sw-row">
+        <label for="cDance">Music Dance Mode</label>
+        <label class="sw"><input type="checkbox" id="cDance" onchange="patchConfig({danceEnabled:this.checked}, 'Music Dance '+(this.checked?'On':'Off'))"><span class="sw-sl"></span></label>
       </div>
-      <div class="hint">Auto detects any 750–3500 Hz repeating car chime. Tap Learn while your door/dash chime is ringing to lock onto your car's pitch.</div>
+      <div class="field" style="margin-top:6px">
+        <div class="field-head"><span>Dance Style</span></div>
+        <div class="seg">
+          <button type="button" id="segCfgDance0" class="active" onclick="setDanceStyle(0)">EQ</button>
+          <button type="button" id="segCfgDance1" onclick="setDanceStyle(1)">Groove</button>
+          <button type="button" id="segCfgDance2" onclick="setDanceStyle(2)">Rave</button>
+          <button type="button" id="segCfgDance3" onclick="setDanceStyle(3)">Random</button>
+        </div>
+      </div>
+      <div class="sw-row">
+        <label for="cChime">Car Chime Reactions</label>
+        <label class="sw"><input type="checkbox" id="cChime" onchange="patchConfig({chimeEnabled:this.checked}, 'Car Chime '+(this.checked?'On':'Off'))"><span class="sw-sl"></span></label>
+      </div>
+      <div class="field" style="margin-top:6px">
+        <div class="field-head"><span>Car Chime Pitch</span><b id="lblChimeHz">Auto (Any Car)</b></div>
+        <div class="btn-grid">
+          <button type="button" class="sm" id="btnLearnChime" onclick="learnChime()">Learn Chime (4s)</button>
+          <button type="button" class="sm" onclick="resetChimeAuto()">Reset Auto</button>
+        </div>
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Mic Sensitivity</span><b id="lblMic">1.0</b></div>
+        <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1);queuePatch({micSensitivity:Number(this.value)})">
+      </div>
+      <div class="sw-row">
+        <label for="cBuz">Buzzer Sound Effects</label>
+        <label class="sw"><input type="checkbox" id="cBuz" onchange="patchConfig({buzzerEnabled:this.checked}, 'Buzzer '+(this.checked?'On':'Off'))"><span class="sw-sl"></span></label>
+      </div>
     </div>
-    <div class="field">
-      <div class="field-head"><span>Mic Sensitivity</span><b id="lblMic">1.0</b></div>
-      <input type="range" id="cMicSens" min="0.2" max="3.0" step="0.1" value="1.0" oninput="lblMic.textContent=Number(this.value).toFixed(1);queuePatch({micSensitivity:Number(this.value)})">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Speed Unit</span></div>
-      <select id="cUnit" onchange="patchConfig({speedUnit:Number(this.value)}, this.options[this.selectedIndex].text)">
-        <option value="0">MPH</option>
-        <option value="1">KM/H</option>
-      </select>
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Highway Threshold (KM/H)</span><b id="lblHwy">96.5</b></div>
-      <input type="range" id="cHwy" min="30" max="250" step="0.5" value="96.5" oninput="lblHwy.textContent=Number(this.value).toFixed(1);queuePatch({highwayThresholdKmh:Number(this.value)})">
-    </div>
-    <div class="chk"><label for="cBuz">Buzzer Sound Effects</label><input type="checkbox" id="cBuz" onchange="patchConfig({buzzerEnabled:this.checked}, 'Buzzer '+(this.checked?'On':'Off'))"></div>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>Dottie's Own Wi-Fi (AP)</h2>
-    <div class="hint" style="margin-top:0;margin-bottom:10px">The <b>"Dottie"</b> Wi-Fi network your phone connects to directly at <code>192.168.4.1</code>. Works offline in your car with no internet.</div>
-    <div class="chk"><label for="cApOpen">Keep Dottie Wi-Fi Open (No Password)</label><input type="checkbox" id="cApOpen" onchange="onApOpenToggle(this)"></div>
-    <div class="field">
-      <div class="field-head"><span>Dottie Wi-Fi Password (8–63 ASCII chars)</span></div>
-      <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep current" oninput="dirtyWifi=true;if(this.value.length>0)cApOpen.checked=false">
+  <details class="acc">
+    <summary><span>IMU &amp; Calibration</span></summary>
+    <div class="acc-body" style="padding-top:10px">
+      <button type="button" class="primary" style="width:100%;margin-bottom:10px" onclick="calibrateImu()">Zero / Calibrate IMU Now</button>
+      <div class="field">
+        <div class="field-head"><span>Brake Threshold (G)</span><b id="lblBrk">0.45</b></div>
+        <input type="range" id="cBrk" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblBrk.textContent=Number(this.value).toFixed(2);queuePatch({brakeThresholdG:Number(this.value)})">
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Accel Threshold (G)</span><b id="lblAcc">0.40</b></div>
+        <input type="range" id="cAcc" min="0.15" max="2.50" step="0.05" value="0.40" oninput="lblAcc.textContent=Number(this.value).toFixed(2);queuePatch({accelThresholdG:Number(this.value)})">
+      </div>
+      <div class="field">
+        <div class="field-head"><span>Corner Threshold (G)</span><b id="lblCrn">0.45</b></div>
+        <input type="range" id="cCrn" min="0.15" max="2.50" step="0.05" value="0.45" oninput="lblCrn.textContent=Number(this.value).toFixed(2);queuePatch({cornerThresholdG:Number(this.value)})">
+      </div>
+      <div class="sw-row">
+        <label for="cFlipLon">Flip Longitudinal Axis</label>
+        <label class="sw"><input type="checkbox" id="cFlipLon" onchange="patchConfig({flipLon:this.checked}, 'Flip Lon '+(this.checked?'On':'Off'))"><span class="sw-sl"></span></label>
+      </div>
+      <div class="sw-row">
+        <label for="cFlipLat">Flip Lateral Axis</label>
+        <label class="sw"><input type="checkbox" id="cFlipLat" onchange="patchConfig({flipLat:this.checked}, 'Flip Lat '+(this.checked?'On':'Off'))"><span class="sw-sl"></span></label>
+      </div>
     </div>
-    <div class="hint">Set an 8+ character password before leaving Dottie permanently in your car. Changing this reboots Dottie.</div>
-  </div>
+  </details>
 
-  <div class="card">
-    <h2>Internet Wi-Fi (Optional — Downloads &amp; OTA)</h2>
-    <div class="hint" style="margin-top:0;margin-bottom:10px">Optional. Enter your <b>home 2.4 GHz Wi-Fi</b> or <b>phone Personal Hotspot</b> so Dottie can download GitHub Face Packs and OTA firmware updates. Leave blank to use Dottie offline.</div>
-    <div class="field">
-      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Name (SSID)</span></div>
-      <input type="text" id="cStaSsid" maxlength="32" placeholder="e.g. MyHomeWiFi or Phone Hotspot (2.4 GHz)" oninput="dirtyWifi=true">
-    </div>
-    <div class="field">
-      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Password</span><b id="lblStaPassState" style="color:var(--muted)"></b></div>
-      <input type="password" id="cStaPass" maxlength="64" placeholder="Password for the Wi-Fi above (blank = unchanged)" oninput="dirtyWifi=true">
-    </div>
-    <div class="hint">Must be <b>2.4 GHz</b> (ESP32 cannot join 5 GHz-only networks; on iPhone enable "Maximize Compatibility" in Personal Hotspot). Dottie's own "Dottie" Wi-Fi stays active at the same time — check the Live tab for its IP after saving.</div>
-    <button id="btnStaReconnect" style="width:100%;margin-top:8px" onclick="reconnectSta()">Reconnect Internet Wi-Fi</button>
-    <div class="field" style="margin-top:10px">
-      <div class="field-head"><span>OTA Manifest URL</span></div>
-      <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://github.com/ETPN/Dottie/..." oninput="dirtyWifi=true">
-    </div>
-    <div class="hint">Leave default to check official ETPN/Dottie GitHub Releases.</div>
-  </div>
+  <details class="acc" id="secWifi">
+    <summary><span>Wi-Fi &amp; Network</span><span class="sum-right"><span class="badge" id="wifiSumBadge">AP Only</span></span></summary>
+    <div class="acc-body">
+      <div class="sub-box">
+        <div class="sub-title"><span>Internet Wi-Fi (Home / Hotspot)</span></div>
+        <div class="hint" style="margin:0 0 8px">Optional 2.4 GHz Wi-Fi for GitHub Face Packs &amp; OTA updates. Dottie's own AP stays active.</div>
+        <div class="field">
+          <div class="field-head"><span>Network Name (SSID)</span></div>
+          <input type="text" id="cStaSsid" maxlength="32" placeholder="e.g. MyHomeWiFi or Phone Hotspot" oninput="dirtyWifi=true">
+        </div>
+        <div class="field">
+          <div class="field-head"><span>Password</span><b id="lblStaPassState" style="color:var(--muted)"></b></div>
+          <input type="password" id="cStaPass" maxlength="64" placeholder="Blank = keep saved / open" oninput="dirtyWifi=true">
+        </div>
+        <div class="btn-grid" style="margin-top:8px">
+          <button type="button" class="primary" onclick="saveStaWifi()">Save &amp; Connect</button>
+          <button type="button" id="btnStaReconnect" onclick="reconnectSta()">Reconnect</button>
+        </div>
+      </div>
 
-  <button class="primary" style="width:100%;padding:13px" onclick="saveConfig()">Save Wi-Fi &amp; Security</button>
+      <div class="sub-box">
+        <div class="sub-title"><span>Dottie's Own Wi-Fi (AP Security)</span></div>
+        <div class="hint" style="margin:0 0 6px">Direct phone connection at <code>192.168.4.1</code>. Changing this reboots Dottie.</div>
+        <div class="sw-row">
+          <label for="cApOpen">Keep Dottie Wi-Fi Open (No Password)</label>
+          <label class="sw"><input type="checkbox" id="cApOpen" onchange="onApOpenToggle(this)"><span class="sw-sl"></span></label>
+        </div>
+        <div class="field" style="margin-top:6px">
+          <div class="field-head"><span>Hotspot Password (8&ndash;63 ASCII chars)</span></div>
+          <input type="password" id="cApPass" maxlength="63" placeholder="Leave blank to keep current" oninput="dirtyWifi=true;if(this.value.length>0)cApOpen.checked=false">
+        </div>
+        <button type="button" style="width:100%" onclick="saveApSecurity()">Save Hotspot Security</button>
+      </div>
+    </div>
+  </details>
+
+  <details class="acc" id="secOta">
+    <summary><span>Firmware Update (OTA)</span><span class="sum-right"><span class="badge on" id="otaCurVer">--</span></span></summary>
+    <div class="acc-body">
+      <div class="sub-box">
+        <div class="sub-title"><span>GitHub Releases (ETPN/Dottie)</span></div>
+        <button type="button" id="btnCheckOta" class="primary" style="width:100%" onclick="checkOta()">Check GitHub Updates</button>
+        <div class="hint" id="otaCheckMsg" style="margin-top:8px">Checks latest release using Internet Wi-Fi.</div>
+        <div id="otaWifiHint" class="row" style="display:none;margin-top:6px">
+          <span class="hint" style="margin:0">Internet Wi-Fi not connected.</span>
+          <button type="button" class="sm" onclick="openSettingsSection('secWifi')">Wi-Fi Setup &rarr;</button>
+        </div>
+        <div class="prog-bg" id="ghOtaProgWrap" style="display:none"><div class="prog-fill flashing" id="ghOtaProg"></div></div>
+        <button type="button" id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
+      </div>
+
+      <div class="sub-box">
+        <div class="sub-title"><span>Local Firmware Upload (.bin)</span></div>
+        <div class="field">
+          <input type="file" id="otaFile" accept=".bin,application/octet-stream" style="width:100%;color:var(--muted)">
+        </div>
+        <div class="prog-bg"><div class="prog-fill" id="otaProg"></div></div>
+        <div class="row">
+          <span class="sub" id="otaStatus">Select firmware.bin</span>
+          <button type="button" id="btnOtaUpload" class="primary sm" onclick="uploadOta()">Upload</button>
+        </div>
+      </div>
+
+      <div class="sub-box">
+        <div class="sub-title"><span>OTA Manifest URL</span></div>
+        <div class="row">
+          <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://github.com/ETPN/Dottie/..." oninput="dirtyOta=true" style="flex:1">
+          <button type="button" class="sm" onclick="saveOtaUrl()">Save</button>
+        </div>
+      </div>
+    </div>
+  </details>
 </div>
 
 <div id="toast"></div>
@@ -429,25 +563,13 @@ let curCfg = {};
 let lastStatus = {};
 let spdTimer = null;
 let dirtyWifi = false;
+let dirtyOta = false;
 let cfgLoaded = false;
 let uploading = false;
 let netBusy = false;
 
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function onApOpenToggle(chk) {
-  if (chk.checked) {
-    cApPass.value = '';
-    dirtyWifi = true;
-    return;
-  }
-  dirtyWifi = true;
-  if (!curCfg.apHasPass && cApPass.value.length < 8) {
-    toast('Enter an 8–63 character AP password below');
-    cApPass.focus();
-  }
 }
 
 function toast(msg) {
@@ -459,11 +581,20 @@ function toast(msg) {
 }
 
 function showTab(id, el) {
-  if (id !== 'gifs') cancelProxyQ();
+  if (id !== 'faces') cancelProxyQ();
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  el.classList.add('active');
+  if (el) el.classList.add('active');
+}
+
+function openSettingsSection(secId) {
+  showTab('cfg', document.getElementById('tabCfg'));
+  const sec = document.getElementById(secId);
+  if (sec) {
+    sec.open = true;
+    setTimeout(() => sec.scrollIntoView({behavior: 'smooth', block: 'start'}), 60);
+  }
 }
 
 function setHwPill(id, text, cls) {
@@ -471,6 +602,61 @@ function setHwPill(id, text, cls) {
   if (!el) return;
   el.textContent = text;
   el.className = 'badge' + (cls ? (' ' + cls) : '');
+}
+
+function setSegActive(ids, activeIdx) {
+  ids.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', i === activeIdx);
+  });
+}
+
+function syncFaceUi(fs) {
+  const map = [1, 2, 3, 0]; // faceStyle 0->idx1, 1->idx2, 2->idx3, 3->idx0
+  const idx = map[Number(fs)] ?? 0;
+  setSegActive(['segFace3', 'segFace0', 'segFace1', 'segFace2'], idx);
+  setSegActive(['segFace2_3', 'segFace2_0', 'segFace2_1', 'segFace2_2'], idx);
+  const packBar = document.getElementById('dashPackBar');
+  if (packBar) packBar.style.display = (Number(fs) === 2) ? 'flex' : 'none';
+}
+
+function syncThemeUi(th) {
+  const t = Number(th ?? 0);
+  for (let i = 0; i < 6; i++) {
+    const el = document.getElementById('thm' + i);
+    if (el) el.classList.toggle('active', i === t);
+  }
+  const customRow = document.getElementById('customColorRow');
+  if (customRow) customRow.style.display = (t === 5) ? 'block' : 'none';
+}
+
+function syncUnitUi(u) {
+  const isKmh = (Number(u) === 1) ? 1 : 0;
+  setSegActive(['segUnit0', 'segUnit1'], isKmh);
+  setSegActive(['segCfgUnit0', 'segCfgUnit1'], isKmh);
+  syncSimSpeedUnit();
+  const hwyEl = document.getElementById('cHwy');
+  if (hwyEl) updateHwyLabel(hwyEl.value);
+}
+
+function updateHwyLabel(kmhVal) {
+  const kmh = Number(kmhVal || 96.5);
+  const lbl = document.getElementById('lblHwy');
+  if (!lbl) return;
+  if (Number(curCfg.speedUnit) === 1) {
+    lbl.textContent = kmh.toFixed(0) + ' KM/H';
+  } else {
+    lbl.textContent = Math.round(kmh * 0.621371) + ' MPH';
+  }
+}
+
+function syncDanceButtons(val) {
+  const ds = Number(val ?? 0);
+  const names = ['Dance 1 (EQ)', 'Dance 2 (Groove)', 'Dance 3 (Rave)', 'Random'];
+  setSegActive(['btnD0', 'btnD1', 'btnD2', 'btnD3'], ds);
+  setSegActive(['segCfgDance0', 'segCfgDance1', 'segCfgDance2', 'segCfgDance3'], ds);
+  const lbl = document.getElementById('lblDanceSel');
+  if (lbl) lbl.textContent = names[ds] || 'Dance 1 (EQ)';
 }
 
 let polling = false;
@@ -486,30 +672,38 @@ async function pollStatus() {
     lastStatus = s;
     curCfg.mode = s.mode;
     curCfg.faceStyle = s.faceStyle;
+    curCfg.speedoShowFace = (s.speedoShowFace !== false);
     curCfg.danceStyle = s.danceStyle ?? curCfg.danceStyle ?? 0;
     curCfg.manualNight = !!s.manualNight;
     curCfg.dimMode = s.dimMode;
-    syncDanceButtons(curCfg.danceStyle);
+
     document.getElementById('hdrMood').textContent = s.stateName + ' • ' + s.moodName;
     document.getElementById('hdrState').textContent = (s.screenOff ? 'SLEEP' : (s.isNight ? 'NIGHT' : 'DAY')) + ' • ' + s.fps + ' FPS';
 
-    const btnMode = document.getElementById('btnMode');
-    btnMode.textContent = 'Mode: ' + (s.mode === 1 ? 'Speedometer' : 'Companion');
-    btnMode.classList.toggle('active-btn', s.mode === 1);
+    const simChip = document.getElementById('hdrSimChip');
+    if (simChip) simChip.style.display = s.simActive ? 'inline-block' : 'none';
 
-    const btnNight = document.getElementById('btnNight');
-    btnNight.textContent = 'Theme: ' + (s.isNight ? 'Night' : 'Day');
-    btnNight.classList.toggle('active-btn', !!s.isNight);
+    setSegActive(['segMode0', 'segMode1'], s.mode === 1 ? 1 : 0);
+    setSegActive(['segDay', 'segNight'], s.isNight ? 1 : 0);
+    const autoGps = document.getElementById('lblAutoGps');
+    if (autoGps) autoGps.style.display = (s.dimMode === 1) ? 'inline' : 'none';
 
-    const btnFace = document.getElementById('btnFace');
-    const faceNames = ['Classic', 'Anime', 'Custom GIF', 'Buddy'];
-    const fs = Number(s.faceStyle ?? 3);
-    btnFace.textContent = 'Face: ' + (faceNames[fs] || 'Buddy');
-    btnFace.classList.toggle('active-btn', fs > 0);
+    syncFaceUi(s.faceStyle ?? 3);
+    const dashPack = document.getElementById('lblDashPack');
+    if (dashPack) dashPack.textContent = s.gifPack || 'Local (/gifs)';
+
+    const speedoRow = document.getElementById('dashSpeedoRow');
+    if (speedoRow) speedoRow.style.display = (s.mode === 1) ? 'block' : 'none';
+    const showFace = (s.speedoShowFace !== false);
+    const dSf = document.getElementById('dSpeedoFace');
+    if (dSf) dSf.checked = showFace;
+    const cSf = document.getElementById('cSpeedoFace');
+    if (cSf) cSf.checked = showFace;
+
+    syncDanceButtons(curCfg.danceStyle);
 
     document.getElementById('valLon').textContent = Number(s.lonG || 0).toFixed(2) + ' G';
     document.getElementById('barLon').style.width = Math.min(100, Math.abs(Number(s.lonG || 0)) / 1.5 * 100) + '%';
-
     document.getElementById('valLat').textContent = Number(s.latG || 0).toFixed(2) + ' G';
     document.getElementById('barLat').style.width = Math.min(100, Math.abs(Number(s.latG || 0)) / 1.5 * 100) + '%';
 
@@ -533,9 +727,8 @@ async function pollStatus() {
     }
     setHwPill('hwMic', micTxt, s.micPresent ? 'on' : '');
     const micHint = document.getElementById('hwMicHint');
-    if (micHint) {
-      micHint.style.display = (!s.micPresent && s.boardTarget === 'esp32dev') ? 'block' : 'none';
-    }
+    if (micHint) micHint.style.display = (!s.micPresent && s.boardTarget === 'esp32dev') ? 'block' : 'none';
+
     let gpsTxt = 'Not Detected';
     let gpsCls = '';
     if (s.gpsFix) {
@@ -548,15 +741,24 @@ async function pollStatus() {
     setHwPill('hwGps', gpsTxt, gpsCls);
     setHwPill('hwStorage', s.sdPresent ? 'SD Card' : (s.gifStorage || 'LittleFS'), s.sdPresent ? 'on' : '');
     setHwPill('hwSim', s.simActive ? 'Active' : 'Off', s.simActive ? 'warn' : '');
+    const clrInline = document.getElementById('btnSimClearInline');
+    if (clrInline) clrInline.style.display = s.simActive ? 'inline-block' : 'none';
 
-    document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
-    document.getElementById('staInfo').textContent = s.staConnected
+    document.getElementById('sysInfo').textContent = s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB free';
+    const staTxt = s.staConnected
       ? ('Connected (' + s.staIp + ')')
-      : (s.staConfigured ? ('Connecting to ' + (s.staSsid || 'Wi-Fi') + '...') : 'Not configured (AP only)');
+      : (s.staConfigured ? ('Connecting to ' + (s.staSsid || 'Wi-Fi') + '...') : 'AP only (offline)');
+    document.getElementById('staInfo').textContent = staTxt;
+    setHwPill('wifiSumBadge', s.staConnected ? s.staIp : (s.staConfigured ? 'Connecting' : 'AP Only'), s.staConnected ? 'on' : (s.staConfigured ? 'warn' : ''));
+
+    const ghPackHint = document.getElementById('ghPackWifiHint');
+    if (ghPackHint) ghPackHint.style.display = s.staConfigured ? 'none' : 'flex';
+    const otaHint = document.getElementById('otaWifiHint');
+    if (otaHint) otaHint.style.display = s.staConnected ? 'none' : 'flex';
+
     const otaCur = document.getElementById('otaCurVer');
-    if (otaCur && s.fwVersion) {
-      otaCur.textContent = 'v' + s.fwVersion + ' (' + (s.boardTarget || s.board || '') + ')';
-    }
+    if (otaCur && s.fwVersion) otaCur.textContent = 'v' + s.fwVersion;
+
     const btnLearn = document.getElementById('btnLearnChime');
     if (btnLearn) {
       btnLearn.textContent = s.chimeLearning ? 'Listening...' : 'Learn Chime (4s)';
@@ -573,14 +775,16 @@ async function loadConfig() {
     if (!r.ok) return false;
     curCfg = await r.json();
     cfgLoaded = true;
-    document.getElementById('cFace').value = curCfg.faceStyle ?? 3;
-    cTheme.value = curCfg.theme;
+
+    syncFaceUi(curCfg.faceStyle ?? 3);
+    syncThemeUi(curCfg.theme ?? 0);
     cCustomAcc.value = curCfg.customAccent || '#00e5ff';
     cCustomEye.value = curCfg.customEye || '#ffffff';
     cDimMode.value = curCfg.dimMode;
     cDayBri.value = curCfg.dayBrightness; lblDayBri.textContent = curCfg.dayBrightness;
     cNightBri.value = curCfg.nightBrightness; lblNightBri.textContent = curCfg.nightBrightness;
-    cRot.value = curCfg.rotation;
+    setSegActive(['segRot0', 'segRot1', 'segRot2', 'segRot3'], Number(curCfg.rotation || 0));
+
     const autoOffEl = document.getElementById('cAutoOff');
     const autoVal = String(curCfg.autoOffMinutes ?? 5);
     if (!Array.from(autoOffEl.options).some(o => o.value === autoVal)) {
@@ -590,26 +794,33 @@ async function loadConfig() {
       autoOffEl.appendChild(opt);
     }
     autoOffEl.value = autoVal;
+
     cBrk.value = curCfg.brakeThresholdG; lblBrk.textContent = Number(curCfg.brakeThresholdG).toFixed(2);
     cAcc.value = curCfg.accelThresholdG; lblAcc.textContent = Number(curCfg.accelThresholdG).toFixed(2);
     cCrn.value = curCfg.cornerThresholdG; lblCrn.textContent = Number(curCfg.cornerThresholdG).toFixed(2);
     cFlipLon.checked = !!curCfg.flipLon;
     cFlipLat.checked = !!curCfg.flipLat;
     cDance.checked = !!curCfg.danceEnabled;
-    cDanceStyle.value = curCfg.danceStyle ?? 0;
-    syncDanceButtons(cDanceStyle.value);
+    syncDanceButtons(curCfg.danceStyle ?? 0);
     cChime.checked = (curCfg.chimeEnabled !== false);
     const chz = Number(curCfg.chimeFreqHz || 0);
     lblChimeHz.textContent = chz > 0 ? (chz + ' Hz') : 'Auto (Any Car)';
     cMicSens.value = curCfg.micSensitivity; lblMic.textContent = Number(curCfg.micSensitivity).toFixed(1);
-    cUnit.value = curCfg.speedUnit;
-    cHwy.value = curCfg.highwayThresholdKmh; lblHwy.textContent = Number(curCfg.highwayThresholdKmh).toFixed(1);
+
+    const showFace = (curCfg.speedoShowFace !== false);
+    document.getElementById('cSpeedoFace').checked = showFace;
+    document.getElementById('dSpeedoFace').checked = showFace;
+    cHwy.value = curCfg.highwayThresholdKmh;
+    syncUnitUi(curCfg.speedUnit);
     cBuz.checked = !!curCfg.buzzerEnabled;
+
     if (!dirtyWifi) {
       cApOpen.checked = !curCfg.apHasPass;
       cApPass.value = '';
       cStaSsid.value = curCfg.staSsid || '';
       cStaPass.value = '';
+    }
+    if (!dirtyOta) {
       cOtaUrl.value = curCfg.otaCheckUrl || '';
     }
     const passLbl = document.getElementById('lblStaPassState');
@@ -617,18 +828,15 @@ async function loadConfig() {
       passLbl.textContent = curCfg.staHasPass ? 'Saved' : '';
       passLbl.style.color = curCfg.staHasPass ? 'var(--ok)' : 'var(--muted)';
     }
-    cStaPass.placeholder = curCfg.staHasPass ? 'Saved password (leave blank to keep)' : 'Password for the Wi-Fi above (blank if open)';
-    syncSimSpeedUnit();
+    cStaPass.placeholder = curCfg.staHasPass ? 'Saved password (blank to keep)' : 'Password (blank if open)';
     return true;
   } catch (e) { return false; }
 }
 
 function syncSimSpeedUnit() {
-  const isKmh = (curCfg.speedUnit === 1);
+  const isKmh = (Number(curCfg.speedUnit) === 1);
   simSpd.max = isKmh ? 200 : 120;
-  if (Number(simSpd.value) > Number(simSpd.max)) {
-    simSpd.value = simSpd.max;
-  }
+  if (Number(simSpd.value) > Number(simSpd.max)) simSpd.value = simSpd.max;
   simSpdLbl.textContent = simSpd.value + (isKmh ? ' KM/H' : ' MPH');
 }
 
@@ -671,58 +879,69 @@ function queuePatch(obj, msg) {
   }, 180);
 }
 
-function toggleMode() {
-  const cur = (lastStatus.mode !== undefined) ? lastStatus.mode : (curCfg.mode || 0);
-  const next = (cur === 1) ? 0 : 1;
-  patchConfig({mode: next}, next === 1 ? 'Speedometer Mode' : 'Companion Mode');
+function setMode(m) {
+  patchConfig({mode: m}, m === 1 ? 'Speedometer Mode' : 'Companion Mode');
 }
 
-function toggleNight() {
-  const curNight = (lastStatus.isNight !== undefined) ? !!lastStatus.isNight : !!curCfg.manualNight;
-  const next = !curNight;
-  patchConfig({manualNight: next, dimMode: 0}, next ? 'Night Theme' : 'Day Theme');
+function setNight(n) {
+  patchConfig({manualNight: !!n, dimMode: 0}, n ? 'Night Theme' : 'Day Theme');
 }
 
-function toggleFace() {
-  const order = [3, 0, 1, 2];
-  const cur = Number(lastStatus.faceStyle ?? curCfg.faceStyle ?? 3);
-  const idx = order.indexOf(cur);
-  const next = order[(idx >= 0 ? idx + 1 : 0) % order.length];
+function setFace(f) {
   const names = ['Classic Face', 'Anime Face', 'Custom GIF Face', 'Buddy Face'];
-  patchConfig({faceStyle: next}, names[next]);
+  patchConfig({faceStyle: f}, names[f] || 'Face updated');
 }
 
-function saveConfig() {
-  if (!cfgLoaded) {
-    toast('Still loading settings — try again');
-    loadConfig();
+function setTheme(t) {
+  const names = ['Cyber Cyan', 'JDM Red', 'Sakura Pink', 'Matrix Green', 'Amber', 'Custom Colors'];
+  syncThemeUi(t);
+  patchConfig({theme: t}, names[t] || 'Theme updated');
+}
+
+function setRot(rot) {
+  patchConfig({rotation: rot}, 'Rotation ' + (rot * 90) + '°');
+}
+
+function setUnit(u) {
+  curCfg.speedUnit = u;
+  syncUnitUi(u);
+  patchConfig({speedUnit: u}, u === 1 ? 'Unit: KM/H' : 'Unit: MPH');
+}
+
+function setSpeedoFace(on) {
+  patchConfig({speedoShowFace: !!on}, on ? 'Speedo Face / GIF On' : 'Speedometer Only');
+}
+
+function setDanceStyle(ds) {
+  curCfg.danceStyle = ds;
+  syncDanceButtons(ds);
+  patchConfig({danceStyle: ds}, 'Dance Style updated');
+}
+
+function onApOpenToggle(chk) {
+  dirtyWifi = true;
+  if (chk.checked) {
+    cApPass.value = '';
     return;
   }
-  const payload = {
-    faceStyle: Number(document.getElementById('cFace').value),
-    theme: Number(cTheme.value),
-    customAccent: cCustomAcc.value,
-    customEye: cCustomEye.value,
-    dimMode: Number(cDimMode.value),
-    dayBrightness: Number(cDayBri.value),
-    nightBrightness: Number(cNightBri.value),
-    rotation: Number(cRot.value),
-    autoOffMinutes: Number(document.getElementById('cAutoOff').value),
-    brakeThresholdG: Number(cBrk.value),
-    accelThresholdG: Number(cAcc.value),
-    cornerThresholdG: Number(cCrn.value),
-    flipLon: cFlipLon.checked,
-    flipLat: cFlipLat.checked,
-    danceEnabled: cDance.checked,
-    danceStyle: Number(cDanceStyle.value),
-    chimeEnabled: cChime.checked,
-    micSensitivity: Number(cMicSens.value),
-    speedUnit: Number(cUnit.value),
-    highwayThresholdKmh: Number(cHwy.value),
-    buzzerEnabled: cBuz.checked,
-    staSsid: cStaSsid.value.trim(),
-    otaCheckUrl: cOtaUrl.value.trim()
-  };
+  if (!curCfg.apHasPass && cApPass.value.length < 8) {
+    toast('Enter an 8–63 character AP password below');
+    cApPass.focus();
+  }
+}
+
+function saveStaWifi() {
+  if (!cfgLoaded) { toast('Still loading settings...'); return; }
+  const ssid = cStaSsid.value.trim();
+  const payload = {staSsid: ssid};
+  if (ssid && cStaPass.value.length > 0) payload.staPass = cStaPass.value;
+  dirtyWifi = false;
+  patchConfig(payload, ssid ? 'Wi-Fi saved — connecting...' : 'Internet Wi-Fi cleared');
+}
+
+function saveApSecurity() {
+  if (!cfgLoaded) { toast('Still loading settings...'); return; }
+  const payload = {};
   if (cApOpen.checked) {
     payload.apPass = '';
   } else if (cApPass.value.length > 0) {
@@ -735,10 +954,17 @@ function saveConfig() {
   } else if (!curCfg.apHasPass) {
     toast('Enter an 8–63 char AP password or keep Wi-Fi Open');
     return;
+  } else {
+    toast('No hotspot password change');
+    return;
   }
-  if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
   dirtyWifi = false;
-  patchConfig(payload, payload.staSsid ? 'Wi-Fi saved — connecting...' : 'Wi-Fi & security saved');
+  patchConfig(payload, 'Hotspot security saved');
+}
+
+function saveOtaUrl() {
+  dirtyOta = false;
+  patchConfig({otaCheckUrl: cOtaUrl.value.trim()}, 'OTA Manifest URL saved');
 }
 
 async function reconnectSta() {
@@ -776,20 +1002,8 @@ async function learnChime() {
   }
 }
 
-function syncDanceButtons(val) {
-  const ds = Number(val ?? 0);
-  const names = ['Dance 1 (EQ)', 'Dance 2 (Groove)', 'Dance 3 (Rave)', 'Random'];
-  for (let i = 0; i < 4; i++) {
-    const b = document.getElementById('btnD' + i);
-    if (b) b.classList.toggle('active-btn', ds === i);
-  }
-  const lbl = document.getElementById('lblDanceSel');
-  if (lbl) lbl.textContent = names[ds] || 'Dance 1 (EQ)';
-}
-
 function pickDance(ds) {
   curCfg.danceStyle = ds;
-  cDanceStyle.value = ds;
   syncDanceButtons(ds);
   sim('dance', {danceStyle: ds});
 }
@@ -806,22 +1020,26 @@ async function sim(action, extra) {
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)
     });
-    if (!r.ok) {
-      toast('Sim command failed');
-      return;
-    }
+    if (!r.ok) { toast('Sim command failed'); return; }
     if (action === 'clear') {
       simSpd.value = 0;
       syncSimSpeedUnit();
     }
-    toast('Sim: ' + action);
+    toast(action === 'clear' ? 'Simulator cleared' : ('Sim: ' + action));
   } catch (e) {
     toast('Sim network error');
   }
 }
 
+function setSimPreset(mphVal) {
+  const isKmh = (Number(curCfg.speedUnit) === 1);
+  const v = isKmh ? Math.round(mphVal * 1.60934) : mphVal;
+  simSpd.value = v;
+  onSimSpeed(v);
+}
+
 function onSimSpeed(val) {
-  const isKmh = (curCfg.speedUnit === 1);
+  const isKmh = (Number(curCfg.speedUnit) === 1);
   simSpdLbl.textContent = val + (isKmh ? ' KM/H' : ' MPH');
   clearTimeout(spdTimer);
   spdTimer = setTimeout(() => sim('speed', isKmh ? {speedKmh: Number(val)} : {speedMph: Number(val)}), 120);
@@ -848,15 +1066,15 @@ function uploadOta() {
       prog.style.width = pct + '%';
       if (pct >= 100) {
         prog.classList.add('flashing');
-        st.textContent = 'Flashing & verifying firmware... Do not unplug!';
+        st.textContent = 'Flashing & verifying... Do not unplug!';
       } else {
-        st.textContent = 'Uploading & flashing ' + pct + '%';
+        st.textContent = 'Uploading ' + pct + '%';
       }
     }
   };
   xhr.upload.onload = () => {
     prog.classList.add('flashing');
-    st.textContent = 'Flashing & verifying firmware... Do not unplug!';
+    st.textContent = 'Flashing & verifying... Do not unplug!';
   };
   xhr.onload = () => {
     uploading = false;
@@ -978,7 +1196,7 @@ async function loadGifs() {
     const r = await fetch('/api/gifs');
     if (!r.ok) return;
     const g = await r.json();
-    document.getElementById('gifHdr').textContent = 'Custom Anime GIFs (' + (g.storage || 'LittleFS') + ')';
+    document.getElementById('gifHdr').textContent = 'Installed Face Packs (' + (g.storage || 'LittleFS') + ')';
     const used = Number(g.usedBytes || 0);
     const tot = Math.max(1, Number(g.totalBytes || 1));
     document.getElementById('gifSpace').textContent = fmtBytes(used) + ' / ' + fmtBytes(tot);
@@ -996,7 +1214,7 @@ async function loadGifs() {
     list.innerHTML = (g.slots || []).map(s => {
       const info = s.exists ? (Math.round(s.size / 1024) + ' KB') : 'Empty (fallback)';
       const safeName = escHtml(s.name);
-      const delBtn = (s.exists && !ap) ? `<button class="danger" style="padding:5px 10px;font-size:.75rem" onclick="deleteGif('${safeName}')">Delete</button>` : '';
+      const delBtn = (s.exists && !ap) ? `<button type="button" class="danger sm" onclick="deleteGif('${safeName}')">Delete</button>` : '';
       return `<div class="row"><span><b>${safeName}</b> <span class="sub">(${info})</span></span>${delBtn}</div>`;
     }).join('');
   } catch (e) {}
@@ -1123,10 +1341,10 @@ function togglePackPreview(id) {
     const isUpToDate = !!p.installed && !p.updateAvailable;
     const hasUpdate = !!p.installed && !!p.updateAvailable;
     const prevActBtn = hasUpdate
-      ? `<button class="warn" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update ${escHtml(p.name)}</button>`
+      ? `<button type="button" class="warn" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update ${escHtml(p.name)}</button>`
       : (isUpToDate
-        ? `<button style="width:100%;margin-top:8px;padding:8px" disabled>Installed (Up to Date)</button>`
-        : `<button class="primary" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Download &amp; Install ${escHtml(p.name)}</button>`);
+        ? `<button type="button" style="width:100%;margin-top:8px;padding:8px" disabled>Installed (Up to Date)</button>`
+        : `<button type="button" class="primary" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Download &amp; Install ${escHtml(p.name)}</button>`);
     const note = localOrDirect ? '' : '<div class="hint pk-prev-note" style="margin:0 0 6px">Loading preview via Dottie...</div>';
     box.innerHTML = note + '<div class="pk-grid">' + slots.map(s => {
       const es = escHtml(s);
@@ -1185,10 +1403,10 @@ async function browsePacks() {
         ? '<span class="pk-upd-tag"> (Update available)</span>'
         : (isUpToDate ? '<span class="sub"> (Installed)</span>' : '');
       const actBtn = hasUpdate
-        ? `<button class="warn" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update</button>`
+        ? `<button type="button" class="warn" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update</button>`
         : (isUpToDate
-          ? '<button disabled>Installed</button>'
-          : `<button class="primary" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Get</button>`);
+          ? '<button type="button" disabled>Installed</button>'
+          : `<button type="button" class="primary" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Get</button>`);
       const initial = escHtml((p.name || p.id || '?').trim().charAt(0).toUpperCase());
       let thumbHtml;
       if (p.installed) {
@@ -1204,7 +1422,7 @@ async function browsePacks() {
           ${thumbHtml}
           <div style="flex:1;min-width:0"><b>${ename}</b>${statusTag}<div class="hint" style="margin:2px 0 0">${edesc}</div></div>
           <div class="pk-acts">
-            <button onclick="togglePackPreview('${eid}')">Preview</button>
+            <button type="button" onclick="togglePackPreview('${eid}')">Preview</button>
             ${actBtn}
           </div>
         </div>

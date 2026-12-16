@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 #include "ConfigModel.h"
 #include "GifPlayer.h"
@@ -288,6 +289,170 @@ void test_speedometer_mode_hits_60fps_all_styles() {
     }
 }
 
+void test_speedometer_renders_custom_gif_above_speed_and_falls_back_when_missing() {
+    DottieConfig cfg = makeDefaultConfig();
+    cfg.mode = DisplayMode::Speedometer;
+    cfg.faceStyle = FaceStyle::CustomGif;
+    std::strncpy(cfg.gifPack, "kitsune_yuzu", sizeof(cfg.gifPack) - 1);
+    cfg.gifPack[sizeof(cfg.gifPack) - 1] = '\0';
+
+    PersonalityEngine engine;
+    Renderer renderer;
+    GifPlayer gifPlayer;
+    gifPlayer.setMockFrameDelay(100u);
+
+    DottieCanvas canvas(240, 240);
+    SensorSnapshot snap{};
+    snap.imuPresent = true;
+    snap.gpsPresent = true;
+    snap.gpsFix = true;
+    snap.speedKmh = 40.0f;
+
+    // 1. First frame: full dial + forced mini GIF draw in upper dial (above speed digits)
+    canvas.resetStats();
+    PersonalityOutput p = engine.update(snap, cfg, 1000u);
+    DirtyRect d = renderer.renderFrame(canvas, p, snap, cfg, false, 1000u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_FALSE(d.skipPush);
+    TEST_ASSERT_EQUAL_UINT32(1u, gifPlayer.lastRegionCallCount);
+    TEST_ASSERT_TRUE(gifPlayer.lastForceRedraw);
+    TEST_ASSERT_TRUE(gifPlayer.lastRegionRect.circularMask);
+    TEST_ASSERT_EQUAL_INT16(60, gifPlayer.lastRegionRect.w);
+    TEST_ASSERT_EQUAL_INT16(60, gifPlayer.lastRegionRect.h);
+    TEST_ASSERT_TRUE((gifPlayer.lastRegionRect.y + gifPlayer.lastRegionRect.h) <= 104);
+    TEST_ASSERT_EQUAL_STRING("kitsune_yuzu", gifPlayer.lastPack);
+    TEST_ASSERT_TRUE(canvas.blitRegionRowCount > 0u);
+
+    // 2. Steady frame between GIF delays: skipPush == true (zero SPI)
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1030u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1030u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.skipPush);
+    TEST_ASSERT_FALSE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.blitRegionRowCount);
+
+    // 3. Steady frame when GIF delay elapses: dirty rect is only the 60x60 mini portrait
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1110u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1110u, &gifPlayer);
+    TEST_ASSERT_FALSE(d.skipPush);
+    TEST_ASSERT_FALSE(d.fullScreen);
+    TEST_ASSERT_EQUAL_INT16(gifPlayer.lastRegionRect.x, d.x);
+    TEST_ASSERT_EQUAL_INT16(gifPlayer.lastRegionRect.y, d.y);
+    TEST_ASSERT_EQUAL_INT16(60, d.w);
+    TEST_ASSERT_EQUAL_INT16(60, d.h);
+    TEST_ASSERT_TRUE(canvas.blitRegionRowCount > 0u);
+
+    // 4. Speed change frame: uses fillSpriteExceptRect (preserveMini) with forceRedraw == false
+    canvas.resetStats();
+    snap.speedKmh = 45.0f;
+    p = engine.update(snap, cfg, 1130u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1130u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.fillSpriteCount);
+    TEST_ASSERT_TRUE(canvas.fillRectCount >= 4u);
+    TEST_ASSERT_FALSE(gifPlayer.lastForceRedraw);
+
+    // 5. Day -> Night transition: pal.bg stays 0x0000, so dial redraws while preserving mini GIF
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1150u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, true, 1150u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.fillSpriteCount);
+    TEST_ASSERT_TRUE(canvas.fillRectCount >= 4u);
+    TEST_ASSERT_FALSE(gifPlayer.lastForceRedraw);
+
+    // 6. Fallback when GIF unavailable: draws procedural mini face cleanly
+    gifPlayer.setMockAvailable(false);
+    canvas.resetStats();
+    snap.speedKmh = 50.0f;
+    p = engine.update(snap, cfg, 1270u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, true, 1270u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.blitRegionRowCount);
+    TEST_ASSERT_TRUE((canvas.smoothRectCount + canvas.smoothCircleCount + canvas.fillTriangleCount) > 0u);
+}
+
+void test_speedometer_hide_face_pure_speedo_mode() {
+    DottieConfig cfg = makeDefaultConfig();
+    cfg.mode = DisplayMode::Speedometer;
+    cfg.faceStyle = FaceStyle::CustomGif;
+    std::strncpy(cfg.gifPack, "kitsune_yuzu", sizeof(cfg.gifPack) - 1);
+    cfg.gifPack[sizeof(cfg.gifPack) - 1] = '\0';
+    cfg.speedoShowFace = false;
+
+    PersonalityEngine engine;
+    Renderer renderer;
+    GifPlayer gifPlayer;
+    gifPlayer.setMockFrameDelay(100u);
+
+    DottieCanvas canvas(240, 240);
+    SensorSnapshot snap{};
+    snap.imuPresent = true;
+    snap.gpsPresent = true;
+    snap.gpsFix = true;
+    snap.speedKmh = 65.0f;
+
+    // 1. First frame with speedoShowFace=false: full dial, zero GIF region calls
+    canvas.resetStats();
+    PersonalityOutput p = engine.update(snap, cfg, 1000u);
+    DirtyRect d = renderer.renderFrame(canvas, p, snap, cfg, false, 1000u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, gifPlayer.lastRegionCallCount);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.blitRegionRowCount);
+
+    // 2. Steady frame with unchanged speed/G: skipPush=true, zero draws
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1120u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1120u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.skipPush);
+    TEST_ASSERT_FALSE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.fillRectCount);
+    TEST_ASSERT_EQUAL_UINT32(0u, canvas.smoothRectCount);
+
+    // 3. Toggle speedoShowFace -> true: full redraw and mini GIF renders
+    cfg.speedoShowFace = true;
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1140u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1140u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(1u, gifPlayer.lastRegionCallCount);
+    TEST_ASSERT_TRUE(canvas.blitRegionRowCount > 0u);
+
+    // 4. Toggle speedoShowFace -> false again: clean full fillSprite and no further GIF calls
+    cfg.speedoShowFace = false;
+    canvas.resetStats();
+    p = engine.update(snap, cfg, 1260u);
+    d = renderer.renderFrame(canvas, p, snap, cfg, false, 1260u, &gifPlayer);
+    TEST_ASSERT_TRUE(d.fullScreen);
+    TEST_ASSERT_EQUAL_UINT32(1u, canvas.fillSpriteCount);
+    TEST_ASSERT_EQUAL_UINT32(1u, gifPlayer.lastRegionCallCount);
+
+    // 5. Steady-state FPS with speedoShowFace=false >= 55 FPS on both boards
+    DottieCanvas canvasS3(360, 360);
+    Renderer rendererS3;
+    PersonalityEngine engineS3;
+    for (int i = 0; i < 5; ++i) {
+        const uint32_t t = 2000u + static_cast<uint32_t>(i) * 17u;
+        rendererS3.renderFrame(canvasS3, engineS3.update(snap, cfg, t), snap, cfg, false, t, &gifPlayer);
+    }
+    uint64_t totalDevUs = 0;
+    uint64_t totalS3Us = 0;
+    for (int f = 0; f < 60; ++f) {
+        const uint32_t t = 2100u + static_cast<uint32_t>(f) * 17u;
+        canvas.resetStats();
+        const DirtyRect dDev = renderer.renderFrame(canvas, engine.update(snap, cfg, t), snap, cfg, false, t, &gifPlayer);
+        totalDevUs += std::max<uint32_t>(16667u, estimateCpuUs(canvas, false) + estimateSpiUsEsp32Dev(dDev));
+        canvasS3.resetStats();
+        const DirtyRect dS3 = rendererS3.renderFrame(canvasS3, engineS3.update(snap, cfg, t), snap, cfg, false, t, &gifPlayer);
+        totalS3Us += std::max<uint32_t>(16667u, estimateCpuUs(canvasS3, true) + estimateSpiUsS3(dS3));
+    }
+    const float devFps = (60.0f * 1000000.0f) / static_cast<float>(totalDevUs);
+    const float s3Fps = (60.0f * 1000000.0f) / static_cast<float>(totalS3Us);
+    TEST_ASSERT_TRUE(devFps >= 55.0f);
+    TEST_ASSERT_TRUE(s3Fps >= 55.0f);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -295,5 +460,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_all_procedural_face_styles_hit_60fps);
     RUN_TEST(test_custom_gif_packs_procedural_and_anime_hit_60fps);
     RUN_TEST(test_speedometer_mode_hits_60fps_all_styles);
+    RUN_TEST(test_speedometer_renders_custom_gif_above_speed_and_falls_back_when_missing);
+    RUN_TEST(test_speedometer_hide_face_pure_speedo_mode);
     return UNITY_END();
 }

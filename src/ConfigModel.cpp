@@ -73,6 +73,7 @@ DottieConfig makeDefaultConfig() {
     cfg.chimeFreqHz = 0;
 
     cfg.speedUnit = SpeedUnit::Mph;
+    cfg.speedoShowFace = true;
     cfg.highwayThresholdKmh = 96.5f;
     cfg.buzzerEnabled = true;
 
