@@ -123,6 +123,25 @@ bool isPackInstalled(fs::FS* fs, const char* packId) {
     return fs->exists(dirPath);
 }
 
+bool hasAllStockAnimePacks(fs::FS* fs) {
+    if (fs == nullptr) {
+        return false;
+    }
+    static constexpr const char* kStockPacks[] = {
+        "chibi-dottie", "cyber-mika", "kitsune-yuzu", "neko-sora"
+    };
+    char gifPath[64];
+    for (const char* packId : kStockPacks) {
+        for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
+            GifSlot::formatPackGifPath(packId, GifSlot::slotName(i), gifPath, sizeof(gifPath));
+            if (!fs->exists(gifPath)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
@@ -929,11 +948,17 @@ void WebPortal::handleOtaCheck() {
                 const char* fsMd5 = targetObj["fsMd5"] | "";
                 const size_t fsSize = targetObj["fsSize"] | 0u;
                 const bool validFsUrl = !targetObj.isNull() && fsUrl[0] != '\0' && OtaManifest::isSafeHttpsUrl(fsUrl);
-                doc["fsAvailable"] = validFsUrl;
+                fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
+                const bool stockPacksMissing = !hasAllStockAnimePacks(fs);
+                const bool showFsInstall = validFsUrl && stockPacksMissing;
+                doc["fsAvailable"] = showFsInstall;
+                doc["fsInstalled"] = !stockPacksMissing;
                 if (validFsUrl) {
                     remoteFsUrl_ = fsUrl;
                     remoteFsSize_ = fsSize;
-                    doc["fsSize"] = fsSize;
+                    if (showFsInstall) {
+                        doc["fsSize"] = fsSize;
+                    }
                     if (OtaManifest::isValidMd5Hex(fsMd5)) {
                         std::strncpy(remoteFsMd5_, fsMd5, sizeof(remoteFsMd5_) - 1);
                         remoteFsMd5_[sizeof(remoteFsMd5_) - 1] = '\0';
