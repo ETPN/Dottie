@@ -215,13 +215,7 @@ void loop() {
         gPortal.setRuntimeState(p, isNight, screenOff ? 0u : gCurrentFps, screenOff);
         if (!screenOff) {
             const DirtyRect dirty = gRenderer.renderFrame(gDisplay.canvas(), p, snap, gCfg, isNight, nowMs, &gGifPlayer);
-            if (!dirty.skipPush) {
-                if (dirty.fullScreen) {
-                    gDisplay.pushFrame();
-                } else {
-                    gDisplay.pushRegion(dirty.x, dirty.y, dirty.w, dirty.h);
-                }
-            }
+            gDisplay.pushDirty(dirty);
         }
     }
 

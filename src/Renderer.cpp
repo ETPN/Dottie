@@ -144,7 +144,8 @@ void drawFastArc(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t rOut, int16_
     if (sweepDeg > 360.0f) {
         sweepDeg = 360.0f;
     }
-    const int steps = std::max(1, static_cast<int>(std::ceil(sweepDeg / 6.0f)));
+    const float stepDeg = (sweepDeg >= 359.5f) ? 10.0f : 8.0f;
+    const int steps = std::max(1, static_cast<int>(std::ceil(sweepDeg / stepDeg)));
     const float dDeg = sweepDeg / static_cast<float>(steps);
     const float fOut = static_cast<float>(rOut);
     const float fIn = static_cast<float>(rIn);
@@ -461,11 +462,11 @@ void drawFaceIcons(DottieCanvas& spr, int16_t faceCx, int16_t faceCy, float face
         const int16_t wx = faceCx + sc(56.0f, faceScale);
         const int16_t wy = faceCy - sc(36.0f, faceScale);
         const uint32_t pulse = (nowMs / 240u) % 2u;
-        spr.drawSmoothArc(wx, wy, scMin1(10.0f, faceScale), scMin1(8.0f, faceScale),
-                          220u, 320u, pal.accent, pal.bg, true);
+        drawFastArc(spr, wx, wy, scMin1(10.0f, faceScale), scMin1(8.0f, faceScale),
+                    220.0f, 100.0f, pal.accent, pal.bg, true);
         if (pulse) {
-            spr.drawSmoothArc(wx, wy, scMin1(16.0f, faceScale), scMin1(14.0f, faceScale),
-                              220u, 320u, pal.accent, pal.bg, true);
+            drawFastArc(spr, wx, wy, scMin1(16.0f, faceScale), scMin1(14.0f, faceScale),
+                        220.0f, 100.0f, pal.accent, pal.bg, true);
         }
     } else if (p.state == ReactionState::HardBrake ||
                p.state == ReactionState::HardCornerLeft ||
@@ -1206,17 +1207,17 @@ void renderSpeedometer(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, flo
 
     const int16_t rOut = r - scMin1(4.0f, scale);
     const int16_t rIn = r - scMin1(16.0f, scale);
-    spr.drawSmoothArc(cx, cy, rOut, rIn, kStartDeg, kEndDeg, pal.track, pal.bg, true);
+    drawFastArc(spr, cx, cy, rOut, rIn, static_cast<float>(kStartDeg), kArcSpanDeg, pal.track, pal.bg, true);
 
     const bool useMph = (cfg.speedUnit == SpeedUnit::Mph);
     const float maxSpeed = useMph ? 140.0f : 220.0f;
     const float displaySpeed = std::max(0.0f, useMph ? (snap.speedKmh * 0.621371f) : snap.speedKmh);
     const float ratio = clampf(displaySpeed / maxSpeed, 0.0f, 1.0f);
-    const uint32_t activeDeg = static_cast<uint32_t>(std::lround(ratio * kArcSpanDeg));
+    const float activeDeg = ratio * kArcSpanDeg;
 
-    if (activeDeg > 0u) {
+    if (activeDeg > 0.5f) {
         const uint16_t arcColor = (snap.speedKmh >= cfg.highwayThresholdKmh) ? pal.warn : pal.accent;
-        spr.drawSmoothArc(cx, cy, rOut, rIn, kStartDeg, kStartDeg + activeDeg, arcColor, pal.bg, true);
+        drawFastArc(spr, cx, cy, rOut, rIn, static_cast<float>(kStartDeg), activeDeg, arcColor, pal.bg, true);
     }
 
     // Graduated tick marks around the 270-degree dial
@@ -1392,8 +1393,8 @@ uint32_t fnvHash(uint32_t h, uint32_t val) {
     return h;
 }
 
-uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& snap,
-                             const DottieConfig& cfg, bool isNight) {
+uint32_t computeLayoutSignature(const PersonalityOutput& p, const SensorSnapshot& snap,
+                                const DottieConfig& cfg, bool isNight) {
     uint32_t h = 2166136261u;
     h = fnvHash(h, static_cast<uint32_t>(cfg.mode));
     h = fnvHash(h, static_cast<uint32_t>(cfg.theme));
@@ -1402,9 +1403,6 @@ uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& s
     h = fnvHash(h, isNight ? 1u : 0u);
     h = fnvHash(h, static_cast<uint32_t>(cfg.faceStyle));
     h = fnvHash(h, static_cast<uint32_t>(cfg.speedUnit));
-    h = fnvHash(h, static_cast<uint32_t>(p.state));
-    h = fnvHash(h, static_cast<uint32_t>(p.mood));
-    h = fnvHash(h, static_cast<uint32_t>(p.danceVariant));
     h = fnvHash(h, snap.gpsFix ? 1u : 0u);
     h = fnvHash(h, snap.simActive ? 1u : 0u);
 
@@ -1416,11 +1414,17 @@ uint32_t computeHudSignature(const PersonalityOutput& p, const SensorSnapshot& s
         h = fnvHash(h, (snap.speedKmh >= cfg.highwayThresholdKmh) ? 1u : 0u);
         h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 40.0f)));
         h = fnvHash(h, (snap.lonG < -0.25f) ? 1u : 0u);
-    } else {
-        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(p.pose.hudIntensity, 0.0f, 1.0f) * 20.0f)));
-        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.lonG, -1.0f, 1.0f) * 20.0f)));
-        h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 20.0f)));
     }
+    return h;
+}
+
+uint32_t computeRingSignature(const PersonalityOutput& p, const SensorSnapshot& snap) {
+    uint32_t h = 2166136261u;
+    h = fnvHash(h, static_cast<uint32_t>(p.state));
+    h = fnvHash(h, static_cast<uint32_t>(p.danceVariant));
+    h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(p.pose.hudIntensity, 0.0f, 1.0f) * 20.0f)));
+    h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.lonG, -1.0f, 1.0f) * 20.0f)));
+    h = fnvHash(h, static_cast<uint32_t>(std::lround(clampf(snap.latG, -1.0f, 1.0f) * 20.0f)));
     return h;
 }
 
@@ -1437,7 +1441,9 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
     const float scale = static_cast<float>(w) / 240.0f;
 
     const ThemePalette pal = paletteFor(cfg, isNight);
-    const uint32_t hudSig = computeHudSignature(p, snap, cfg, isNight);
+    const uint32_t layoutSig = computeLayoutSignature(p, snap, cfg, isNight);
+    const uint32_t ringSig = computeRingSignature(p, snap);
+    const int16_t ringIn = r - scMin1(10.0f, scale);
 
     const bool animatedRing = (cfg.mode == DisplayMode::Companion) &&
                               (p.state == ReactionState::Dancing ||
@@ -1450,11 +1456,17 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
         const bool gifRendered = gifPlayer->renderToSprite(
             spr, GifSlot::primarySlotFor(p.state, p.mood, p.danceVariant), pal.bg, nowMs, cfg.gifPack, &gifFrameDrawn);
         if (gifRendered) {
-            const bool hudChanged = !hudCacheValid_ || (hudSig != lastHudSig_);
-            const bool pillVisible = (snap.gpsFix || snap.simActive);
-            if (!gifFrameDrawn && !hudChanged && !animatedRing) {
-                return {0, 0, 0, 0, false, true};
+            const bool layoutChanged = !hudCacheValid_ || (layoutSig != lastLayoutSig_) || !lastFrameWasGif_;
+            const bool ringChanged = layoutChanged || (ringSig != lastRingSig_) || animatedRing;
+            if (!gifFrameDrawn && !layoutChanged && !ringChanged) {
+                return {0, 0, 0, 0, false, true, false, 0, 0};
             }
+            if (!gifFrameDrawn && !layoutChanged && ringChanged) {
+                drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
+                lastRingSig_ = ringSig;
+                return {0, 0, 0, 0, false, false, true, static_cast<int16_t>(std::max<int16_t>(0, ringIn - 2)), r};
+            }
+            const bool pillVisible = (snap.gpsFix || snap.simActive);
             if (!pillVisible && lastGifSpeedPill_) {
                 const int16_t pillW = scMin1(88.0f, scale);
                 const int16_t pillH = scMin1(24.0f, scale);
@@ -1466,13 +1478,15 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             lastGifSpeedPill_ = pillVisible;
             lastFrameWasGif_ = true;
             hudCacheValid_ = true;
-            lastHudSig_ = hudSig;
-            return {0, 0, w, h, true, false};
+            lastLayoutSig_ = layoutSig;
+            lastRingSig_ = ringSig;
+            return {0, 0, w, h, true, false, false, 0, 0};
         }
     }
     lastGifSpeedPill_ = false;
 
-    const bool needFull = !hudCacheValid_ || (hudSig != lastHudSig_) || animatedRing || lastFrameWasGif_;
+    const bool needFull = !hudCacheValid_ || (layoutSig != lastLayoutSig_) || lastFrameWasGif_;
+    const bool ringDirty = (ringSig != lastRingSig_) || animatedRing;
     lastFrameWasGif_ = false;
 
     if (!needFull) {
@@ -1485,7 +1499,8 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             const FaceStyle dialFaceStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
             drawDottieFace(spr, cx, cy - sc(46.0f, scale), scale * 0.44f, p, pal, dialFaceStyle, nowMs, false,
                            cfg.theme == ThemeId::Custom);
-            return {rx, ry, rw, rh, false, false};
+            lastRingSig_ = ringSig;
+            return {rx, ry, rw, rh, false, false, false, 0, 0};
         } else {
             const int16_t rx = sc(40.0f, scale);
             const int16_t ry = sc(50.0f, scale);
@@ -1495,7 +1510,13 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
             const FaceStyle fallbackStyle = (cfg.faceStyle == FaceStyle::CustomGif) ? FaceStyle::Anime : cfg.faceStyle;
             drawDottieFace(spr, cx, cy, scale, p, pal, fallbackStyle, nowMs, true,
                            cfg.theme == ThemeId::Custom);
-            return {rx, ry, rw, rh, false, false};
+            if (ringDirty) {
+                drawCompanionHudRing(spr, cx, cy, r, scale, p, snap, pal, nowMs);
+                lastRingSig_ = ringSig;
+            }
+            return {rx, ry, rw, rh, false, false, ringDirty,
+                    ringDirty ? static_cast<int16_t>(std::max<int16_t>(0, ringIn - 2)) : static_cast<int16_t>(0),
+                    ringDirty ? r : static_cast<int16_t>(0)};
         }
     }
 
@@ -1507,6 +1528,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
     }
 
     hudCacheValid_ = true;
-    lastHudSig_ = hudSig;
-    return {0, 0, w, h, true, false};
+    lastLayoutSig_ = layoutSig;
+    lastRingSig_ = ringSig;
+    return {0, 0, w, h, true, false, false, 0, 0};
 }

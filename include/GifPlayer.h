@@ -54,4 +54,44 @@ private:
     uint32_t nextDelayMs_ = 60;
 };
 
+#else
+
+#include <cstdint>
+#include "DottieCanvas.h"
+
+class GifPlayer {
+public:
+    void setMockFrameDelay(uint32_t delayMs) {
+        mockDelayMs_ = delayMs;
+        firstFrame_ = true;
+    }
+    void setMockAvailable(bool available) { mockAvailable_ = available; }
+    bool renderToSprite(DottieCanvas& spr, const char*, uint16_t, uint32_t nowMs,
+                        const char* = "", bool* outFrameDrawn = nullptr) {
+        if (!mockAvailable_) {
+            if (outFrameDrawn) *outFrameDrawn = false;
+            return false;
+        }
+        const bool due = firstFrame_ || (static_cast<uint32_t>(nowMs - lastFrameMs_) >= mockDelayMs_);
+        if (due) {
+            firstFrame_ = false;
+            lastFrameMs_ = nowMs;
+            spr.fillSprite(0);
+            for (int row = 0; row < 120; ++row) {
+                spr.blitScaledRow(0, static_cast<int16_t>(row * 2), 2, nullptr, 120, nullptr, false, 0);
+            }
+            if (outFrameDrawn) *outFrameDrawn = true;
+        } else {
+            if (outFrameDrawn) *outFrameDrawn = false;
+        }
+        return true;
+    }
+
+private:
+    bool mockAvailable_ = true;
+    bool firstFrame_ = true;
+    uint32_t mockDelayMs_ = 115u;
+    uint32_t lastFrameMs_ = 0u;
+};
+
 #endif

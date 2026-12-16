@@ -1,6 +1,8 @@
 #include "DisplayManager.h"
 
 #include <Arduino.h>
+#include <algorithm>
+#include <cmath>
 
 #ifndef DOTTIE_BOARD_S3_185
 // platformio.ini defines TFT_* pin macros for TFT_eSPI; undefine them before Pins.h
@@ -29,6 +31,18 @@ bool DisplayManager::begin(uint8_t rotation, uint8_t brightness) {
     }
 
     sprite_.fillSprite(TFT_BLACK);
+
+    static constexpr uint8_t kBlueLut[4] = {0u, 11u, 21u, 31u};
+    for (int c = 0; c < 256; ++c) {
+        const uint8_t msb = static_cast<uint8_t>(((c & 0x1C) >> 2) | ((c & 0xC0) >> 3) | (c & 0xE0));
+        const uint8_t lsb = static_cast<uint8_t>(((c & 0x1C) << 3) | kBlueLut[c & 0x03]);
+        rgb332Lut_[c] = static_cast<uint16_t>(msb) | (static_cast<uint16_t>(lsb) << 8);
+    }
+    for (int y = 0; y < 240; ++y) {
+        const int dy = y - 120;
+        const int rem = 120 * 120 - dy * dy;
+        circleHalfW_[y] = (rem > 0) ? static_cast<int16_t>(std::ceil(std::sqrt(static_cast<float>(rem)))) : 0;
+    }
     return true;
 }
 
@@ -36,16 +50,171 @@ DottieCanvas& DisplayManager::canvas() {
     return canvas_;
 }
 
-void DisplayManager::pushFrame() {
-    if (spriteCreated_) {
-        sprite_.pushSprite(0, 0);
+void DisplayManager::pushRectLut(int16_t x, int16_t y, int16_t w, int16_t h) {
+    const uint8_t* ptr8 = static_cast<const uint8_t*>(sprite_.getPointer());
+    if (ptr8 == nullptr || w <= 0 || h <= 0) {
+        return;
+    }
+    const int16_t sw = sprite_.width();
+    const int16_t sh = sprite_.height();
+    const int16_t x0 = std::max<int16_t>(0, x);
+    const int16_t y0 = std::max<int16_t>(0, y);
+    const int16_t x1 = std::min<int16_t>(sw, x + w);
+    const int16_t y1 = std::min<int16_t>(sh, y + h);
+    const int16_t cw = x1 - x0;
+    const int16_t ch = y1 - y0;
+    if (cw <= 0 || ch <= 0) {
+        return;
+    }
+    uint16_t lineBuf[240];
+    tft_.setAddrWindow(x0, y0, cw, ch);
+    for (int16_t row = y0; row < y1; ++row) {
+        const uint8_t* src = ptr8 + row * sw + x0;
+        for (int16_t col = 0; col < cw; ++col) {
+            lineBuf[col] = rgb332Lut_[src[col]];
+        }
+        tft_.pushPixels(lineBuf, static_cast<uint32_t>(cw));
     }
 }
 
-void DisplayManager::pushRegion(int16_t x, int16_t y, int16_t w, int16_t h) {
-    if (spriteCreated_) {
-        sprite_.pushSprite(x, y, x, y, w, h);
+void DisplayManager::pushCircleFrameLut() {
+    const uint8_t* ptr8 = static_cast<const uint8_t*>(sprite_.getPointer());
+    if (ptr8 == nullptr) {
+        return;
     }
+    const int16_t sw = sprite_.width();
+    const int16_t sh = std::min<int16_t>(240, sprite_.height());
+    uint16_t lineBuf[240];
+    for (int16_t y = 0; y < sh; ++y) {
+        const int16_t hw = circleHalfW_[y];
+        if (hw <= 0) {
+            continue;
+        }
+        const int16_t x0 = std::max<int16_t>(0, 120 - hw);
+        const int16_t x1 = std::min<int16_t>(sw, 120 + hw);
+        const int16_t cw = x1 - x0;
+        if (cw <= 0) {
+            continue;
+        }
+        const uint8_t* src = ptr8 + y * sw + x0;
+        for (int16_t col = 0; col < cw; ++col) {
+            lineBuf[col] = rgb332Lut_[src[col]];
+        }
+        tft_.setAddrWindow(x0, y, cw, 1);
+        tft_.pushPixels(lineBuf, static_cast<uint32_t>(cw));
+    }
+}
+
+void DisplayManager::pushRingBandLut(int16_t rIn, int16_t rOut) {
+    const uint8_t* ptr8 = static_cast<const uint8_t*>(sprite_.getPointer());
+    if (ptr8 == nullptr || rOut <= 0) {
+        return;
+    }
+    const int16_t safeIn = std::max<int16_t>(0, rIn);
+    const int16_t safeOut = std::min<int16_t>(120, rOut);
+    if (safeIn != cachedRingIn_ || safeOut != cachedRingOut_) {
+        cachedRingIn_ = safeIn;
+        cachedRingOut_ = safeOut;
+        for (int y = 0; y < 240; ++y) {
+            const int dy = y - 120;
+            const int dy2 = dy * dy;
+            const int outRem = safeOut * safeOut - dy2;
+            const int inRem = safeIn * safeIn - dy2;
+            ringOutHalfW_[y] = (outRem > 0) ? static_cast<int16_t>(std::ceil(std::sqrt(static_cast<float>(outRem)))) : 0;
+            ringInHalfW_[y] = (inRem > 0) ? static_cast<int16_t>(std::floor(std::sqrt(static_cast<float>(inRem)))) : 0;
+        }
+    }
+    const int16_t sw = sprite_.width();
+    const int16_t sh = std::min<int16_t>(240, sprite_.height());
+    uint16_t lineBuf[240];
+    for (int16_t y = 0; y < sh; ++y) {
+        const int16_t hwOut = ringOutHalfW_[y];
+        if (hwOut <= 0) {
+            continue;
+        }
+        const int16_t hwIn = ringInHalfW_[y];
+        if (hwIn <= 0) {
+            const int16_t x0 = std::max<int16_t>(0, 120 - hwOut);
+            const int16_t x1 = std::min<int16_t>(sw, 120 + hwOut);
+            const int16_t cw = x1 - x0;
+            if (cw > 0) {
+                const uint8_t* src = ptr8 + y * sw + x0;
+                for (int16_t col = 0; col < cw; ++col) {
+                    lineBuf[col] = rgb332Lut_[src[col]];
+                }
+                tft_.setAddrWindow(x0, y, cw, 1);
+                tft_.pushPixels(lineBuf, static_cast<uint32_t>(cw));
+            }
+        } else {
+            const int16_t lx0 = std::max<int16_t>(0, 120 - hwOut);
+            const int16_t lx1 = std::min<int16_t>(sw, 120 - hwIn);
+            const int16_t lcw = lx1 - lx0;
+            if (lcw > 0) {
+                const uint8_t* src = ptr8 + y * sw + lx0;
+                for (int16_t col = 0; col < lcw; ++col) {
+                    lineBuf[col] = rgb332Lut_[src[col]];
+                }
+                tft_.setAddrWindow(lx0, y, lcw, 1);
+                tft_.pushPixels(lineBuf, static_cast<uint32_t>(lcw));
+            }
+            const int16_t rx0 = std::max<int16_t>(0, 120 + hwIn);
+            const int16_t rx1 = std::min<int16_t>(sw, 120 + hwOut);
+            const int16_t rcw = rx1 - rx0;
+            if (rcw > 0) {
+                const uint8_t* src = ptr8 + y * sw + rx0;
+                for (int16_t col = 0; col < rcw; ++col) {
+                    lineBuf[col] = rgb332Lut_[src[col]];
+                }
+                tft_.setAddrWindow(rx0, y, rcw, 1);
+                tft_.pushPixels(lineBuf, static_cast<uint32_t>(rcw));
+            }
+        }
+    }
+}
+
+void DisplayManager::pushFrame() {
+    if (!spriteCreated_) {
+        return;
+    }
+    const bool oldSwap = tft_.getSwapBytes();
+    tft_.startWrite();
+    tft_.setSwapBytes(false);
+    pushCircleFrameLut();
+    tft_.setSwapBytes(oldSwap);
+    tft_.endWrite();
+}
+
+void DisplayManager::pushRegion(int16_t x, int16_t y, int16_t w, int16_t h) {
+    if (!spriteCreated_) {
+        return;
+    }
+    const bool oldSwap = tft_.getSwapBytes();
+    tft_.startWrite();
+    tft_.setSwapBytes(false);
+    pushRectLut(x, y, w, h);
+    tft_.setSwapBytes(oldSwap);
+    tft_.endWrite();
+}
+
+void DisplayManager::pushDirty(const DirtyRect& dirty) {
+    if (!spriteCreated_ || dirty.skipPush) {
+        return;
+    }
+    const bool oldSwap = tft_.getSwapBytes();
+    tft_.startWrite();
+    tft_.setSwapBytes(false);
+    if (dirty.fullScreen) {
+        pushCircleFrameLut();
+    } else {
+        if (dirty.w > 0 && dirty.h > 0) {
+            pushRectLut(dirty.x, dirty.y, dirty.w, dirty.h);
+        }
+        if (dirty.pushRing) {
+            pushRingBandLut(dirty.ringInnerR, dirty.ringOuterR);
+        }
+    }
+    tft_.setSwapBytes(oldSwap);
+    tft_.endWrite();
 }
 
 void DisplayManager::setBrightness(uint8_t level) {
@@ -132,6 +301,12 @@ void DisplayManager::pushRegion(int16_t x, int16_t y, int16_t w, int16_t h) {
     (void)w;
     (void)h;
     pushFrame();
+}
+
+void DisplayManager::pushDirty(const DirtyRect& dirty) {
+    if (!dirty.skipPush) {
+        pushFrame();
+    }
 }
 
 void DisplayManager::setBrightness(uint8_t level) {

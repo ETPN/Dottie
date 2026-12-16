@@ -16,6 +16,9 @@ struct DirtyRect {
     int16_t h;
     bool fullScreen;
     bool skipPush;
+    bool pushRing;
+    int16_t ringInnerR;
+    int16_t ringOuterR;
 };
 
 class Renderer {
@@ -30,7 +33,8 @@ public:
 
 private:
     bool hudCacheValid_ = false;
-    uint32_t lastHudSig_ = 0;
+    uint32_t lastLayoutSig_ = 0;
+    uint32_t lastRingSig_ = 0;
     bool lastGifSpeedPill_ = false;
     bool lastFrameWasGif_ = false;
 };

@@ -1,6 +1,15 @@
 #pragma once
 
+#ifndef DOTTIE_NATIVE_TEST
 #include <Arduino.h>
+#else
+#ifndef PROGMEM
+#define PROGMEM
+#endif
+#ifndef pgm_read_byte
+#define pgm_read_byte(addr) (*(const uint8_t*)(addr))
+#endif
+#endif
 #include <cstdint>
 
 #include "DottieCanvas.h"
@@ -117,16 +126,29 @@ inline void drawIcon1Bit(DottieCanvas& spr, int16_t x, int16_t y, const uint8_t*
     }
     const uint8_t bytesPerRow = static_cast<uint8_t>((w + 7u) / 8u);
     for (uint8_t row = 0; row < h; ++row) {
-        for (uint8_t col = 0; col < w; ++col) {
+        const int16_t py = y + static_cast<int16_t>(row) * static_cast<int16_t>(scale);
+        uint8_t col = 0;
+        while (col < w) {
             const uint8_t byteVal = pgm_read_byte(bmp + row * bytesPerRow + (col >> 3));
-            if (byteVal & (0x80u >> (col & 7u))) {
-                const int16_t px = x + static_cast<int16_t>(col) * static_cast<int16_t>(scale);
-                const int16_t py = y + static_cast<int16_t>(row) * static_cast<int16_t>(scale);
-                if (scale == 1) {
-                    spr.drawPixel(px, py, color);
-                } else {
-                    spr.fillRect(px, py, scale, scale, color);
+            if (!(byteVal & (0x80u >> (col & 7u)))) {
+                ++col;
+                continue;
+            }
+            const uint8_t runStart = col;
+            ++col;
+            while (col < w) {
+                const uint8_t b = pgm_read_byte(bmp + row * bytesPerRow + (col >> 3));
+                if (!(b & (0x80u >> (col & 7u)))) {
+                    break;
                 }
+                ++col;
+            }
+            const int16_t px = x + static_cast<int16_t>(runStart) * static_cast<int16_t>(scale);
+            const int16_t runW = static_cast<int16_t>(col - runStart) * static_cast<int16_t>(scale);
+            if (scale == 1 && runW == 1) {
+                spr.drawPixel(px, py, color);
+            } else {
+                spr.fillRect(px, py, runW, scale, color);
             }
         }
     }

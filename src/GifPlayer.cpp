@@ -125,23 +125,9 @@ void gifDrawCallback(GIFDRAW* pDraw) {
         gDrawCtx.curH = static_cast<int16_t>(pDraw->iHeight) * scale;
     }
 
-    for (int i = 0; i < pDraw->iWidth; ++i) {
-        const int16_t dx = originX + (pDraw->iX + i) * scale;
-        if (dx + scale <= 0 || dx >= sprW) {
-            continue;
-        }
-        const uint8_t idx = pDraw->pPixels[i];
-        if (hasTrans && idx == transIdx) {
-            continue;
-        } else {
-            const uint16_t color = pDraw->pPalette[idx];
-            if (scale == 1) {
-                spr->drawPixel(dx, dy, color);
-            } else {
-                spr->fillRect(dx, dy, scale, scale, color);
-            }
-        }
-    }
+    spr->blitScaledRow(originX + static_cast<int16_t>(pDraw->iX) * scale, dy, scale,
+                       pDraw->pPixels, static_cast<int16_t>(pDraw->iWidth),
+                       pDraw->pPalette, hasTrans, transIdx);
 }
 
 }  // namespace

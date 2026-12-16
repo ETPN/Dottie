@@ -60,6 +60,7 @@ void SensorHub::begin(const DottieConfig& cfg) {
 
     // IMU (I2C)
     Wire.begin(Pins::I2C_SDA, Pins::I2C_SCL);
+    Wire.setClock(400000);
     Wire.setTimeOut(kI2cTimeoutMs);
     imuFilter_.setCalibration(cfg.calBaseX, cfg.calBaseY, cfg.calBaseZ);
     baseSnap_.imuPresent = probeImu();
