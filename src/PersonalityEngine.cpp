@@ -270,6 +270,18 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
 
         case ReactionState::Idle:
         default:
+            if (snap.simBored) {
+                const float boredPhase = static_cast<float>(nowMs % 3200u) / 3200.0f;
+                target.eyeOffsetX = std::sin(boredPhase * kTwoPi) * 0.44f;
+                target.eyeOffsetY = -0.06f * std::cos(boredPhase * kTwoPi);
+                target.eyeScaleX = 1.0f;
+                target.eyeScaleY = 0.88f;
+                target.lidTop = 0.34f;
+                target.lidBottom = 0.04f;
+                target.lidTilt = -0.08f;
+                target.hudIntensity = 0.18f;
+                break;
+            }
             target.eyeOffsetX = glanceX_;
             target.eyeOffsetY = glanceY_;
             switch (mood) {
@@ -484,7 +496,7 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
         activeState = ReactionState::Dancing;
     } else if (snap.gpsFix && speedKmh >= highwayThresh) {
         activeState = ReactionState::HighSpeed;
-    } else if (sleepyLatched_) {
+    } else if (sleepyLatched_ || snap.simTired) {
         activeState = ReactionState::Sleepy;
     } else {
         activeState = ReactionState::Idle;
@@ -506,7 +518,10 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
     lastSimDanceSeq_ = snap.simDanceSeq;
 
     const uint32_t moodElapsed = static_cast<uint32_t>(nowMs - moodStartMs_);
-    const IdleMood mood = static_cast<IdleMood>((moodElapsed / kMoodRotateMs) % 5u);
+    IdleMood mood = static_cast<IdleMood>((moodElapsed / kMoodRotateMs) % 5u);
+    if (snap.simBored && activeState == ReactionState::Idle) {
+        mood = IdleMood::Chill;
+    }
 
     updateBlink(activeState, nowMs);
     updateGlance(nowMs);

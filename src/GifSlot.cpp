@@ -8,7 +8,7 @@ namespace GifSlot {
 namespace {
 
 constexpr const char* kSlotNames[kSlotCount] = {
-    "idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime", "sleepy"
+    "idle", "happy", "brake", "accel", "corner", "dance", "dance2", "dance3", "scared", "surprised", "chime", "sleepy"
 };
 
 }  // namespace
@@ -54,6 +54,23 @@ bool isValidPackId(const char* packId) {
     return true;
 }
 
+bool isValidPackRev(const char* rev) {
+    if (rev == nullptr || rev[0] == '\0') {
+        return false;
+    }
+    const size_t len = std::strlen(rev);
+    if (len > 16u) {
+        return false;
+    }
+    for (size_t i = 0; i < len; ++i) {
+        const char ch = rev[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool isValidGifHeader(const uint8_t* data, size_t len) {
     if (data == nullptr || len < 6) {
         return false;
@@ -62,7 +79,7 @@ bool isValidGifHeader(const uint8_t* data, size_t len) {
            (std::memcmp(data, "GIF89a", 6) == 0);
 }
 
-const char* primarySlotFor(ReactionState state, IdleMood mood) {
+const char* primarySlotFor(ReactionState state, IdleMood mood, uint8_t danceVariant) {
     switch (state) {
         case ReactionState::Scared:
             return "scared";
@@ -80,6 +97,8 @@ const char* primarySlotFor(ReactionState state, IdleMood mood) {
         case ReactionState::HardCornerRight:
             return "corner";
         case ReactionState::Dancing:
+            if (danceVariant == 1u) return "dance2";
+            if (danceVariant == 2u) return "dance3";
             return "dance";
         case ReactionState::Idle:
             if (mood == IdleMood::Happy) return "happy";

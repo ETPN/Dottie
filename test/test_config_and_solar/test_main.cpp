@@ -9,6 +9,7 @@
 #include "ConfigModel.h"
 #include "GifSlot.h"
 #include "OtaManifest.h"
+#include "RootCaBundle.h"
 #include "SolarCalc.h"
 
 void setUp() {}
@@ -157,8 +158,11 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("idle"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("scared"));
+    TEST_ASSERT_EQUAL_UINT32(12u, static_cast<uint32_t>(GifSlot::kSlotCount));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("surprised"));
     TEST_ASSERT_TRUE(GifSlot::isValidSlotName("chime"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance2"));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("dance3"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName(nullptr));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("../etc"));
     TEST_ASSERT_FALSE(GifSlot::isValidSlotName("unknown"));
@@ -180,6 +184,9 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_EQUAL_STRING("accel", GifSlot::primarySlotFor(ReactionState::HighSpeed, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("corner", GifSlot::primarySlotFor(ReactionState::HardCornerLeft, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("dance", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill));
+    TEST_ASSERT_EQUAL_STRING("dance", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill, 0u));
+    TEST_ASSERT_EQUAL_STRING("dance2", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill, 1u));
+    TEST_ASSERT_EQUAL_STRING("dance3", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill, 2u));
     TEST_ASSERT_EQUAL_STRING("happy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Happy));
     TEST_ASSERT_EQUAL_STRING("sleepy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Sleepy));
     TEST_ASSERT_EQUAL_STRING("sleepy", GifSlot::primarySlotFor(ReactionState::Sleepy, IdleMood::Chill));
@@ -196,8 +203,17 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_FALSE(GifSlot::isValidPackId("BadCase"));
     TEST_ASSERT_FALSE(GifSlot::isValidPackId("has space"));
 
+    TEST_ASSERT_TRUE(GifSlot::isValidPackRev("a3f91c04"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackRev(nullptr));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackRev(""));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackRev("ABCDEF12"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackRev("../1234"));
+    TEST_ASSERT_FALSE(GifSlot::isValidPackRev("0123456789abcdef0"));
+
     GifSlot::formatPackGifPath("neon-pulse", "idle", path, sizeof(path));
     TEST_ASSERT_EQUAL_STRING("/gifs/neon-pulse/idle.gif", path);
+    GifSlot::formatPackGifPath("chibi-dottie", "dance2", path, sizeof(path));
+    TEST_ASSERT_EQUAL_STRING("/gifs/chibi-dottie/dance2.gif", path);
     GifSlot::formatPackGifPath("", "idle", path, sizeof(path));
     TEST_ASSERT_EQUAL_STRING("/gifs/idle.gif", path);
 }
@@ -394,6 +410,66 @@ void test_auto_sleep_wakes_on_music_and_chime_respecting_flags() {
     TEST_ASSERT_TRUE(tracker.update(snap, 5u, 903500u, true, true));
 }
 
+void test_root_ca_bundle_format_and_lookup() {
+    TEST_ASSERT_TRUE(kTrustedRootCaBundleLen > 4u);
+    const uint16_t numCerts = static_cast<uint16_t>((kTrustedRootCaBundle[0] << 8) | kTrustedRootCaBundle[1]);
+    TEST_ASSERT_TRUE(numCerts >= 12u);
+
+    const uint8_t* ptrs[32]{};
+    uint16_t nameLens[32]{};
+    TEST_ASSERT_TRUE(numCerts <= 32u);
+
+    size_t pos = 2u;
+    for (uint16_t i = 0; i < numCerts; ++i) {
+        TEST_ASSERT_TRUE(pos + 4u <= kTrustedRootCaBundleLen);
+        const uint16_t nameLen = static_cast<uint16_t>((kTrustedRootCaBundle[pos] << 8) | kTrustedRootCaBundle[pos + 1]);
+        const uint16_t keyLen = static_cast<uint16_t>((kTrustedRootCaBundle[pos + 2] << 8) | kTrustedRootCaBundle[pos + 3]);
+        TEST_ASSERT_TRUE(nameLen > 2u);
+        TEST_ASSERT_TRUE(keyLen > 2u);
+        TEST_ASSERT_TRUE(pos + 4u + nameLen + keyLen <= kTrustedRootCaBundleLen);
+
+        ptrs[i] = &kTrustedRootCaBundle[pos];
+        nameLens[i] = nameLen;
+
+        const uint8_t* subj = &kTrustedRootCaBundle[pos + 4u];
+        const uint8_t* spki = &kTrustedRootCaBundle[pos + 4u + nameLen];
+        TEST_ASSERT_EQUAL_UINT8(0x30u, subj[0]);
+        TEST_ASSERT_EQUAL_UINT8(0x30u, spki[0]);
+
+        if (i > 0u) {
+            const uint8_t* prevSubj = ptrs[i - 1u] + 4u;
+            const size_t minLen = (nameLens[i - 1u] < nameLen) ? nameLens[i - 1u] : nameLen;
+            const int cmp = std::memcmp(prevSubj, subj, minLen);
+            TEST_ASSERT_TRUE(cmp < 0 || (cmp == 0 && nameLens[i - 1u] < nameLen));
+        }
+
+        pos += 4u + nameLen + keyLen;
+    }
+    TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(kTrustedRootCaBundleLen), static_cast<uint32_t>(pos));
+
+    // Simulate esp_crt_bundle.c binary search for every entry in the bundle
+    for (uint16_t target = 0; target < numCerts; ++target) {
+        const uint8_t* targetSubj = ptrs[target] + 4u;
+        int start = 0;
+        int end = static_cast<int>(numCerts) - 1;
+        bool found = false;
+        while (start <= end) {
+            const int middle = (start + end) / 2;
+            const uint16_t mLen = static_cast<uint16_t>((ptrs[middle][0] << 8) | ptrs[middle][1]);
+            const int cmp = std::memcmp(targetSubj, ptrs[middle] + 4u, mLen);
+            if (cmp == 0 && mLen == nameLens[target]) {
+                found = true;
+                break;
+            } else if (cmp < 0) {
+                end = middle - 1;
+            } else {
+                start = middle + 1;
+            }
+        }
+        TEST_ASSERT_TRUE(found);
+    }
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -411,5 +487,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_auto_sleep_rollover_stays_asleep);
     RUN_TEST(test_ota_manifest_https_md5_and_esp_image_header);
     RUN_TEST(test_auto_sleep_wakes_on_music_and_chime_respecting_flags);
+    RUN_TEST(test_root_ca_bundle_format_and_lookup);
     return UNITY_END();
 }

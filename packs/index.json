@@ -4,6 +4,7 @@
       "id": "neon-pulse",
       "name": "Neon Pulse",
       "desc": "Cyber-cyan glowing eyes with pulsing synthwave aura",
+      "rev": "92bc0820",
       "slots": [
         "idle",
         "happy",
@@ -21,6 +22,7 @@
       "id": "cozmo-bot",
       "name": "Cozmo Bot",
       "desc": "OLED rounded-square cyan robot eyes with scanlines",
+      "rev": "2cb82a03",
       "slots": [
         "idle",
         "happy",
@@ -38,6 +40,7 @@
       "id": "pwn-cyber",
       "name": "Pwn Terminal",
       "desc": "Phosphor-green ASCII kaomoji terminal faces",
+      "rev": "c9d99e10",
       "slots": [
         "idle",
         "happy",
@@ -55,6 +58,7 @@
       "id": "neko-pixel",
       "name": "Neko Pixel",
       "desc": "8-bit pixel cat with pointed ears and :3 mouth",
+      "rev": "9a2805fc",
       "slots": [
         "idle",
         "happy",
@@ -72,6 +76,7 @@
       "id": "mecha-visor",
       "name": "Mecha Visor",
       "desc": "JDM tactical angular visor slits and chin vents",
+      "rev": "ce6561cc",
       "slots": [
         "idle",
         "happy",
@@ -89,6 +94,7 @@
       "id": "retro-crt",
       "name": "Retro Amber CRT",
       "desc": "Classic warm amber car-dash CRT pixel face",
+      "rev": "28e820b8",
       "slots": [
         "idle",
         "happy",
@@ -106,6 +112,7 @@
       "id": "arcade-ghost",
       "name": "Arcade Ghost",
       "desc": "Retro pixel phantom with shifting eyes and bounce",
+      "rev": "bd7eb9e8",
       "slots": [
         "idle",
         "happy",
@@ -123,6 +130,7 @@
       "id": "sakura-kawaii",
       "name": "Sakura Kawaii",
       "desc": "Pastel pink anime starry eyes and drifting petals",
+      "rev": "a3e13b33",
       "slots": [
         "idle",
         "happy",
@@ -140,6 +148,7 @@
       "id": "synth-shades",
       "name": "Synth Shades",
       "desc": "80s retrowave visor sunglasses with equalizer",
+      "rev": "7366a335",
       "slots": [
         "idle",
         "happy",
@@ -157,6 +166,7 @@
       "id": "turbo-tach",
       "name": "Turbo Tach",
       "desc": "LED-segment eyes with 5-bar boost shift lights",
+      "rev": "a899cfd9",
       "slots": [
         "idle",
         "happy",
@@ -174,6 +184,7 @@
       "id": "chibi-dottie",
       "name": "Chibi Dottie",
       "desc": "Pastel pink-to-cyan chibi anime companion with flower clips",
+      "rev": "9dd0fec3",
       "slots": [
         "idle",
         "happy",
@@ -181,6 +192,8 @@
         "accel",
         "corner",
         "dance",
+        "dance2",
+        "dance3",
         "scared",
         "surprised",
         "chime",
@@ -191,6 +204,7 @@
       "id": "cyber-mika",
       "name": "Cyber Mika",
       "desc": "Cyberpunk twin-tails anime chibi with glowing cyan trim",
+      "rev": "a95e7227",
       "slots": [
         "idle",
         "happy",
@@ -198,6 +212,8 @@
         "accel",
         "corner",
         "dance",
+        "dance2",
+        "dance3",
         "scared",
         "surprised",
         "chime",
@@ -208,6 +224,7 @@
       "id": "kitsune-yuzu",
       "name": "Kitsune Yuzu",
       "desc": "Golden-eared anime fox-girl with crimson scarf and emerald eyes",
+      "rev": "3df7dce2",
       "slots": [
         "idle",
         "happy",
@@ -215,6 +232,8 @@
         "accel",
         "corner",
         "dance",
+        "dance2",
+        "dance3",
         "scared",
         "surprised",
         "chime",
@@ -225,6 +244,7 @@
       "id": "neko-sora",
       "name": "Neko Sora",
       "desc": "Silver-haired anime cat companion with icy-blue eyes",
+      "rev": "26dc46cd",
       "slots": [
         "idle",
         "happy",
@@ -232,6 +252,8 @@
         "accel",
         "corner",
         "dance",
+        "dance2",
+        "dance3",
         "scared",
         "surprised",
         "chime",

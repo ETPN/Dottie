@@ -57,6 +57,18 @@ void SimulatorOverride::triggerDance(uint32_t nowMs, uint32_t durationMs) {
     ++danceSeq_;
 }
 
+void SimulatorOverride::triggerBored(uint32_t nowMs, uint32_t durationMs) {
+    boredActive_ = true;
+    boredStartMs_ = nowMs;
+    boredDurationMs_ = durationMs;
+}
+
+void SimulatorOverride::triggerTired(uint32_t nowMs, uint32_t durationMs) {
+    tiredActive_ = true;
+    tiredStartMs_ = nowMs;
+    tiredDurationMs_ = durationMs;
+}
+
 void SimulatorOverride::setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs) {
     speedActive_ = true;
     speedKmh_ = (std::isfinite(kmh) && kmh >= 0.0f) ? kmh : 0.0f;
@@ -82,6 +94,14 @@ void SimulatorOverride::clearReactions() {
     chimeActive_ = false;
     chimeStartMs_ = 0;
     chimeDurationMs_ = 0;
+
+    boredActive_ = false;
+    boredStartMs_ = 0;
+    boredDurationMs_ = 0;
+
+    tiredActive_ = false;
+    tiredStartMs_ = 0;
+    tiredDurationMs_ = 0;
 }
 
 void SimulatorOverride::clear() {
@@ -152,6 +172,16 @@ void SimulatorOverride::apply(SensorSnapshot& snap, uint32_t nowMs) const {
         snap.chimeActive = true;
         snap.chimeFreqHz = 1000u;
         snap.micPresent = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(boredActive_, boredStartMs_, boredDurationMs_, nowMs)) {
+        snap.simBored = true;
+        anyActive = true;
+    }
+
+    if (isWindowActive(tiredActive_, tiredStartMs_, tiredDurationMs_, nowMs)) {
+        snap.simTired = true;
         anyActive = true;
     }
 

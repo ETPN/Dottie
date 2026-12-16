@@ -418,6 +418,31 @@ void test_sleepy_wakes_directly_to_dancing_and_chime() {
     TEST_ASSERT_EQUAL(ReactionState::ChimeDriving, engine.update(snap, cfg, 245200u).state);
 }
 
+void test_sim_bored_and_tired_states_and_poses() {
+    PersonalityEngine engine;
+    DottieConfig cfg;
+
+    SensorSnapshot snap{};
+    engine.update(snap, cfg, 1000u);
+
+    // simTired -> ReactionState::Sleepy ("sleepy" slot)
+    snap.simTired = true;
+    const PersonalityOutput tiredOut = engine.update(snap, cfg, 1200u);
+    TEST_ASSERT_EQUAL(ReactionState::Sleepy, tiredOut.state);
+
+    // simBored -> ReactionState::Idle + IdleMood::Chill ("idle" slot) with look-around + half-lidded eyes
+    snap.simTired = false;
+    snap.simBored = true;
+    PersonalityOutput boredOut{};
+    for (uint32_t t = 1300u; t <= 2200u; t += 100u) {
+        boredOut = engine.update(snap, cfg, t);
+    }
+    TEST_ASSERT_EQUAL(ReactionState::Idle, boredOut.state);
+    TEST_ASSERT_EQUAL(IdleMood::Chill, boredOut.mood);
+    TEST_ASSERT_TRUE(boredOut.pose.lidTop > 0.2f);
+    TEST_ASSERT_TRUE(std::fabs(boredOut.pose.eyeOffsetX) > 0.05f);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -434,5 +459,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_corner_preemption_scared_and_seamless_high_g_transition);
     RUN_TEST(test_reset_reaction_hold_clears_stationary_and_nan_resilience);
     RUN_TEST(test_sleepy_wakes_directly_to_dancing_and_chime);
+    RUN_TEST(test_sim_bored_and_tired_states_and_poses);
     return UNITY_END();
 }

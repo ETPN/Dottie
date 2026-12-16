@@ -13,6 +13,8 @@ public:
     void triggerSurprised(uint32_t nowMs, uint32_t durationMs = 2200);
     void triggerChime(uint32_t nowMs, uint32_t durationMs = 2800);
     void triggerDance(uint32_t nowMs, uint32_t durationMs = 6000);
+    void triggerBored(uint32_t nowMs, uint32_t durationMs = 6000);
+    void triggerTired(uint32_t nowMs, uint32_t durationMs = 6000);
     void setSpeedKmh(float kmh, uint32_t nowMs, uint32_t durationMs = 10000);
     void clearReactions();
     void clear();
@@ -50,4 +52,12 @@ private:
     bool chimeActive_ = false;
     uint32_t chimeStartMs_ = 0;
     uint32_t chimeDurationMs_ = 0;
+
+    bool boredActive_ = false;
+    uint32_t boredStartMs_ = 0;
+    uint32_t boredDurationMs_ = 0;
+
+    bool tiredActive_ = false;
+    uint32_t tiredStartMs_ = 0;
+    uint32_t tiredDurationMs_ = 0;
 };

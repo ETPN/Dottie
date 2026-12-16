@@ -59,8 +59,13 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 @keyframes flashPulse{0%,100%{opacity:1}50%{opacity:.62}}
 #toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#1c2536;border:1px solid var(--accent);color:var(--text);padding:9px 16px;border-radius:999px;font-size:.82rem;display:none;z-index:99;box-shadow:0 4px 18px rgba(0,0,0,.5)}
 .pk-item{padding:8px 0;border-top:1px solid var(--border)}
+.pk-item.installed{opacity:.58}
+.pk-item.installed .pk-thumb,.pk-item.installed .pk-thumb-ph{filter:grayscale(65%)}
+.pk-item.installed .pk-acts button[disabled]{opacity:.75;cursor:default;background:#1a2232;border-color:var(--border);color:var(--muted)}
+.pk-upd-tag{color:var(--warn);font-size:.75rem;font-weight:600}
 .pk-top{display:flex;align-items:center;gap:10px}
 .pk-thumb{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#05080f;border:2px solid var(--border);flex-shrink:0;cursor:pointer}
+.pk-thumb-ph{width:52px;height:52px;border-radius:50%;background:#0e1626;border:2px solid var(--border);flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1rem;color:var(--accent)}
 .pk-acts{display:flex;gap:6px;flex-shrink:0}
 .pk-acts button{padding:6px 10px;font-size:.75rem}
 .pk-prev{display:none;margin-top:8px;padding:8px;background:#0e131c;border:1px solid var(--border);border-radius:10px}
@@ -147,6 +152,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <button class="primary" onclick="sim('chime')">Car Chime</button>
       <button class="danger" onclick="sim('scared')">Scared</button>
       <button class="warn" onclick="sim('surprised')">Surprised</button>
+      <button onclick="sim('bored')">Bored</button>
+      <button onclick="sim('tired')">Tired</button>
       <button style="grid-column:1 / -1" onclick="sim('clear')">Clear</button>
     </div>
     <div class="field" style="margin-top:10px">
@@ -204,7 +211,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
         <option value="brake">brake (Hard Brake)</option>
         <option value="accel">accel (Hard Accel / Highway)</option>
         <option value="corner">corner (Hard Cornering)</option>
-        <option value="dance">dance (Music Beat)</option>
+        <option value="dance">dance (Dance 1 — EQ)</option>
+        <option value="dance2">dance2 (Dance 2 — Groove)</option>
+        <option value="dance3">dance3 (Dance 3 — Rave)</option>
         <option value="scared">scared (Panic Stop)</option>
         <option value="surprised">surprised (Loud Noise)</option>
         <option value="chime">chime (Car Chime)</option>
@@ -422,6 +431,7 @@ let spdTimer = null;
 let dirtyWifi = false;
 let cfgLoaded = false;
 let uploading = false;
+let netBusy = false;
 
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -449,6 +459,7 @@ function toast(msg) {
 }
 
 function showTab(id, el) {
+  if (id !== 'gifs') cancelProxyQ();
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.getElementById(id).classList.add('active');
@@ -466,7 +477,7 @@ let polling = false;
 let patchTm = null;
 
 async function pollStatus() {
-  if (polling || uploading) return;
+  if (polling || uploading || netBusy) return;
   polling = true;
   try {
     const r = await fetch('/api/status');
@@ -880,6 +891,7 @@ function uploadOta() {
 let pendingOtaUrl = '';
 
 async function checkOta() {
+  cancelProxyQ();
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
   const chkBtn = document.getElementById('btnCheckOta');
@@ -887,6 +899,7 @@ async function checkOta() {
   const bar = document.getElementById('ghOtaProg');
   btn.style.display = 'none';
   chkBtn.disabled = true;
+  netBusy = true;
   bar.classList.add('flashing');
   bar.style.width = '100%';
   wrap.style.display = 'block';
@@ -904,6 +917,7 @@ async function checkOta() {
   } catch (e) {
     msg.textContent = 'Check failed';
   } finally {
+    netBusy = false;
     wrap.style.display = 'none';
     chkBtn.disabled = false;
   }
@@ -911,6 +925,7 @@ async function checkOta() {
 
 async function installRemoteOta() {
   if (!pendingOtaUrl) return;
+  cancelProxyQ();
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
   const chkBtn = document.getElementById('btnCheckOta');
@@ -1032,6 +1047,17 @@ let packMap = {};
 let usePackProxy = false;
 let proxyQ = [];
 let proxyBusy = false;
+let proxyCurImg = null;
+
+function cancelProxyQ() {
+  proxyQ = [];
+  if (proxyCurImg) {
+    proxyCurImg.onload = null;
+    proxyCurImg.onerror = null;
+    proxyCurImg = null;
+  }
+  proxyBusy = false;
+}
 
 function packGifUrl(id, slot) {
   if (usePackProxy) {
@@ -1041,13 +1067,35 @@ function packGifUrl(id, slot) {
 }
 
 function drainProxyQ() {
-  if (proxyBusy || !proxyQ.length) return;
+  if (proxyBusy || !proxyQ.length) {
+    if (!proxyQ.length) {
+      document.querySelectorAll('.pk-prev-note').forEach(n => { n.style.display = 'none'; });
+    }
+    return;
+  }
   proxyBusy = true;
   const item = proxyQ.shift();
-  const done = () => { proxyBusy = false; drainProxyQ(); };
+  proxyCurImg = item.img;
+  const done = () => {
+    if (proxyCurImg === item.img) proxyCurImg = null;
+    proxyBusy = false;
+    drainProxyQ();
+  };
   item.img.onload = done;
   item.img.onerror = done;
   item.img.src = '/api/packs/preview?id=' + encodeURIComponent(item.id) + '&slot=' + encodeURIComponent(item.slot);
+}
+
+function packThumbErr(img) {
+  usePackProxy = true;
+  const id = img.dataset.id || '';
+  const initial = (img.alt || id || '?').trim().charAt(0).toUpperCase();
+  const ph = document.createElement('div');
+  ph.className = 'pk-thumb-ph';
+  ph.textContent = initial || '?';
+  ph.title = 'Tap Preview to view GIFs';
+  ph.onclick = () => togglePackPreview(id);
+  if (img.parentNode) img.parentNode.replaceChild(ph, img);
 }
 
 function packImgErr(img) {
@@ -1063,23 +1111,51 @@ function togglePackPreview(id) {
   const p = packMap[id];
   if (!box || !p) return;
   const open = box.classList.toggle('open');
-  if (open && !box.dataset.loaded) {
+  if (!open) {
+    proxyQ = proxyQ.filter(item => item.id !== id);
+    return;
+  }
+  if (!box.dataset.loaded) {
     box.dataset.loaded = '1';
     const slots = (p.slots && p.slots.length) ? p.slots : ['idle','happy','brake','accel','corner','dance','scared','surprised','chime','sleepy'];
     const eid = escHtml(id);
-    box.innerHTML = '<div class="pk-grid">' + slots.map(s => {
+    const localOrDirect = !!p.installed || !usePackProxy;
+    const isUpToDate = !!p.installed && !p.updateAvailable;
+    const hasUpdate = !!p.installed && !!p.updateAvailable;
+    const prevActBtn = hasUpdate
+      ? `<button class="warn" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update ${escHtml(p.name)}</button>`
+      : (isUpToDate
+        ? `<button style="width:100%;margin-top:8px;padding:8px" disabled>Installed (Up to Date)</button>`
+        : `<button class="primary" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Download &amp; Install ${escHtml(p.name)}</button>`);
+    const note = localOrDirect ? '' : '<div class="hint pk-prev-note" style="margin:0 0 6px">Loading preview via Dottie...</div>';
+    box.innerHTML = note + '<div class="pk-grid">' + slots.map(s => {
       const es = escHtml(s);
-      return `<div class="pk-cell"><img src="${packGifUrl(id, s)}" data-id="${eid}" data-slot="${es}" loading="lazy" alt="${es}" onerror="packImgErr(this)"><span>${es}</span></div>`;
-    }).join('') + `</div><button class="primary" style="width:100%;margin-top:8px;padding:8px" onclick="installPack('${eid}',packMap['${eid}'].slots)">Download &amp; Install ${escHtml(p.name)}</button>`;
+      if (localOrDirect) {
+        const src = p.installed
+          ? ('/api/packs/preview?id=' + encodeURIComponent(id) + '&slot=' + encodeURIComponent(s))
+          : packGifUrl(id, s);
+        return `<div class="pk-cell"><img src="${src}" data-id="${eid}" data-slot="${es}" loading="lazy" alt="${es}" onerror="packImgErr(this)"><span>${es}</span></div>`;
+      }
+      return `<div class="pk-cell"><img data-id="${eid}" data-slot="${es}" alt="${es}"><span>${es}</span></div>`;
+    }).join('') + '</div>' + prevActBtn;
+    if (!localOrDirect) {
+      box.querySelectorAll('img[data-slot]').forEach(img => {
+        img.dataset.proxied = '1';
+        proxyQ.push({img, id, slot: img.dataset.slot});
+      });
+      drainProxyQ();
+    }
   }
 }
 
 async function browsePacks() {
+  cancelProxyQ();
   const el = document.getElementById('ghPackList');
   const btn = document.getElementById('btnBrowsePacks');
   const wrap = document.getElementById('ghPackProgWrap');
   const bar = document.getElementById('ghPackProg');
   btn.disabled = true;
+  netBusy = true;
   bar.classList.add('flashing');
   bar.style.width = '100%';
   wrap.style.display = 'block';
@@ -1098,21 +1174,38 @@ async function browsePacks() {
     }
     packBaseUrl = j.baseUrl || 'https://raw.githubusercontent.com/ETPN/Dottie/main/packs/';
     packMap = {};
-    proxyQ = [];
-    proxyBusy = false;
     el.innerHTML = packs.map(p => {
       packMap[p.id] = p;
       const eid = escHtml(p.id);
       const ename = escHtml(p.name);
       const edesc = escHtml(p.desc || '');
-      const tag = p.installed ? ' (Installed)' : '';
-      return `<div class="pk-item">
+      const isUpToDate = !!p.installed && !p.updateAvailable;
+      const hasUpdate = !!p.installed && !!p.updateAvailable;
+      const statusTag = hasUpdate
+        ? '<span class="pk-upd-tag"> (Update available)</span>'
+        : (isUpToDate ? '<span class="sub"> (Installed)</span>' : '');
+      const actBtn = hasUpdate
+        ? `<button class="warn" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Update</button>`
+        : (isUpToDate
+          ? '<button disabled>Installed</button>'
+          : `<button class="primary" onclick="installPack('${eid}',packMap['${eid}'].slots,packMap['${eid}'].rev)">Get</button>`);
+      const initial = escHtml((p.name || p.id || '?').trim().charAt(0).toUpperCase());
+      let thumbHtml;
+      if (p.installed) {
+        const localSrc = '/api/packs/preview?id=' + encodeURIComponent(p.id) + '&slot=idle';
+        thumbHtml = `<img class="pk-thumb" src="${localSrc}" data-id="${eid}" data-slot="idle" loading="lazy" alt="${ename}" onclick="togglePackPreview('${eid}')" onerror="packThumbErr(this)">`;
+      } else if (usePackProxy) {
+        thumbHtml = `<div class="pk-thumb-ph" title="Tap Preview to view GIFs" onclick="togglePackPreview('${eid}')">${initial}</div>`;
+      } else {
+        thumbHtml = `<img class="pk-thumb" src="${packGifUrl(p.id, 'idle')}" data-id="${eid}" data-slot="idle" loading="lazy" alt="${ename}" onclick="togglePackPreview('${eid}')" onerror="packThumbErr(this)">`;
+      }
+      return `<div class="pk-item${isUpToDate ? ' installed' : ''}">
         <div class="pk-top">
-          <img class="pk-thumb" src="${packGifUrl(p.id, 'idle')}" data-id="${eid}" data-slot="idle" loading="lazy" alt="${ename}" onclick="togglePackPreview('${eid}')" onerror="packImgErr(this)">
-          <div style="flex:1;min-width:0"><b>${ename}</b><span class="sub">${tag}</span><div class="hint" style="margin:2px 0 0">${edesc}</div></div>
+          ${thumbHtml}
+          <div style="flex:1;min-width:0"><b>${ename}</b>${statusTag}<div class="hint" style="margin:2px 0 0">${edesc}</div></div>
           <div class="pk-acts">
             <button onclick="togglePackPreview('${eid}')">Preview</button>
-            <button class="primary" onclick="installPack('${eid}',packMap['${eid}'].slots)">Get</button>
+            ${actBtn}
           </div>
         </div>
         <div id="pkPrev_${eid}" class="pk-prev"></div>
@@ -1121,12 +1214,14 @@ async function browsePacks() {
   } catch (e) {
     el.textContent = 'Network error loading packs.';
   } finally {
+    netBusy = false;
     wrap.style.display = 'none';
     btn.disabled = false;
   }
 }
 
-async function installPack(id, slots) {
+async function installPack(id, slots, rev) {
+  cancelProxyQ();
   toast('Downloading ' + id + '...');
   const el = document.getElementById('ghPackList');
   const btn = document.getElementById('btnBrowsePacks');
@@ -1141,7 +1236,7 @@ async function installPack(id, slots) {
     const r = await fetch('/api/packs/install', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({id, slots})
+      body: JSON.stringify({id, slots, rev: rev || ''})
     });
     const j = await r.json();
     if (j.ok) {

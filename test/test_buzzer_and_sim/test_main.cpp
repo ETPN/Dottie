@@ -182,6 +182,31 @@ void test_simulator_scared_surprised_chime_dance_seq_and_nan_speed() {
     SensorSnapshot expired{};
     sim.apply(expired, 2000);
     TEST_ASSERT_FALSE(expired.simActive);
+
+    sim.triggerBored(2100, 400);
+    SensorSnapshot boredSnap{};
+    sim.apply(boredSnap, 2200);
+    TEST_ASSERT_TRUE(boredSnap.simActive);
+    TEST_ASSERT_TRUE(boredSnap.simBored);
+    TEST_ASSERT_FALSE(boredSnap.simTired);
+
+    sim.clearReactions();
+    SensorSnapshot cleared{};
+    sim.apply(cleared, 2250);
+    TEST_ASSERT_FALSE(cleared.simBored);
+    TEST_ASSERT_FALSE(cleared.simActive);
+
+    sim.triggerTired(2300, 400);
+    SensorSnapshot tiredSnap{};
+    sim.apply(tiredSnap, 2400);
+    TEST_ASSERT_TRUE(tiredSnap.simActive);
+    TEST_ASSERT_TRUE(tiredSnap.simTired);
+    TEST_ASSERT_FALSE(tiredSnap.simBored);
+
+    SensorSnapshot tiredExpired{};
+    sim.apply(tiredExpired, 2800);
+    TEST_ASSERT_FALSE(tiredExpired.simTired);
+    TEST_ASSERT_FALSE(tiredExpired.simActive);
 }
 
 int main(int argc, char** argv) {

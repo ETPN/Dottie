@@ -283,11 +283,19 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
         targetPath[sizeof(targetPath) - 1] = '\0';
     } else {
         char candidate[64];
+        const bool isDanceVariant = (std::strcmp(primarySlot, "dance2") == 0) ||
+                                    (std::strcmp(primarySlot, "dance3") == 0);
         if (safePack[0] != '\0') {
             GifSlot::formatPackGifPath(safePack, primarySlot, candidate, sizeof(candidate));
             if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
                 std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
-            } else {
+            } else if (isDanceVariant) {
+                GifSlot::formatPackGifPath(safePack, "dance", candidate, sizeof(candidate));
+                if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                    std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+                }
+            }
+            if (targetPath[0] == '\0') {
                 GifSlot::formatPackGifPath(safePack, "idle", candidate, sizeof(candidate));
                 if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
                     std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
@@ -304,6 +312,15 @@ bool GifPlayer::renderToSprite(DottieCanvas& spr, const char* primarySlot, uint1
                 if (activeFs_->exists(candidate)) {
                     std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
                 }
+            }
+        }
+
+        if (targetPath[0] == '\0' && isDanceVariant) {
+            GifSlot::formatGifPath("dance", candidate, sizeof(candidate));
+            if (candidate[0] != '\0' && activeFs_->exists(candidate)) {
+                std::strncpy(targetPath, candidate, sizeof(targetPath) - 1);
+            } else if (sdPresent_ && activeFs_->exists("/dance.gif")) {
+                std::strncpy(targetPath, "/dance.gif", sizeof(targetPath) - 1);
             }
         }
 

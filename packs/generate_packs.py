@@ -6,6 +6,7 @@ with true LZW compression and an independent LZW round-trip verifier.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -15,6 +16,7 @@ from typing import Dict, List, Sequence, Tuple
 W = 120
 H = 120
 SLOTS = ["idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime", "sleepy"]
+ANIME_SLOTS = ["idle", "happy", "brake", "accel", "corner", "dance", "dance2", "dance3", "scared", "surprised", "chime", "sleepy"]
 
 # 16-color shared global palette (4-bit indices 0..15)
 PALETTE: List[Tuple[int, int, int]] = [
@@ -774,6 +776,7 @@ def main() -> None:
         pack_dir = os.path.join(base_dir, pack_id)
         os.makedirs(pack_dir, exist_ok=True)
         seen_raws = set()
+        h = hashlib.sha256()
         for slot in SLOTS:
             frames = builder(slot)
             if len(frames) > 1:
@@ -784,23 +787,29 @@ def main() -> None:
             verify_gif(raw, frames, f"{pack_id}/{slot}.gif")
             assert raw not in seen_raws, f"{pack_id}/{slot}.gif duplicates another slot in {pack_id}"
             seen_raws.add(raw)
+            h.update(slot.encode("ascii") + b"\x00")
+            h.update(raw)
             out_path = os.path.join(pack_dir, f"{slot}.gif")
             with open(out_path, "wb") as f:
                 f.write(raw)
             total_files += 1
             total_bytes += len(raw)
 
+        rev = h.hexdigest()[:8]
+        assert len(rev) == 8
         index_packs.append({
             "id": pack_id,
             "name": name,
             "desc": desc,
+            "rev": rev,
             "slots": list(SLOTS),
         })
 
     for pack_id, name, desc in ILLUSTRATED_PACKS:
         pack_dir = os.path.join(base_dir, pack_id)
         seen_raws = set()
-        for slot in SLOTS:
+        h = hashlib.sha256()
+        for slot in ANIME_SLOTS:
             gif_path = os.path.join(pack_dir, f"{slot}.gif")
             assert os.path.isfile(gif_path), f"Missing illustrated GIF: {gif_path}"
             with open(gif_path, "rb") as f:
@@ -809,14 +818,19 @@ def main() -> None:
             assert 100 < len(raw) <= 153600, f"{pack_id}/{slot}.gif out-of-range size: {len(raw)}"
             assert raw not in seen_raws, f"{pack_id}/{slot}.gif duplicates another slot in {pack_id}"
             seen_raws.add(raw)
+            h.update(slot.encode("ascii") + b"\x00")
+            h.update(raw)
             total_files += 1
             total_bytes += len(raw)
 
+        rev = h.hexdigest()[:8]
+        assert len(rev) == 8
         index_packs.append({
             "id": pack_id,
             "name": name,
             "desc": desc,
-            "slots": list(SLOTS),
+            "rev": rev,
+            "slots": list(ANIME_SLOTS),
         })
 
     index_path = os.path.join(base_dir, "index.json")
@@ -828,7 +842,7 @@ def main() -> None:
     print(f"[OK] Generated/verified {len(index_packs)} packs ({total_files} GIFs, {total_bytes/1024:.1f} KB total)")
     print(f"[OK] index.json size = {index_size} bytes")
     assert len(index_packs) == 14
-    assert total_files == 140
+    assert total_files == 148
     assert index_size < 8192
 
 

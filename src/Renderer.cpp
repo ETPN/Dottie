@@ -1448,7 +1448,7 @@ DirtyRect Renderer::renderFrame(DottieCanvas& spr, const PersonalityOutput& p, c
     if (cfg.mode == DisplayMode::Companion && cfg.faceStyle == FaceStyle::CustomGif && gifPlayer != nullptr) {
         bool gifFrameDrawn = false;
         const bool gifRendered = gifPlayer->renderToSprite(
-            spr, GifSlot::primarySlotFor(p.state, p.mood), pal.bg, nowMs, cfg.gifPack, &gifFrameDrawn);
+            spr, GifSlot::primarySlotFor(p.state, p.mood, p.danceVariant), pal.bg, nowMs, cfg.gifPack, &gifFrameDrawn);
         if (gifRendered) {
             const bool hudChanged = !hudCacheValid_ || (hudSig != lastHudSig_);
             const bool pillVisible = (snap.gpsFix || snap.simActive);

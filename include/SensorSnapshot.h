@@ -25,4 +25,6 @@ struct SensorSnapshot {
     bool micPresent = false;
     bool simActive = false;
     uint8_t simDanceSeq = 0;
+    bool simBored = false;
+    bool simTired = false;
 };
