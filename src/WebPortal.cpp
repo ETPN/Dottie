@@ -135,6 +135,7 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
 
     WiFi.persistent(false);
     WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);
     const bool hasSta = (cfg_->staSsid[0] != '\0');
     WiFi.mode(hasSta ? WIFI_AP_STA : WIFI_AP);
     WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
@@ -144,9 +145,15 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     WiFi.onEvent([this](WiFiEvent_t, WiFiEventInfo_t) {
         mdnsReinitPending_.store(true, std::memory_order_release);
     }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+    WiFi.onEvent([this](WiFiEvent_t, WiFiEventInfo_t) {
+        staDisconnectedEvent_.store(true, std::memory_order_release);
+    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
     if (hasSta) {
-        WiFi.begin(cfg_->staSsid, cfg_->staPass);
+        const char* staPass = (cfg_->staPass[0] != '\0') ? cfg_->staPass : nullptr;
+        WiFi.begin(cfg_->staSsid, staPass);
+        lastStaAttemptMs_ = millis();
+        staRetryCount_ = 0;
     }
 
     restartMdns();
@@ -172,6 +179,7 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/packs/install", HTTP_POST, [this]() { handlePacksInstall(); });
     server_.on("/api/packs/select", HTTP_POST, [this]() { handlePacksSelect(); });
     server_.on("/api/packs/delete", HTTP_POST, [this]() { handlePacksDelete(); });
+    server_.on("/api/wifi/reconnect", HTTP_POST, [this]() { handleWifiReconnect(); });
 
     server_.begin();
 }
@@ -192,6 +200,24 @@ void WebPortal::handleClient() {
         restartMdns();
     } else if (!staUp) {
         lastStaIpRaw_ = 0u;
+    }
+
+    if (cfg_ != nullptr && cfg_->staSsid[0] != '\0' && !staReconnectPending_ &&
+        !otaStarted_ && !gifUploadFile_) {
+        if (staUp) {
+            staDisconnectedEvent_.store(false, std::memory_order_relaxed);
+            staRetryCount_ = 0;
+        } else {
+            (void)staDisconnectedEvent_.exchange(false, std::memory_order_acq_rel);
+            const uint32_t retryIntervalMs =
+                (staRetryCount_ == 0u) ? 10000u : ((staRetryCount_ == 1u) ? 20000u : 30000u);
+            if (static_cast<uint32_t>(millis() - lastStaAttemptMs_) >= retryIntervalMs) {
+                if (staRetryCount_ < 10u) {
+                    ++staRetryCount_;
+                }
+                applyStaConnection();
+            }
+        }
     }
 
     if (pendingReboot_ && static_cast<int32_t>(millis() - rebootAtMs_) >= 0) {
@@ -327,6 +353,8 @@ void WebPortal::handleGetStatus() {
 
     const bool staConnected = (WiFi.status() == WL_CONNECTED);
     doc["staConnected"] = staConnected;
+    doc["staConfigured"] = (cfg_->staSsid[0] != '\0');
+    doc["staSsid"] = cfg_->staSsid;
     doc["staIp"] = staConnected ? WiFi.localIP().toString() : "";
     doc["apIp"] = WiFi.softAPIP().toString();
     doc["freeHeap"] = ESP.getFreeHeap();
@@ -342,6 +370,7 @@ void WebPortal::handleGetConfig() {
     doc["apSsid"] = cfg_->apSsid;
     doc["apHasPass"] = (cfg_->apPass[0] != '\0');
     doc["staSsid"] = cfg_->staSsid;
+    doc["staHasPass"] = (cfg_->staPass[0] != '\0');
     doc["otaCheckUrl"] = cfg_->otaCheckUrl;
     doc["mode"] = static_cast<uint8_t>(cfg_->mode);
     doc["dimMode"] = static_cast<uint8_t>(cfg_->dimMode);
@@ -514,8 +543,11 @@ void WebPortal::handlePostConfig() {
 
     const bool apChanged = (std::strcmp(cfg_->apSsid, next.apSsid) != 0) ||
                            (std::strcmp(cfg_->apPass, next.apPass) != 0);
+    const bool staConfigSent = !doc["staSsid"].isNull() || !doc["staPass"].isNull();
+    const bool staNeedsConnect = (next.staSsid[0] != '\0') && (WiFi.status() != WL_CONNECTED);
     const bool staChanged = (std::strcmp(cfg_->staSsid, next.staSsid) != 0) ||
-                            (!doc["staPass"].isNull() && next.staSsid[0] != '\0');
+                            (!doc["staPass"].isNull() && next.staSsid[0] != '\0') ||
+                            (staConfigSent && staNeedsConnect);
     *cfg_ = next;
 
     if (apChanged) {
@@ -525,6 +557,7 @@ void WebPortal::handlePostConfig() {
         rebootAtMs_ = millis() + 800u;
     } else {
         if (staChanged) {
+            staRetryCount_ = 0;
             staReconnectPending_ = true;
             staReconnectAtMs_ = millis() + 250u;
         }
@@ -535,13 +568,33 @@ void WebPortal::handlePostConfig() {
 void WebPortal::applyStaConnection() {
     if (cfg_->staSsid[0] != '\0') {
         WiFi.mode(WIFI_AP_STA);
-        WiFi.begin(cfg_->staSsid, cfg_->staPass);
+        WiFi.setSleep(false);
+        WiFi.disconnect(false, false);
+        const char* staPass = (cfg_->staPass[0] != '\0') ? cfg_->staPass : nullptr;
+        WiFi.begin(cfg_->staSsid, staPass);
+        lastStaAttemptMs_ = millis();
     } else {
         WiFi.disconnect(false);
         WiFi.mode(WIFI_AP);
         lastStaIpRaw_ = 0u;
+        staRetryCount_ = 0;
         restartMdns();
     }
+}
+
+void WebPortal::handleWifiReconnect() {
+    activityFlag_ = true;
+    if (!isAllowedMutationRequest(false)) {
+        return;
+    }
+    if (cfg_->staSsid[0] == '\0') {
+        sendJson(400, "{\"ok\":false,\"error\":\"No Internet Wi-Fi SSID saved\"}");
+        return;
+    }
+    staRetryCount_ = 0;
+    staReconnectPending_ = true;
+    staReconnectAtMs_ = millis() + 150u;
+    sendJson(200, "{\"ok\":true,\"message\":\"Reconnecting Internet Wi-Fi...\"}");
 }
 
 void WebPortal::handleCalibrate() {

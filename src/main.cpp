@@ -200,7 +200,7 @@ void loop() {
     const uint32_t nowUs = micros();
     const uint32_t elapsedUs = static_cast<uint32_t>(nowUs - gLastFrameUs);
     if (elapsedUs >= kFramePeriodUs) {
-        gLastFrameUs = (elapsedUs > (kFramePeriodUs * 2u)) ? nowUs : (gLastFrameUs + kFramePeriodUs);
+        gLastFrameUs = (elapsedUs > (kFramePeriodUs + 4000u)) ? nowUs : (gLastFrameUs + kFramePeriodUs);
         if (!screenOff) {
             ++gFrameCount;
         }

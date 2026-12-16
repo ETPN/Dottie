@@ -397,10 +397,11 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
       <input type="text" id="cStaSsid" maxlength="32" placeholder="e.g. MyHomeWiFi or Phone Hotspot (2.4 GHz)" oninput="dirtyWifi=true">
     </div>
     <div class="field">
-      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Password</span></div>
+      <div class="field-head"><span>Home Wi-Fi / Phone Hotspot Password</span><b id="lblStaPassState" style="color:var(--muted)"></b></div>
       <input type="password" id="cStaPass" maxlength="64" placeholder="Password for the Wi-Fi above (blank = unchanged)" oninput="dirtyWifi=true">
     </div>
     <div class="hint">Must be <b>2.4 GHz</b> (ESP32 cannot join 5 GHz-only networks; on iPhone enable "Maximize Compatibility" in Personal Hotspot). Dottie's own "Dottie" Wi-Fi stays active at the same time — check the Live tab for its IP after saving.</div>
+    <button id="btnStaReconnect" style="width:100%;margin-top:8px" onclick="reconnectSta()">Reconnect Internet Wi-Fi</button>
     <div class="field" style="margin-top:10px">
       <div class="field-head"><span>OTA Manifest URL</span></div>
       <input type="text" id="cOtaUrl" maxlength="128" placeholder="https://github.com/ETPN/Dottie/..." oninput="dirtyWifi=true">
@@ -418,6 +419,7 @@ let curCfg = {};
 let lastStatus = {};
 let spdTimer = null;
 let dirtyWifi = false;
+let cfgLoaded = false;
 let uploading = false;
 
 function escHtml(s) {
@@ -536,7 +538,9 @@ async function pollStatus() {
     setHwPill('hwSim', s.simActive ? 'Active' : 'Off', s.simActive ? 'warn' : '');
 
     document.getElementById('sysInfo').textContent = (s.board ? (s.board + ' • ') : '') + s.fps + ' FPS • ' + Math.round(s.freeHeap / 1024) + ' KB';
-    document.getElementById('staInfo').textContent = s.staConnected ? ('Connected (' + s.staIp + ')') : 'Not connected (AP only)';
+    document.getElementById('staInfo').textContent = s.staConnected
+      ? ('Connected (' + s.staIp + ')')
+      : (s.staConfigured ? ('Connecting to ' + (s.staSsid || 'Wi-Fi') + '...') : 'Not configured (AP only)');
     const otaCur = document.getElementById('otaCurVer');
     if (otaCur && s.fwVersion) {
       otaCur.textContent = 'v' + s.fwVersion + ' (' + (s.boardTarget || s.board || '') + ')';
@@ -554,8 +558,9 @@ async function pollStatus() {
 async function loadConfig() {
   try {
     const r = await fetch('/api/config');
-    if (!r.ok) return;
+    if (!r.ok) return false;
     curCfg = await r.json();
+    cfgLoaded = true;
     document.getElementById('cFace').value = curCfg.faceStyle ?? 3;
     cTheme.value = curCfg.theme;
     cCustomAcc.value = curCfg.customAccent || '#00e5ff';
@@ -595,8 +600,15 @@ async function loadConfig() {
       cStaPass.value = '';
       cOtaUrl.value = curCfg.otaCheckUrl || '';
     }
+    const passLbl = document.getElementById('lblStaPassState');
+    if (passLbl) {
+      passLbl.textContent = curCfg.staHasPass ? 'Saved' : '';
+      passLbl.style.color = curCfg.staHasPass ? 'var(--ok)' : 'var(--muted)';
+    }
+    cStaPass.placeholder = curCfg.staHasPass ? 'Saved password (leave blank to keep)' : 'Password for the Wi-Fi above (blank if open)';
     syncSimSpeedUnit();
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 
 function syncSimSpeedUnit() {
@@ -669,6 +681,11 @@ function toggleFace() {
 }
 
 function saveConfig() {
+  if (!cfgLoaded) {
+    toast('Still loading settings — try again');
+    loadConfig();
+    return;
+  }
   const payload = {
     faceStyle: Number(document.getElementById('cFace').value),
     theme: Number(cTheme.value),
@@ -710,6 +727,20 @@ function saveConfig() {
   if (cStaPass.value.length > 0) payload.staPass = cStaPass.value;
   dirtyWifi = false;
   patchConfig(payload, payload.staSsid ? 'Wi-Fi saved — connecting...' : 'Wi-Fi & security saved');
+}
+
+async function reconnectSta() {
+  const btn = document.getElementById('btnStaReconnect');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/wifi/reconnect', {method: 'POST'});
+    const j = await r.json();
+    toast(j.ok ? (j.message || 'Reconnecting...') : (j.error || 'Reconnect failed'));
+  } catch (e) {
+    toast('Reconnect request failed');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function calibrateImu() {
@@ -1209,10 +1240,13 @@ async function deleteGif(slot) {
   }
 }
 
-loadConfig().then(() => {
+async function initApp() {
+  const ok = await loadConfig();
+  if (!ok) setTimeout(loadConfig, 1500);
   pollStatus();
   setInterval(pollStatus, 400);
-});
+}
+initApp();
 </script>
 </body>
 </html>

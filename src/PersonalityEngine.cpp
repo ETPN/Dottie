@@ -199,8 +199,9 @@ FacePose PersonalityEngine::computeTargetPose(ReactionState state, IdleMood mood
             float beatPop = 0.0f;
             if (hasBeat_) {
                 const uint32_t sinceBeat = static_cast<uint32_t>(nowMs - lastBeatMs_);
-                if (sinceBeat < 180u) {
-                    beatPop = 1.0f - (static_cast<float>(sinceBeat) / 180.0f);
+                if (sinceBeat < 220u) {
+                    const float u = 1.0f - (static_cast<float>(sinceBeat) / 220.0f);
+                    beatPop = u * u;
                 }
             }
             if (activeDanceVariant_ == 1u) {
@@ -511,7 +512,7 @@ PersonalityOutput PersonalityEngine::update(const SensorSnapshot& snap, const Do
     updateGlance(nowMs);
 
     const FacePose target = computeTargetPose(activeState, mood, snap, nowMs, blinking_);
-    const float rate = isHighGState(activeState) ? 16.0f : (blinking_ ? 24.0f : 9.0f);
+    const float rate = isHighGState(activeState) ? 16.0f : (blinking_ ? 24.0f : (activeState == ReactionState::Dancing ? 13.0f : 9.0f));
     const float alpha = 1.0f - std::exp(-rate * dtSec);
 
     pose_.eyeOffsetX = lerpf(pose_.eyeOffsetX, target.eyeOffsetX, alpha);

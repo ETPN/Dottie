@@ -46,6 +46,7 @@ private:
     void handlePacksInstall();
     void handlePacksSelect();
     void handlePacksDelete();
+    void handleWifiReconnect();
     void applyStaConnection();
     void restartMdns();
     void reportProgress(const char* title, int pct, const char* detail, bool force = false);
@@ -70,9 +71,12 @@ private:
     bool activityFlag_ = false;
     bool simResetFlag_ = false;
     std::atomic<bool> mdnsReinitPending_{false};
+    std::atomic<bool> staDisconnectedEvent_{false};
     uint32_t lastStaIpRaw_ = 0u;
     bool staReconnectPending_ = false;
     uint32_t staReconnectAtMs_ = 0;
+    uint32_t lastStaAttemptMs_ = 0;
+    uint8_t staRetryCount_ = 0;
 
     bool otaHeaderChecked_ = false;
     uint8_t otaHeader_[16]{};

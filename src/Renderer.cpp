@@ -101,10 +101,91 @@ ThemePalette paletteFor(const DottieConfig& cfg, bool isNight) {
     return pal;
 }
 
+constexpr uint16_t kSinQ15[91] = {
+    0,     572,   1144,  1715,  2286,  2856,  3425,  3993,  4560,  5126,
+    5690,  6252,  6813,  7371,  7927,  8481,  9032,  9580,  10126, 10668,
+    11207, 11743, 12275, 12803, 13328, 13848, 14364, 14876, 15383, 15886,
+    16384, 16876, 17364, 17846, 18323, 18794, 19260, 19720, 20173, 20621,
+    21062, 21497, 21925, 22347, 22762, 23170, 23571, 23964, 24351, 24730,
+    25101, 25465, 25821, 26169, 26509, 26841, 27165, 27481, 27788, 28087,
+    28377, 28659, 28932, 29196, 29451, 29697, 29934, 30162, 30381, 30591,
+    30791, 30982, 31163, 31335, 31498, 31650, 31794, 31927, 32051, 32165,
+    32269, 32364, 32448, 32523, 32587, 32642, 32687, 32722, 32747, 32762,
+    32767
+};
+
+float fastSinDeg(float deg) {
+    float a = std::fmod(deg, 360.0f);
+    if (a < 0.0f) a += 360.0f;
+    float sign = 1.0f;
+    if (a >= 180.0f) {
+        a -= 180.0f;
+        sign = -1.0f;
+    }
+    if (a > 90.0f) {
+        a = 180.0f - a;
+    }
+    const int idx = static_cast<int>(a);
+    const float frac = a - static_cast<float>(idx);
+    const float s0 = static_cast<float>(kSinQ15[idx]);
+    const float s1 = (idx < 90) ? static_cast<float>(kSinQ15[idx + 1]) : s0;
+    return sign * (s0 + (s1 - s0) * frac) * (1.0f / 32767.0f);
+}
+
+float fastCosDeg(float deg) {
+    return fastSinDeg(deg + 90.0f);
+}
+
+void drawFastArc(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
+                 float startDeg, float sweepDeg, uint16_t fg, uint16_t bg, bool roundEnds) {
+    if (sweepDeg <= 0.1f || rOut <= rIn) {
+        return;
+    }
+    if (sweepDeg > 360.0f) {
+        sweepDeg = 360.0f;
+    }
+    const int steps = std::max(1, static_cast<int>(std::ceil(sweepDeg / 6.0f)));
+    const float dDeg = sweepDeg / static_cast<float>(steps);
+    const float fOut = static_cast<float>(rOut);
+    const float fIn = static_cast<float>(rIn);
+
+    auto ptX = [cx](float deg, float rad) -> int16_t {
+        return static_cast<int16_t>(std::lround(static_cast<float>(cx) - fastSinDeg(deg) * rad));
+    };
+    auto ptY = [cy](float deg, float rad) -> int16_t {
+        return static_cast<int16_t>(std::lround(static_cast<float>(cy) + fastCosDeg(deg) * rad));
+    };
+
+    int16_t prevOx = ptX(startDeg, fOut);
+    int16_t prevOy = ptY(startDeg, fOut);
+    int16_t prevIx = ptX(startDeg, fIn);
+    int16_t prevIy = ptY(startDeg, fIn);
+
+    for (int i = 1; i <= steps; ++i) {
+        const float deg = startDeg + dDeg * static_cast<float>(i);
+        const int16_t ox = ptX(deg, fOut);
+        const int16_t oy = ptY(deg, fOut);
+        const int16_t ix = ptX(deg, fIn);
+        const int16_t iy = ptY(deg, fIn);
+        spr.fillTriangle(prevOx, prevOy, ox, oy, ix, iy, fg);
+        spr.fillTriangle(prevOx, prevOy, ix, iy, prevIx, prevIy, fg);
+        prevOx = ox;
+        prevOy = oy;
+        prevIx = ix;
+        prevIy = iy;
+    }
+
+    if (roundEnds && sweepDeg < 359.5f) {
+        const float rMid = 0.5f * (fOut + fIn);
+        const int16_t capR = std::max<int16_t>(1, (rOut - rIn) / 2);
+        spr.fillSmoothCircle(ptX(startDeg, rMid), ptY(startDeg, rMid), capR, fg, bg);
+        spr.fillSmoothCircle(ptX(startDeg + sweepDeg, rMid), ptY(startDeg + sweepDeg, rMid), capR, fg, bg);
+    }
+}
+
 void drawFullRingTrack(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t rOut, int16_t rIn,
                        uint16_t fg, uint16_t bg) {
-    spr.drawSmoothArc(cx, cy, rOut, rIn, 0, 180, fg, bg, false);
-    spr.drawSmoothArc(cx, cy, rOut, rIn, 180, 360, fg, bg, false);
+    drawFastArc(spr, cx, cy, rOut, rIn, 0.0f, 360.0f, fg, bg, false);
 }
 
 void drawEye(DottieCanvas& spr, int16_t ex, int16_t ey, int16_t ew, int16_t eh, int16_t radius,
@@ -171,7 +252,7 @@ void drawDanceEqualizer(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
     const int16_t totalW = kBars * bw + (kBars - 1) * gap;
     const int16_t startX = cx - totalW / 2;
     const float energy = 0.45f + 0.55f * clampf(intensity, 0.0f, 1.0f);
-    const float tSec = static_cast<float>(nowMs) * 0.011f;
+    const float tSec = static_cast<float>(nowMs % 571u) / 571.0f * kTwoPi;
     for (int i = 0; i < kBars; ++i) {
         const float wave = 0.25f + 0.75f * std::fabs(std::sin(tSec + static_cast<float>(i) * 1.15f));
         const int16_t bh = scMin1((5.0f + wave * 17.0f * kWeights[i]) * energy, scale);
@@ -188,7 +269,7 @@ void drawDanceRaveWave(DottieCanvas& spr, int16_t cx, int16_t cy, float scale,
     const int16_t totalW = kBars * bw + (kBars - 1) * gap;
     const int16_t startX = cx - totalW / 2;
     const float energy = 0.55f + 0.45f * clampf(intensity, 0.0f, 1.0f);
-    const float tSec = static_cast<float>(nowMs) * 0.016f;
+    const float tSec = static_cast<float>(nowMs % 393u) / 393.0f * kTwoPi;
     for (int i = 0; i < kBars; ++i) {
         const float wave = std::fabs(std::sin(tSec + static_cast<float>(i) * 0.9f));
         const int16_t bh = scMin1((5.0f + wave * 18.0f) * energy, scale);
@@ -1021,66 +1102,63 @@ void drawCompanionHudRing(DottieCanvas& spr, int16_t cx, int16_t cy, int16_t r, 
     const float intensity = clampf(p.pose.hudIntensity, 0.0f, 1.0f);
 
     if (p.state == ReactionState::Scared) {
-        const uint32_t pulse = (nowMs / 120u) % 2u;
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 60u, 300u, pulse ? pal.alert : pal.warn, pal.bg, true);
+        const float pulse = 0.5f + 0.5f * fastSinDeg(static_cast<float>(nowMs % 280u) * (360.0f / 280.0f));
+        const float halfSpan = 95.0f + 30.0f * pulse;
+        drawFastArc(spr, cx, cy, rOut, rIn, 180.0f - halfSpan, 2.0f * halfSpan,
+                    (pulse >= 0.5f) ? pal.alert : pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::Surprised) {
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 120u, 240u, pal.warn, pal.bg, true);
+        drawFastArc(spr, cx, cy, rOut, rIn, 120.0f, 120.0f, pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::ChimeDriving) {
-        const uint32_t pulse = (nowMs / 180u) % 2u;
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 135u, 225u, pulse ? pal.warn : pal.track, pal.bg, true);
+        const float pulse = 0.5f + 0.5f * fastSinDeg(static_cast<float>(nowMs % 360u) * (360.0f / 360.0f));
+        const float halfSpan = 32.0f + 22.0f * pulse;
+        drawFastArc(spr, cx, cy, rOut, rIn, 180.0f - halfSpan, 2.0f * halfSpan, pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::ChimeParked) {
-        const uint32_t pulse = (nowMs / 240u) % 2u;
-        const uint16_t col = pulse ? pal.accent : dimColor565(pal.accent, 0.55f);
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 65u, 115u, col, pal.bg, true);
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 245u, 295u, col, pal.bg, true);
+        const float pulse = 0.5f + 0.5f * fastSinDeg(static_cast<float>(nowMs % 480u) * (360.0f / 480.0f));
+        const uint16_t col = dimColor565(pal.accent, 0.55f + 0.45f * pulse);
+        drawFastArc(spr, cx, cy, rOut, rIn, 65.0f, 50.0f, col, pal.bg, true);
+        drawFastArc(spr, cx, cy, rOut, rIn, 245.0f, 50.0f, col, pal.bg, true);
     } else if (p.state == ReactionState::HardBrake || snap.lonG < -0.20f) {
         const float mag = clampf(std::max(intensity, -snap.lonG), 0.15f, 1.0f);
-        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 180u - halfSpan, 180u + halfSpan, pal.alert, pal.bg, true);
+        const float halfSpan = 20.0f + 55.0f * mag;
+        drawFastArc(spr, cx, cy, rOut, rIn, 180.0f - halfSpan, 2.0f * halfSpan, pal.alert, pal.bg, true);
     } else if (p.state == ReactionState::HardAccel || snap.lonG > 0.20f) {
         const float mag = clampf(std::max(intensity, snap.lonG), 0.15f, 1.0f);
-        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(20.0f + 55.0f * mag));
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 360u - halfSpan, halfSpan, pal.accent, pal.bg, true);
+        const float halfSpan = 20.0f + 55.0f * mag;
+        drawFastArc(spr, cx, cy, rOut, rIn, 360.0f - halfSpan, 2.0f * halfSpan, pal.accent, pal.bg, true);
     } else if (p.state == ReactionState::HardCornerLeft || snap.latG < -0.20f) {
         const float mag = clampf(std::max(intensity, -snap.latG), 0.15f, 1.0f);
-        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(18.0f + 48.0f * mag));
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 90u - halfSpan, 90u + halfSpan, pal.warn, pal.bg, true);
+        const float halfSpan = 18.0f + 48.0f * mag;
+        drawFastArc(spr, cx, cy, rOut, rIn, 90.0f - halfSpan, 2.0f * halfSpan, pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::HardCornerRight || snap.latG > 0.20f) {
         const float mag = clampf(std::max(intensity, snap.latG), 0.15f, 1.0f);
-        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(18.0f + 48.0f * mag));
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 270u - halfSpan, 270u + halfSpan, pal.warn, pal.bg, true);
+        const float halfSpan = 18.0f + 48.0f * mag;
+        drawFastArc(spr, cx, cy, rOut, rIn, 270.0f - halfSpan, 2.0f * halfSpan, pal.warn, pal.bg, true);
     } else if (p.state == ReactionState::Dancing) {
         if (p.danceVariant == 1u) {
-            // Dance 2: Swinging top pendulum arc
-            const int32_t swing = static_cast<int32_t>(
-                std::lround(std::sin(static_cast<float>(nowMs % 1508u) / 1508.0f * kTwoPi) * 55.0f));
-            const uint32_t cDeg = static_cast<uint32_t>(180 + swing);
-            spr.drawSmoothArc(cx, cy, rOut, rIn, cDeg - 36u, cDeg + 36u, pal.accent, pal.bg, true);
+            // Dance 2: Smooth swinging top pendulum arc
+            const float swing = fastSinDeg(static_cast<float>(nowMs % 1500u) * (360.0f / 1500.0f)) * 58.0f;
+            drawFastArc(spr, cx, cy, rOut, rIn, 180.0f + swing - 38.0f, 76.0f, pal.accent, pal.bg, true);
         } else if (p.danceVariant == 2u) {
-            // Dance 3: Fast dual-color strobe arcs
-            const uint32_t rot = (nowMs / 10u) % 360u;
+            // Dance 3: Smooth fast dual-color strobe arcs
+            const float rot = static_cast<float>(nowMs % 3200u) * (360.0f / 3200.0f);
             for (uint8_t seg = 0; seg < 4; ++seg) {
-                const uint32_t s = (rot + seg * 90u) % 360u;
-                const uint32_t e = (s + 42u) % 360u;
-                spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, (seg & 1u) ? pal.warn : pal.accent, pal.bg, true);
+                const float s = rot + static_cast<float>(seg) * 90.0f;
+                drawFastArc(spr, cx, cy, rOut, rIn, s, 42.0f, (seg & 1u) ? pal.warn : pal.accent, pal.bg, true);
             }
         } else {
-            const uint32_t rot = (nowMs / 18u) % 360u;
-            const uint32_t span = static_cast<uint32_t>(std::lround(30.0f + 45.0f * intensity));
+            const float rot = static_cast<float>(nowMs % 6000u) * (360.0f / 6000.0f);
+            const float span = 34.0f + 36.0f * intensity;
             for (uint8_t seg = 0; seg < 3; ++seg) {
-                const uint32_t s = (rot + seg * 120u) % 360u;
-                const uint32_t e = (s + span) % 360u;
-                if (s != e) {
-                    spr.drawSmoothArc(cx, cy, rOut, rIn, s, e, pal.accent, pal.bg, true);
-                }
+                const float s = rot + static_cast<float>(seg) * 120.0f;
+                drawFastArc(spr, cx, cy, rOut, rIn, s, span, pal.accent, pal.bg, true);
             }
         }
     } else if (p.state == ReactionState::HighSpeed) {
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 110u, 250u, pal.accent, pal.bg, true);
+        drawFastArc(spr, cx, cy, rOut, rIn, 110.0f, 140.0f, pal.accent, pal.bg, true);
     } else {
         // Gentle ambient breathing aura at top
-        const uint32_t halfSpan = static_cast<uint32_t>(std::lround(16.0f + 24.0f * intensity));
-        spr.drawSmoothArc(cx, cy, rOut, rIn, 180u - halfSpan, 180u + halfSpan, pal.accent, pal.bg, true);
+        const float halfSpan = 16.0f + 24.0f * intensity;
+        drawFastArc(spr, cx, cy, rOut, rIn, 180.0f - halfSpan, 2.0f * halfSpan, pal.accent, pal.bg, true);
     }
 }
 
