@@ -23,6 +23,12 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade "platformio>=6.1,<7"
 
+      - name: Verify Gzipped Web UI Header
+        run: python scripts/build_webui.py --check
+
+      - name: Verify Binary Root CA Bundle
+        run: python scripts/build_ca_bundle.py --check
+
       - name: Run Native Unit Tests
         run: pio test -e native
 

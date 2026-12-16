@@ -11,10 +11,11 @@ Dottie is a plug-and-play automotive companion gauge supporting **either** an **
   - **Buddy (Default):** Minimalist glowing pill eyes + reactive status/equalizer bar (`olli-ai/BuddyFace` style)
   - **Classic:** Expressive procedural eyes, blush, and reactive mouths
   - **Anime:** Glossy starry sparkle eyes, winged lashes, and animated expressions
-  - **Custom GIF / 10 GitHub Face Packs:** Upload individual `.gif` files or download any of **10 built-in 9-slot packs** directly from [`packs/`](packs/README.md) (`idle`, `happy`, `brake`, `accel`, `corner`, `dance`, `scared`, `surprised`, `chime`)
+  - **Custom GIF / 14 GitHub Face Packs:** Upload individual `.gif` files or download any of **14 built-in packs** (10 procedural 10-slot packs + 4 illustrated chibi anime 12-slot packs: `chibi-dottie`, `cyber-mika`, `kitsune-yuzu`, `neko-sora`) directly from [`packs/`](packs/README.md) (`idle`, `happy`, `brake`, `accel`, `corner`, `dance`, `dance2`, `dance3`, `scared`, `surprised`, `chime`, `sleepy`), with greyed-out installed status and automatic per-pack **Update** detection
 - **Custom Color Themes:** 5 presets (*Cyber Cyan*, *JDM Red*, *Sakura Pink*, *Matrix Green*, *Amber*) + **Custom Colors** (Accent & Eyes pickers)
 - **Car Chime Detection:** Lightweight Goertzel narrowband tone + cadence detector (`750–3500 Hz`) with **Auto (Any Car)** mode and a 4-second **Learn Chime** button. Distinguishes **`Chime (Parked)`** (curious door/key alert) vs. **`Chime (Alert)`** (`>= 5 MPH` amber dash warning)
-- **Auto Screen-Off:** Turns off backlight & screen after 5 minutes of zero gyro/GPS motion (configurable `Off` / `2–30 min`) for always-on car USB ports; wakes on motion, speed, button, or Web UI
+- **Auto Screen-Off:** Turns off backlight & screen after 5 minutes of zero gyro/GPS motion (configurable `Off` / `2–30 min`) for always-on car USB ports; wakes on motion, speed, music, car chime, button, or Web UI
+- **Hardware Detection & Desk Simulator:** Live tab shows auto-detected Board, IMU, Mic, GPS, and Storage; Simulate tab lets you test `Hard Brake`, `Hard Accel`, `Left/Right Turn`, `Music Dance` (3 styles + Random), `Car Chime`, `Scared`, `Surprised`, `Bored`, `Tired`, and target speed
 - **One-Tap GitHub Releases OTA + Local `.bin` OTA:** Check & flash tagged releases directly from `ETPN/Dottie`, or upload `.bin` files offline from your phone
 
 ---
@@ -25,7 +26,7 @@ You only need **ONE** of the two hardware setups below:
 
 ### Option A — DIY 1.28" Build (`esp32dev`)
 - **Core:** ESP-WROOM-32 (4 MB Flash, `partitions.csv`) + 1.28" 240×240 GC9A01 Round SPI LCD (`TFT_eSPI` 8-bit sprite, `57.6 KB`)
-- **Optional Add-Ons (auto-detected):** MPU6050 IMU, MAX4466/9814 Mic, ATGM336H (or NEO-6M/M8N) GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
+- **Optional Add-Ons (auto-detected):** MPU6050 IMU, INMP441 I2S Mic (or MAX4466/9814 analog fallback), ATGM336H (or NEO-6M/M8N) GPS, Passive Buzzer, Push Button, SPI MicroSD (WWZMDiB)
 
 ### Option B — All-in-One 1.85" Build (`esp32s3_185`)
 - **Core:** Waveshare ESP32-S3-LCD-1.85 Without Touch (16 MB Flash, 8 MB OPI PSRAM, 360×360 `ST77916` QSPI) — see [1.85" Hardware & Pin Reference](docs/porting-1.85-esp32-s3.md)
@@ -43,7 +44,7 @@ You only need **ONE** of the two hardware setups below:
 | **1.28" Round 240×240 GC9A01 IPS TFT LCD** (4-wire SPI, 7-pin) | 1 | **Required** | e.g., Teyleten Robot (`38.0 × 45.5 mm` round PCB + 7-pin tab) |
 | **GY-521 MPU6050** 6-Axis IMU (I2C, 3.3V) | 1 | Optional | Braking, accel, cornering, scared & auto-wake reactions |
 | **INMP441** I2S MEMS Mic *(recommended; MAX4466/9814 analog fallback also supported)* | 1 | Optional | Music Dance mode & Car Chime detection |
-| **WWZMDiB 6-Pin SPI MicroSD TF Card Reader** (5V-regulated w/ level shifter) | 1 | Optional | Extra storage for all 10+ GIF face packs |
+| **WWZMDiB 6-Pin SPI MicroSD TF Card Reader** (5V-regulated w/ level shifter) | 1 | Optional | Extra storage for all 14 GIF face packs |
 | **FAT32 MicroSD Card** (≤ 32 GB) | 1 | Optional | Used with the MicroSD reader |
 | **ATGM336H** GPS+BDS Module w/ Slim Bar Antenna *(recommended; NEO-6M/M8N also supported)* | 1 | Optional | 9600 baud, 3.3V — tiny `12×16 mm` PCB + slim antenna fit inside the 52 mm shell; powers Speedometer, High-Speed eyes & Auto-Sunset |
 | **12 mm Passive Piezo Buzzer** (*passive*, not active) | 1 | Optional | Startup jingles, chimes & alert tones |
@@ -96,7 +97,7 @@ You only need **ONE** of the two hardware setups below:
 ## Build, Test & USB Flash (PlatformIO)
 
 ```powershell
-# Run Host Unit Tests (37 tests)
+# Run Host Unit Tests (43 tests)
 python -m platformio test -e native
 
 # Build & Flash ONLY the environment matching your board:
@@ -125,15 +126,15 @@ python -m platformio run -e esp32s3_185 -t upload
 ## Phone Wi-Fi Control (`http://192.168.4.1` / `http://dottie.local`)
 
 1. **Offline Car Control (Dottie's Own Wi-Fi / AP):** Join the **`Dottie`** Wi-Fi network on your phone and open **`http://192.168.4.1`**. Works completely offline with no internet. Set a WPA2 **Dottie Wi-Fi Password** (8+ chars) in **Settings → Dottie's Own Wi-Fi (AP)** before leaving Dottie permanently in your car.
-2. **Tabs:** **`Live | Simulate | Settings | GIFs | OTA`**.
+2. **Tabs:** **`Live | Simulate | GIFs | OTA | Settings`**.
 3. **Internet Wi-Fi (Optional — Downloads & OTA):** To download GitHub Face Packs or GitHub Releases OTA updates, open **Settings → Internet Wi-Fi** and enter your **home 2.4 GHz Wi-Fi** or **phone Personal Hotspot** name (SSID) and password, then tap **Save Wi-Fi & Security**. *(ESP32 requires 2.4 GHz — on iPhone, enable **Maximize Compatibility** in Personal Hotspot. Dottie's own `Dottie` Wi-Fi stays active at the same time.)*
 
 ---
 
 ## 3D-Printable Gauge Enclosures
 
-Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`enclosure/`](enclosure/README.md) — **100% tool-free assembly** (4-lug 30° bayonet twist-lock rear caps + snap-in C-clip stand). Print the shell for your chosen board (Option A **or** Option B) plus the shared stand:
-- **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + MAX4466 mic + 12 mm buzzer, and bayonet rear cap.
+Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`enclosure/`](enclosure/README.md) — **100% tool-free assembly** (4-lug 45° bayonet twist-lock rear caps + snap-in C-clip stand). Print the shell for your chosen board (Option A **or** Option B) plus the shared stand:
+- **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + INMP441 / MAX4466 mic + 12 mm buzzer, and bayonet rear cap.
 - **Option B — 1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board, rear 20×30 mm 8Ω 2W speaker, and bayonet rear cap (also supports `60mm` JDM pod mode in OpenSCAD).
 - **Shared Dash Stand (`dottie_dash_stand.stl`):** Snap-in C-clip 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).
 
@@ -143,8 +144,9 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 
 ```text
 ├── src/ & include/        # Firmware source (core logic, renderers, board adapters, Web UI)
-├── test/                  # 37 host Unity unit tests (pio test -e native)
-├── packs/                 # 10 downloadable 9-slot animated GIF packs + generator/verifier
+├── test/                  # 43 host Unity unit tests (pio test -e native)
+├── packs/                 # 14 downloadable animated GIF packs (10 procedural 10-slot + 4 anime 12-slot)
+├── certs/ & scripts/      # Trusted root CA PEMs, binary CA bundle & Web UI gzip builders
 ├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide
 ├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference
 └── .github/workflows/     # CI (native tests, packs, STLs, builds) & tagged OTA releases

@@ -45,4 +45,4 @@ python -m platformio run -e esp32s3_185 -t upload
 - `Renderer`: Resolution-independent vector/sprite renderer (auto-scales from `240×240` to `360×360` with `DottieCanvas`)
 - `ImuFilter`, `BeatDetector`, `ChimeDetector`: Tilt-compensated G-force filtering, beat detection, and `750–3500 Hz` Goertzel car chime detector
 - `AutoSleepTracker`, `SolarCalc`, `BuzzerSequencer`, `SimulatorOverride`: Auto screen-off, GPS sunset dimming, sound sequencer, and desk simulator
-- `GifSlot`, `GifPlayer`, `OtaManifest`, `WebPortal`: 9-slot GIF playback, GitHub Face Packs, GitHub Releases OTA, and mobile Web UI
+- `GifSlot`, `GifPlayer`, `OtaManifest`, `WebPortal`: 12-slot GIF playback (including `sleepy` & 3 dance variants), GitHub Face Packs, GitHub Releases OTA, and mobile Web UI

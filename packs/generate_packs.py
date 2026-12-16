@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate 10 distinct 9-slot 120x120 GIF89a animated face packs for Dottie
+Generate 14 animated 120x120 GIF89a face packs (10 procedural 10-slot + 4 illustrated anime 12-slot) for Dottie
 with true LZW compression and an independent LZW round-trip verifier.
 """
 
