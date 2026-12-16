@@ -14,7 +14,7 @@ from typing import Dict, List, Sequence, Tuple
 
 W = 120
 H = 120
-SLOTS = ["idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime"]
+SLOTS = ["idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime", "sleepy"]
 
 # 16-color shared global palette (4-bit indices 0..15)
 PALETTE: List[Tuple[int, int, int]] = [
@@ -59,6 +59,8 @@ FONT_5X7: Dict[str, List[str]] = {
     "3": [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."],
     "=": [".....", ".....", "#####", ".....", "#####", ".....", "....."],
     "#": [".#.#.", "#####", ".#.#.", ".#.#.", "#####", ".#.#.", "....."],
+    "Z": ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+    "z": [".....", ".....", "#####", "...#.", "..#..", ".#...", "#####"],
     " ": [".....", ".....", ".....", ".....", ".....", ".....", "....."],
 }
 
@@ -356,7 +358,7 @@ def make_neon_pulse(slot: str) -> List[Tuple[bytearray, int]]:
         ex_off = -6 if slot == "corner" else (4 if slot == "idle" and f == 3 else ((1 if pulse else -1) if slot == "scared" else 0))
         col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (9 if slot == "dance" else (6 if slot == "accel" else 2)))
         halo = 3 if col == 2 else 13
-        eh = 4 if (slot == "idle" and f == 4) else (22 if slot in ("scared", "surprised") else 18)
+        eh = 4 if (slot == "idle" and f == 4) or slot == "sleepy" else (22 if slot in ("scared", "surprised") else 18)
         ew = 14 if slot != "scared" else 16
         for idx, sx in enumerate((-20, 20)):
             x = 60 + sx + ex_off
@@ -389,9 +391,13 @@ def make_neon_pulse(slot: str) -> List[Tuple[bytearray, int]]:
             if pulse:
                 c.line(90, 42, 95, 36, 2, 5)
                 c.line(92, 50, 98, 48, 2, 5)
+        elif slot == "sleepy":
+            c.circle(60, 78, 3 if pulse else 2, 3)
+            if f >= 1:
+                c.text("z", 86, 36 - f * 2, 1, 2 if pulse else 15)
         else:
             c.line(50, 77, 70, 77, 3, col)
-        frames.append((c.px, 120 if slot in ("dance", "scared") else 180))
+        frames.append((c.px, 230 if slot == "sleepy" else (120 if slot in ("dance", "scared") else 180)))
     return frames
 
 
@@ -403,7 +409,7 @@ def make_cozmo_bot(slot: str) -> List[Tuple[bytearray, int]]:
         col = 4 if slot in ("brake", "scared") else (5 if slot in ("surprised", "chime") else (6 if slot == "accel" else 2))
         ey = 58 + (int(round(math.sin(f * 1.5) * 4)) if slot == "dance" else (-2 if slot in ("happy", "brake") and pulse else 0))
         ex_off = (-7 + (1 if pulse else 0)) if slot == "corner" else (5 if slot == "idle" and f == 2 else ((1 if pulse else -1) if slot == "scared" else 0))
-        eh = 3 if (slot == "idle" and f == 4) else (24 if slot in ("scared", "surprised") else (14 if slot == "accel" else 20))
+        eh = 3 if (slot == "idle" and f == 4) or slot == "sleepy" else (24 if slot in ("scared", "surprised") else (14 if slot == "accel" else 20))
         ew = 18
         for idx, sx in enumerate((-20, 20)):
             x = 60 + sx + ex_off
@@ -425,8 +431,10 @@ def make_cozmo_bot(slot: str) -> List[Tuple[bytearray, int]]:
             c.text("!", 92, 42, 2, 5)
         elif slot == "dance":
             draw_eq5(c, 60, 81, f, col)
+        elif slot == "sleepy":
+            c.text("z", 86, 36 - f * 2, 1, 2 if pulse else 3)
         c.scanlines(2, 0)
-        frames.append((c.px, 110 if slot in ("dance", "scared") else 170))
+        frames.append((c.px, 220 if slot == "sleepy" else (110 if slot in ("dance", "scared") else 170)))
     return frames
 
 
@@ -441,6 +449,7 @@ def make_pwn_cyber(slot: str) -> List[Tuple[bytearray, int]]:
         "scared": ["(X_X)", "(@_@)", "(X_X)", "(@_@)"],
         "surprised": ["(O_O)", "(!_!)", "(O_O)", "(!_!)"],
         "chime": ["(?_?)", "(!_!)", "(?_?)", "(!_!)"],
+        "sleepy": ["(-_-)z", "(-_-)Z", "(-_-)z", "(-_-)"],
     }
     seq = face_map[slot]
     frames = []
@@ -475,6 +484,9 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
             for sx in (-16, 16):
                 c.line(60 + sx - 6, 54 + by, 60 + sx, 48 + by, 3, col)
                 c.line(60 + sx, 48 + by, 60 + sx + 6, 54 + by, 3, col)
+        elif slot == "sleepy":
+            for sx in (-16, 16):
+                c.line(60 + sx - 6, 52 + by, 60 + sx + 6, 52 + by, 3, 12)
         elif slot == "brake":
             c.line(38, 48, 50, 53, 3, col)
             c.line(38, 58, 50, 53, 3, col)
@@ -503,7 +515,9 @@ def make_neko_pixel(slot: str) -> List[Tuple[bytearray, int]]:
             c.text(":3", 60, 70 + by + (1 if slot == "happy" and pulse else 0), 2, 8)
         if slot == "chime" and pulse:
             c.text("!", 92, 42, 2, 5)
-        frames.append((c.px, 130 if slot == "dance" else 190))
+        elif slot == "sleepy":
+            c.text("z", 86, 38 - f * 2, 1, 15 if pulse else 12)
+        frames.append((c.px, 220 if slot == "sleepy" else (130 if slot == "dance" else 190)))
     return frames
 
 
@@ -530,6 +544,10 @@ def make_mecha_visor(slot: str) -> List[Tuple[bytearray, int]]:
             c.line(34, 68, 52, 60, 5, col)
             c.line(86, 52, 68, 60, 5, col)
             c.line(86, 68, 68, 60, 5, col)
+        elif slot == "sleepy":
+            c.line(34, 60, 52, 60, 3, 3)
+            c.line(68, 60, 86, 60, 3, 3)
+            c.text("z", 86, 36 - f * 2, 1, 3 if pulse else 12)
         else:
             c.line(32 + ox, 54, 54 + ox, 62, 5, col)
             c.line(88 + ox, 54, 66 + ox, 62, 5, col)
@@ -553,7 +571,7 @@ def make_retro_crt(slot: str) -> List[Tuple[bytearray, int]]:
         dim = 14
         c.round_rect(24, 30, 72, 60, 10, dim)
         c.round_rect(27, 33, 66, 54, 8, 0)
-        eh = 3 if (slot == "idle" and f == 4) else (18 if slot in ("scared", "surprised") else 14)
+        eh = 3 if (slot == "idle" and f == 4) or slot == "sleepy" else (18 if slot in ("scared", "surprised") else 14)
         ox = (-6 + (1 if pulse else 0)) if slot == "corner" else ((1 if pulse else -1) if slot == "scared" else 0)
         for idx, sx in enumerate((-14, 14)):
             if slot == "brake":
@@ -577,6 +595,9 @@ def make_retro_crt(slot: str) -> List[Tuple[bytearray, int]]:
             c.circle(60, 72, 4, 5)
             if pulse:
                 c.text("!", 84, 42, 1, 5)
+        elif slot == "sleepy":
+            c.circle(60, 72, 2, dim)
+            c.text("z", 82, 40 - f * 2, 1, 5 if pulse else dim)
         else:
             c.rect(50, 72, 20, 3 if pulse else 2, col)
         c.scanlines(2, 0)
@@ -600,6 +621,8 @@ def make_arcade_ghost(slot: str) -> List[Tuple[bytearray, int]]:
             if slot == "happy":
                 c.line(60 + sx - 5, 50 + by, 60 + sx, 44 + by, 3, 1)
                 c.line(60 + sx, 44 + by, 60 + sx + 5, 50 + by, 3, 1)
+            elif slot == "sleepy":
+                c.line(60 + sx - 5, 49 + by, 60 + sx + 5, 49 + by, 3, 1)
             else:
                 c.circle(60 + sx, 48 + by, 7, 1)
                 c.circle(60 + sx + px_off, 48 + by, 3, 4 if slot in ("scared", "brake") else 13)
@@ -611,7 +634,9 @@ def make_arcade_ghost(slot: str) -> List[Tuple[bytearray, int]]:
             c.line(48, 64 + by, 72, 64 + by, 3, 15 if slot == "scared" else 4)
         elif slot == "chime" and pulse:
             c.text("!", 92, 38, 2, 5)
-        frames.append((c.px, 130))
+        elif slot == "sleepy":
+            c.text("z", 88, 36 - f * 2, 1, 15 if pulse else 1)
+        frames.append((c.px, 220 if slot == "sleepy" else 130))
     return frames
 
 
@@ -627,6 +652,10 @@ def make_sakura_kawaii(slot: str) -> List[Tuple[bytearray, int]]:
             for sx in (-17, 17):
                 c.line(60 + sx - 8, 54 + by, 60 + sx, 46 + by, 4, col)
                 c.line(60 + sx, 46 + by, 60 + sx + 8, 54 + by, 4, col)
+        elif slot == "sleepy":
+            for sx in (-17, 17):
+                c.line(60 + sx - 7, 52 + by, 60 + sx + 7, 52 + by, 3, 8)
+            c.text("z", 86, 36 - f * 2, 1, 15 if pulse else 8)
         elif slot == "brake":
             c.line(35, 46, 49, 52, 4, col)
             c.line(35, 58, 49, 52, 4, col)
@@ -677,6 +706,9 @@ def make_synth_shades(slot: str) -> List[Tuple[bytearray, int]]:
             c.circle(60, 76, 5 if pulse else 3, 5)
         elif slot == "chime" and pulse:
             c.text("!", 94, 38, 2, 5)
+        elif slot == "sleepy":
+            c.rect(52, 74, 16, 3, 13)
+            c.text("z", 88, 36 - f * 2, 1, 9 if pulse else 13)
         else:
             for i in range(-2, 3):
                 c.rect(60 + i * 7 - 2, 74, 4, 4, 5 if slot != "brake" else 4)
@@ -693,9 +725,9 @@ def make_turbo_tach(slot: str) -> List[Tuple[bytearray, int]]:
         ox = -4 if slot == "corner" else 0
         for sx in (-16, 16):
             for seg in range(3):
-                active = (f + seg) % 3 != 0 if slot in ("dance", "scared") else (not (slot == "idle" and f == 4))
+                active = (seg == 2 and slot == "sleepy") or (slot != "sleepy" and ((f + seg) % 3 != 0 if slot in ("dance", "scared") else (not (slot == "idle" and f == 4))))
                 c.rect(60 + sx - 7 + ox, 42 + seg * 7, 14, 4, col if active else 5)
-        lit = (5 if pulse else 4) if slot == "accel" else (5 if slot in ("scared", "brake") else (2 + f % 4))
+        lit = 1 if slot == "sleepy" else ((5 if pulse else 4) if slot == "accel" else (5 if slot in ("scared", "brake") else (2 + f % 4)))
         for i in range(5):
             bc = (4 if i >= 3 else (5 if i == 2 else 6)) if i < lit else 13
             c.round_rect(34 + i * 11, 74, 8, 8, 2, bc)
@@ -705,7 +737,9 @@ def make_turbo_tach(slot: str) -> List[Tuple[bytearray, int]]:
             c.text("!", 92, 42, 2, 5)
         elif slot == "surprised":
             c.circle(60, 32, 3 if pulse else 2, 5)
-        frames.append((c.px, 100 if slot in ("accel", "dance", "scared") else 160))
+        elif slot == "sleepy":
+            c.text("z", 88, 36 - f * 2, 1, 2 if pulse else 13)
+        frames.append((c.px, 220 if slot == "sleepy" else (100 if slot in ("accel", "dance", "scared") else 160)))
     return frames
 
 
@@ -794,7 +828,7 @@ def main() -> None:
     print(f"[OK] Generated/verified {len(index_packs)} packs ({total_files} GIFs, {total_bytes/1024:.1f} KB total)")
     print(f"[OK] index.json size = {index_size} bytes")
     assert len(index_packs) == 14
-    assert total_files == 126
+    assert total_files == 140
     assert index_size < 8192
 
 

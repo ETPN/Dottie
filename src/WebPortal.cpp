@@ -123,25 +123,6 @@ bool isPackInstalled(fs::FS* fs, const char* packId) {
     return fs->exists(dirPath);
 }
 
-bool hasAllStockAnimePacks(fs::FS* fs) {
-    if (fs == nullptr) {
-        return false;
-    }
-    static constexpr const char* kStockPacks[] = {
-        "chibi-dottie", "cyber-mika", "kitsune-yuzu", "neko-sora"
-    };
-    char gifPath[64];
-    for (const char* packId : kStockPacks) {
-        for (size_t i = 0; i < GifSlot::kSlotCount; ++i) {
-            GifSlot::formatPackGifPath(packId, GifSlot::slotName(i), gifPath, sizeof(gifPath));
-            if (!fs->exists(gifPath)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 }  // namespace
 
 void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors, BuzzerAudio& buzzer,
@@ -190,7 +171,6 @@ void WebPortal::begin(DottieConfig& cfg, ConfigStore& store, SensorHub& sensors,
     server_.on("/api/ota", HTTP_POST, [this]() { handleOtaFinish(); }, [this]() { handleOtaUpload(); });
     server_.on("/api/ota/check", HTTP_POST, [this]() { handleOtaCheck(); });
     server_.on("/api/ota/install", HTTP_POST, [this]() { handleOtaRemoteInstall(); });
-    server_.on("/api/ota/install-fs", HTTP_POST, [this]() { handleOtaFsInstall(); });
     server_.on("/api/gifs", HTTP_GET, [this]() { handleGetGifs(); });
     server_.on("/api/gifs/upload", HTTP_POST, [this]() { handleGifUploadFinish(); }, [this]() { handleGifUpload(); });
     server_.on("/api/gifs/delete", HTTP_POST, [this]() { handleGifDelete(); });
@@ -853,9 +833,6 @@ void WebPortal::handleOtaCheck() {
     remoteOtaVersion_.clear();
     remoteOtaMd5_[0] = '\0';
     remoteOtaSize_ = 0;
-    remoteFsUrl_.clear();
-    remoteFsMd5_[0] = '\0';
-    remoteFsSize_ = 0;
 
     if (!isAllowedMutationRequest(false)) {
         return;
@@ -942,26 +919,6 @@ void WebPortal::handleOtaCheck() {
                     if (OtaManifest::isValidMd5Hex(dlMd5)) {
                         std::strncpy(remoteOtaMd5_, dlMd5, sizeof(remoteOtaMd5_) - 1);
                         remoteOtaMd5_[sizeof(remoteOtaMd5_) - 1] = '\0';
-                    }
-                }
-                const char* fsUrl = targetObj["fsUrl"] | "";
-                const char* fsMd5 = targetObj["fsMd5"] | "";
-                const size_t fsSize = targetObj["fsSize"] | 0u;
-                const bool validFsUrl = !targetObj.isNull() && fsUrl[0] != '\0' && OtaManifest::isSafeHttpsUrl(fsUrl);
-                fs::FS* fs = (gifPlayer_ != nullptr) ? gifPlayer_->storageFs() : nullptr;
-                const bool stockPacksMissing = !hasAllStockAnimePacks(fs);
-                const bool showFsInstall = validFsUrl && stockPacksMissing;
-                doc["fsAvailable"] = showFsInstall;
-                doc["fsInstalled"] = !stockPacksMissing;
-                if (validFsUrl) {
-                    remoteFsUrl_ = fsUrl;
-                    remoteFsSize_ = fsSize;
-                    if (showFsInstall) {
-                        doc["fsSize"] = fsSize;
-                    }
-                    if (OtaManifest::isValidMd5Hex(fsMd5)) {
-                        std::strncpy(remoteFsMd5_, fsMd5, sizeof(remoteFsMd5_) - 1);
-                        remoteFsMd5_[sizeof(remoteFsMd5_) - 1] = '\0';
                     }
                 }
                 if (!hasTarget && latestVer[0] != '\0') {
@@ -1194,185 +1151,6 @@ void WebPortal::handleOtaRemoteInstall() {
     } else {
         doc["ok"] = false;
         doc["error"] = errMsg.length() ? errMsg : "Remote OTA failed";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-    }
-}
-
-void WebPortal::handleOtaFsInstall() {
-    activityFlag_ = true;
-    if (!isAllowedMutationRequest(true)) {
-        return;
-    }
-    JsonDocument doc;
-    if (WiFi.status() != WL_CONNECTED) {
-        doc["ok"] = false;
-        doc["error"] = "STA Wi-Fi not connected";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-
-    const std::string targetUrl = remoteFsUrl_;
-    if (!OtaManifest::isSafeHttpsUrl(targetUrl.c_str())) {
-        doc["ok"] = false;
-        doc["error"] = "No verified preloaded packs URL. Run Check GitHub Updates first.";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-
-    if (gifPlayer_ != nullptr) {
-        gifPlayer_->closeActive();
-    }
-    LittleFS.end();
-
-    if (!hasTlsHeap()) {
-        LittleFS.begin(true);
-        doc["ok"] = false;
-        doc["error"] = "Low contiguous RAM for HTTPS. Reboot Dottie and retry.";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-
-    WiFiClientSecure tlsClient;
-    HTTPClient http;
-    if (!openHttpsGet(tlsClient, http, targetUrl.c_str(), 15000u)) {
-        LittleFS.begin(true);
-        doc["ok"] = false;
-        doc["error"] = "Invalid packs image URL";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-
-    const int code = http.GET();
-    if (code != HTTP_CODE_OK) {
-        const String err = (code > 0) ? (String("HTTP ") + code) : http.errorToString(code);
-        http.end();
-        tlsClient.stop();
-        LittleFS.begin(true);
-        doc["ok"] = false;
-        doc["error"] = err;
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-
-    const int contentLen = http.getSize();
-    WiFiClient* stream = http.getStreamPtr();
-    if (stream == nullptr ||
-        !Update.begin(contentLen > 0 ? static_cast<size_t>(contentLen) : UPDATE_SIZE_UNKNOWN, U_SPIFFS)) {
-        const String err = Update.errorString();
-        http.end();
-        tlsClient.stop();
-        LittleFS.begin(true);
-        doc["ok"] = false;
-        doc["error"] = err.length() ? err : "Update.begin(U_SPIFFS) failed";
-        String out;
-        serializeJson(doc, out);
-        sendJson(400, out);
-        return;
-    }
-    if (OtaManifest::isValidMd5Hex(remoteFsMd5_)) {
-        Update.setMD5(remoteFsMd5_);
-    }
-    reportProgress("FLASHING PACKS", 0, "Connecting...", true);
-
-    std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[1024]);
-    if (!buf) {
-        Update.abort();
-        http.end();
-        tlsClient.stop();
-        LittleFS.begin(true);
-        sendJson(500, "{\"ok\":false,\"error\":\"Out of memory\"}");
-        return;
-    }
-
-    bool ok = true;
-    String errMsg;
-    uint32_t lastDataMs = millis();
-    int remaining = contentLen;
-    size_t totalWritten = 0;
-
-    while ((http.connected() || stream->available() > 0) && (remaining > 0 || remaining == -1)) {
-        const size_t avail = static_cast<size_t>(stream->available());
-        if (avail > 0u) {
-            const size_t toRead = std::min<size_t>(avail, 1024u);
-            const int n = stream->readBytes(buf.get(), toRead);
-            if (n > 0) {
-                lastDataMs = millis();
-                if (Update.write(buf.get(), static_cast<size_t>(n)) != static_cast<size_t>(n)) {
-                    ok = false;
-                    errMsg = Update.errorString();
-                    break;
-                }
-                totalWritten += static_cast<size_t>(n);
-                if (remaining > 0) {
-                    remaining -= n;
-                }
-                {
-                    const size_t expected = (contentLen > 0) ? static_cast<size_t>(contentLen) : remoteFsSize_;
-                    char detail[32];
-                    int pct = -1;
-                    if (expected > 0u) {
-                        pct = static_cast<int>(std::min<size_t>(99u, (totalWritten * 100u) / expected));
-                        std::snprintf(detail, sizeof(detail), "%d%% (%u KB)", pct,
-                                      static_cast<unsigned>(totalWritten / 1024u));
-                    } else {
-                        std::snprintf(detail, sizeof(detail), "%u KB", static_cast<unsigned>(totalWritten / 1024u));
-                    }
-                    reportProgress("FLASHING PACKS", pct, detail);
-                }
-                yield();
-            }
-        } else {
-            if (static_cast<uint32_t>(millis() - lastDataMs) > 12000u) {
-                ok = false;
-                errMsg = "Download timed out";
-                break;
-            }
-            delay(2);
-        }
-    }
-
-    if (ok && contentLen > 0 && remaining > 0) {
-        ok = false;
-        errMsg = "Incomplete LittleFS download";
-    }
-    if (ok && remoteFsSize_ > 0u && totalWritten != remoteFsSize_) {
-        ok = false;
-        errMsg = "Downloaded size mismatch";
-    }
-    if (ok && !Update.end(true)) {
-        ok = false;
-        errMsg = Update.errorString();
-    } else if (!ok) {
-        Update.abort();
-    }
-    http.end();
-    tlsClient.stop();
-
-    if (ok) {
-        reportProgress("PACKS READY", 100, "Rebooting...", true);
-        doc["ok"] = true;
-        doc["message"] = "Preloaded anime packs installed! Rebooting...";
-        String out;
-        serializeJson(doc, out);
-        sendJson(200, out);
-        pendingReboot_ = true;
-        rebootAtMs_ = millis() + 600u;
-    } else {
-        LittleFS.begin(true);
-        doc["ok"] = false;
-        doc["error"] = errMsg.length() ? errMsg : "Preloaded packs install failed";
         String out;
         serializeJson(doc, out);
         sendJson(400, out);

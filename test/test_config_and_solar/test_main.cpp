@@ -181,7 +181,10 @@ void test_gif_slot_validation_and_mapping() {
     TEST_ASSERT_EQUAL_STRING("corner", GifSlot::primarySlotFor(ReactionState::HardCornerLeft, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("dance", GifSlot::primarySlotFor(ReactionState::Dancing, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("happy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Happy));
+    TEST_ASSERT_EQUAL_STRING("sleepy", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Sleepy));
+    TEST_ASSERT_EQUAL_STRING("sleepy", GifSlot::primarySlotFor(ReactionState::Sleepy, IdleMood::Chill));
     TEST_ASSERT_EQUAL_STRING("idle", GifSlot::primarySlotFor(ReactionState::Idle, IdleMood::Curious));
+    TEST_ASSERT_TRUE(GifSlot::isValidSlotName("sleepy"));
 
     char path[64];
     GifSlot::formatGifPath("brake", path, sizeof(path));

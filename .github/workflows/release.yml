@@ -32,11 +32,6 @@ jobs:
       - name: Build Waveshare ESP32-S3 1.85" (esp32s3_185)
         run: pio run -e esp32s3_185
 
-      - name: Build LittleFS Filesystem Images (Preloaded Anime Packs)
-        run: |
-          pio run -e esp32dev -t buildfs
-          pio run -e esp32s3_185 -t buildfs
-
       - name: Package Release Assets & manifest.json
         shell: python {0}
         env:
@@ -48,8 +43,6 @@ jobs:
           os.makedirs('dist', exist_ok=True)
           shutil.copy2('.pio/build/esp32dev/firmware.bin', 'dist/dottie-esp32dev.bin')
           shutil.copy2('.pio/build/esp32s3_185/firmware.bin', 'dist/dottie-esp32s3_185.bin')
-          shutil.copy2('.pio/build/esp32dev/littlefs.bin', 'dist/dottie-esp32dev-littlefs.bin')
-          shutil.copy2('.pio/build/esp32s3_185/littlefs.bin', 'dist/dottie-esp32s3_185-littlefs.bin')
 
           with open('include/AppVersion.h', 'r', encoding='utf-8') as f:
               m = re.search(r'kFirmwareVersion\s*=\s*"([^"]+)"', f.read())
@@ -76,18 +69,12 @@ jobs:
                   'esp32dev': {
                       'url': f'{base}/dottie-esp32dev.bin',
                       'size': os.path.getsize('dist/dottie-esp32dev.bin'),
-                      'md5': md5_hex('dist/dottie-esp32dev.bin'),
-                      'fsUrl': f'{base}/dottie-esp32dev-littlefs.bin',
-                      'fsSize': os.path.getsize('dist/dottie-esp32dev-littlefs.bin'),
-                      'fsMd5': md5_hex('dist/dottie-esp32dev-littlefs.bin')
+                      'md5': md5_hex('dist/dottie-esp32dev.bin')
                   },
                   'esp32s3_185': {
                       'url': f'{base}/dottie-esp32s3_185.bin',
                       'size': os.path.getsize('dist/dottie-esp32s3_185.bin'),
-                      'md5': md5_hex('dist/dottie-esp32s3_185.bin'),
-                      'fsUrl': f'{base}/dottie-esp32s3_185-littlefs.bin',
-                      'fsSize': os.path.getsize('dist/dottie-esp32s3_185-littlefs.bin'),
-                      'fsMd5': md5_hex('dist/dottie-esp32s3_185-littlefs.bin')
+                      'md5': md5_hex('dist/dottie-esp32s3_185.bin')
                   }
               }
           }
@@ -109,5 +96,3 @@ jobs:
             dist/manifest.json
             dist/dottie-esp32dev.bin
             dist/dottie-esp32s3_185.bin
-            dist/dottie-esp32dev-littlefs.bin
-            dist/dottie-esp32s3_185-littlefs.bin

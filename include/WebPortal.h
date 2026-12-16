@@ -37,7 +37,6 @@ private:
     void handleOtaUpload();
     void handleOtaCheck();
     void handleOtaRemoteInstall();
-    void handleOtaFsInstall();
     void handleGetGifs();
     void handleGifUploadFinish();
     void handleGifUpload();
@@ -93,9 +92,6 @@ private:
     std::string remoteOtaVersion_;
     char remoteOtaMd5_[33]{};
     size_t remoteOtaSize_ = 0;
-    std::string remoteFsUrl_;
-    char remoteFsMd5_[33]{};
-    size_t remoteFsSize_ = 0;
 
     bool pendingReboot_ = false;
     uint32_t rebootAtMs_ = 0;

@@ -8,7 +8,7 @@ namespace GifSlot {
 namespace {
 
 constexpr const char* kSlotNames[kSlotCount] = {
-    "idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime"
+    "idle", "happy", "brake", "accel", "corner", "dance", "scared", "surprised", "chime", "sleepy"
 };
 
 }  // namespace
@@ -82,10 +82,12 @@ const char* primarySlotFor(ReactionState state, IdleMood mood) {
         case ReactionState::Dancing:
             return "dance";
         case ReactionState::Idle:
-            return (mood == IdleMood::Happy) ? "happy" : "idle";
+            if (mood == IdleMood::Happy) return "happy";
+            if (mood == IdleMood::Sleepy) return "sleepy";
+            return "idle";
         case ReactionState::Sleepy:
         default:
-            return "idle";
+            return "sleepy";
     }
 }
 
