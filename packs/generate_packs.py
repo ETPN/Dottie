@@ -722,6 +722,13 @@ PACK_SPECS = [
     ("turbo-tach", "Turbo Tach", "LED-segment eyes with 5-bar boost shift lights", make_turbo_tach),
 ]
 
+ILLUSTRATED_PACKS = [
+    ("chibi-dottie", "Chibi Dottie", "Pastel pink-to-cyan chibi anime companion with flower clips"),
+    ("cyber-mika", "Cyber Mika", "Cyberpunk twin-tails anime chibi with glowing cyan trim"),
+    ("kitsune-yuzu", "Kitsune Yuzu", "Golden-eared anime fox-girl with crimson scarf and emerald eyes"),
+    ("neko-sora", "Neko Sora", "Silver-haired anime cat companion with icy-blue eyes"),
+]
+
 
 def main() -> None:
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -756,17 +763,39 @@ def main() -> None:
             "slots": list(SLOTS),
         })
 
+    for pack_id, name, desc in ILLUSTRATED_PACKS:
+        pack_dir = os.path.join(base_dir, pack_id)
+        seen_raws = set()
+        for slot in SLOTS:
+            gif_path = os.path.join(pack_dir, f"{slot}.gif")
+            assert os.path.isfile(gif_path), f"Missing illustrated GIF: {gif_path}"
+            with open(gif_path, "rb") as f:
+                raw = f.read()
+            assert raw[:6] == b"GIF89a", f"{pack_id}/{slot}.gif invalid GIF89a header"
+            assert 100 < len(raw) <= 153600, f"{pack_id}/{slot}.gif out-of-range size: {len(raw)}"
+            assert raw not in seen_raws, f"{pack_id}/{slot}.gif duplicates another slot in {pack_id}"
+            seen_raws.add(raw)
+            total_files += 1
+            total_bytes += len(raw)
+
+        index_packs.append({
+            "id": pack_id,
+            "name": name,
+            "desc": desc,
+            "slots": list(SLOTS),
+        })
+
     index_path = os.path.join(base_dir, "index.json")
     with open(index_path, "w", encoding="utf-8") as f:
         json.dump({"packs": index_packs}, f, indent=2)
         f.write("\n")
 
     index_size = os.path.getsize(index_path)
-    print(f"[OK] Generated {len(index_packs)} packs ({total_files} GIFs, {total_bytes/1024:.1f} KB total)")
+    print(f"[OK] Generated/verified {len(index_packs)} packs ({total_files} GIFs, {total_bytes/1024:.1f} KB total)")
     print(f"[OK] index.json size = {index_size} bytes")
-    assert len(index_packs) == 10
-    assert total_files == 90
-    assert index_size < 4096
+    assert len(index_packs) == 14
+    assert total_files == 126
+    assert index_size < 8192
 
 
 if __name__ == "__main__":

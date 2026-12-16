@@ -233,6 +233,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
     <div class="hint" id="otaCheckMsg" style="margin-top:8px">Requires Internet Wi-Fi (home 2.4 GHz router or phone hotspot) in Settings.</div>
     <div class="prog-bg" id="ghOtaProgWrap" style="display:none"><div class="prog-fill flashing" id="ghOtaProg"></div></div>
     <button id="btnInstallOta" class="warn" style="width:100%;margin-top:8px;display:none" onclick="installRemoteOta()">Download &amp; Install Update</button>
+    <button id="btnInstallFs" style="width:100%;margin-top:8px;display:none" onclick="installRemoteFs()">Install Preloaded Anime Packs (LittleFS)</button>
   </div>
   <div class="card">
     <h2>Local Firmware Update (.bin)</h2>
@@ -881,10 +882,12 @@ let pendingOtaUrl = '';
 async function checkOta() {
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
+  const fsBtn = document.getElementById('btnInstallFs');
   const chkBtn = document.getElementById('btnCheckOta');
   const wrap = document.getElementById('ghOtaProgWrap');
   const bar = document.getElementById('ghOtaProg');
   btn.style.display = 'none';
+  if (fsBtn) fsBtn.style.display = 'none';
   chkBtn.disabled = true;
   bar.classList.add('flashing');
   bar.style.width = '100%';
@@ -900,6 +903,10 @@ async function checkOta() {
       btn.textContent = 'Download & Install v' + j.latestVersion;
       btn.style.display = 'block';
     }
+    if (fsBtn && j.fsAvailable) {
+      fsBtn.textContent = 'Install Preloaded Anime Packs' + (j.fsSize ? (' (' + fmtBytes(j.fsSize) + ')') : '');
+      fsBtn.style.display = 'block';
+    }
   } catch (e) {
     msg.textContent = 'Check failed';
   } finally {
@@ -912,10 +919,12 @@ async function installRemoteOta() {
   if (!pendingOtaUrl) return;
   const msg = document.getElementById('otaCheckMsg');
   const btn = document.getElementById('btnInstallOta');
+  const fsBtn = document.getElementById('btnInstallFs');
   const chkBtn = document.getElementById('btnCheckOta');
   const wrap = document.getElementById('ghOtaProgWrap');
   const bar = document.getElementById('ghOtaProg');
   btn.disabled = true;
+  if (fsBtn) fsBtn.disabled = true;
   chkBtn.disabled = true;
   uploading = true;
   bar.classList.add('flashing');
@@ -940,6 +949,7 @@ async function installRemoteOta() {
       wrap.style.display = 'none';
       msg.textContent = 'Error: ' + (j.error || 'Install failed');
       btn.disabled = false;
+      if (fsBtn) fsBtn.disabled = false;
       chkBtn.disabled = false;
     }
   } catch (e) {
@@ -947,6 +957,53 @@ async function installRemoteOta() {
     wrap.style.display = 'none';
     msg.textContent = 'Network error during OTA';
     btn.disabled = false;
+    if (fsBtn) fsBtn.disabled = false;
+    chkBtn.disabled = false;
+  }
+}
+
+async function installRemoteFs() {
+  const msg = document.getElementById('otaCheckMsg');
+  const btn = document.getElementById('btnInstallOta');
+  const fsBtn = document.getElementById('btnInstallFs');
+  const chkBtn = document.getElementById('btnCheckOta');
+  const wrap = document.getElementById('ghOtaProgWrap');
+  const bar = document.getElementById('ghOtaProg');
+  if (btn) btn.disabled = true;
+  fsBtn.disabled = true;
+  chkBtn.disabled = true;
+  uploading = true;
+  bar.classList.add('flashing');
+  bar.style.width = '100%';
+  wrap.style.display = 'block';
+  msg.textContent = 'Flashing preloaded anime packs to storage... Do not unplug!';
+  try {
+    const r = await fetch('/api/ota/install-fs', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: '{}'
+    });
+    const j = await r.json();
+    if (j.ok) {
+      bar.classList.remove('flashing');
+      bar.style.width = '100%';
+      msg.textContent = j.message || 'Packs installed! Rebooting...';
+      toast('Packs installed, rebooting...');
+      setTimeout(() => location.reload(), 6500);
+    } else {
+      uploading = false;
+      wrap.style.display = 'none';
+      msg.textContent = 'Error: ' + (j.error || 'Install failed');
+      if (btn) btn.disabled = false;
+      fsBtn.disabled = false;
+      chkBtn.disabled = false;
+    }
+  } catch (e) {
+    uploading = false;
+    wrap.style.display = 'none';
+    msg.textContent = 'Network error during packs flash';
+    if (btn) btn.disabled = false;
+    fsBtn.disabled = false;
     chkBtn.disabled = false;
   }
 }

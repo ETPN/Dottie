@@ -159,6 +159,70 @@
         "surprised",
         "chime"
       ]
+    },
+    {
+      "id": "chibi-dottie",
+      "name": "Chibi Dottie",
+      "desc": "Pastel pink-to-cyan chibi anime companion with flower clips",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "cyber-mika",
+      "name": "Cyber Mika",
+      "desc": "Cyberpunk twin-tails anime chibi with glowing cyan trim",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "kitsune-yuzu",
+      "name": "Kitsune Yuzu",
+      "desc": "Golden-eared anime fox-girl with crimson scarf and emerald eyes",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
+    },
+    {
+      "id": "neko-sora",
+      "name": "Neko Sora",
+      "desc": "Silver-haired anime cat companion with icy-blue eyes",
+      "slots": [
+        "idle",
+        "happy",
+        "brake",
+        "accel",
+        "corner",
+        "dance",
+        "scared",
+        "surprised",
+        "chime"
+      ]
     }
   ]
 }
