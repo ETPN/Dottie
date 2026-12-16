@@ -14,7 +14,8 @@ void AutoSleepTracker::notifyActivity(uint32_t nowMs) {
     screenOff_ = false;
 }
 
-bool AutoSleepTracker::update(const SensorSnapshot& snap, uint16_t autoOffMinutes, uint32_t nowMs) {
+bool AutoSleepTracker::update(const SensorSnapshot& snap, uint16_t autoOffMinutes, uint32_t nowMs,
+                              bool wakeOnMusic, bool wakeOnChime) {
     if (!initialized_) {
         reset(nowMs);
         return false;
@@ -27,6 +28,8 @@ bool AutoSleepTracker::update(const SensorSnapshot& snap, uint16_t autoOffMinute
 
     const bool hasActivity =
         snap.simActive ||
+        (wakeOnMusic && snap.musicActive) ||
+        (wakeOnChime && snap.chimeActive) ||
         (snap.imuPresent && (std::fabs(snap.lonG) >= 0.08f || std::fabs(snap.latG) >= 0.08f)) ||
         (snap.gpsFix && snap.speedKmh >= 3.0f);
 

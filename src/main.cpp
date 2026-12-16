@@ -165,7 +165,8 @@ void loop() {
     const bool isNight = resolveIsNight(gCfg, snap);
     const uint8_t targetBri = isNight ? gCfg.nightBrightness : gCfg.dayBrightness;
 
-    const bool screenOff = gSleep.update(snap, gCfg.autoOffMinutes, nowMs);
+    const bool screenOff = gSleep.update(snap, gCfg.autoOffMinutes, nowMs,
+                                         gCfg.danceEnabled, gCfg.chimeEnabled);
     if (screenOff != gScreenOff) {
         gScreenOff = screenOff;
         gDisplay.setScreenOff(screenOff, targetBri);

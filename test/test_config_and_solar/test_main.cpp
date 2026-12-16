@@ -222,11 +222,13 @@ void test_auto_sleep_tracker_timeout_wake_and_rollover() {
     tracker.notifyActivity(605000u);
     TEST_ASSERT_FALSE(tracker.isScreenOff());
 
-    // Ambient mic noise alone does NOT keep screen awake (strictly gyro/speedo)
+    // Unconfirmed ambient mic noise alone does NOT keep screen awake
     snap.micPresent = true;
-    snap.musicActive = true;
+    snap.musicActive = false;
     snap.micLevel = 0.90f;
     TEST_ASSERT_TRUE(tracker.update(snap, 5u, 905000u));
+    snap.micPresent = false;
+    snap.micLevel = 0.0f;
 
     // GPS speed >= 3 km/h wakes immediately
     snap.gpsFix = true;
@@ -361,6 +363,34 @@ void test_ota_manifest_https_md5_and_esp_image_header() {
     TEST_ASSERT_FALSE(OtaManifest::isValidEspImageHeader(s3Hdr, sizeof(s3Hdr), 0x0009u));
 }
 
+void test_auto_sleep_wakes_on_music_and_chime_respecting_flags() {
+    AutoSleepTracker tracker;
+    SensorSnapshot snap{};
+
+    tracker.reset(1000u);
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 301000u));  // asleep
+
+    // Music wakes only when wakeOnMusic is true
+    snap.musicActive = true;
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 302000u, false, true));
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 302500u, true, true));
+
+    // Timer was reset on wake; stays awake until 5 min after music stops
+    snap.musicActive = false;
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 602499u, true, true));
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 602500u, true, true));  // asleep again
+
+    // Chime wakes only when wakeOnChime is true
+    snap.chimeActive = true;
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 603000u, true, false));
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 603500u, true, true));
+
+    // Timer was reset on wake; stays awake until 5 min after chime stops
+    snap.chimeActive = false;
+    TEST_ASSERT_FALSE(tracker.update(snap, 5u, 903499u, true, true));
+    TEST_ASSERT_TRUE(tracker.update(snap, 5u, 903500u, true, true));
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -377,5 +407,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_solar_hemispheres_leap_day_and_sunrise_sunset);
     RUN_TEST(test_auto_sleep_rollover_stays_asleep);
     RUN_TEST(test_ota_manifest_https_md5_and_esp_image_header);
+    RUN_TEST(test_auto_sleep_wakes_on_music_and_chime_respecting_flags);
     return UNITY_END();
 }

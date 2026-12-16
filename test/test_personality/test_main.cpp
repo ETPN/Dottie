@@ -389,6 +389,35 @@ void test_reset_reaction_hold_clears_stationary_and_nan_resilience() {
     TEST_ASSERT_EQUAL_UINT8(v0, v1);
 }
 
+void test_sleepy_wakes_directly_to_dancing_and_chime() {
+    PersonalityEngine engine;
+    DottieConfig cfg;
+    cfg.danceEnabled = true;
+    cfg.chimeEnabled = true;
+
+    SensorSnapshot snap{};
+    engine.update(snap, cfg, 1000u);
+    TEST_ASSERT_EQUAL(ReactionState::Sleepy, engine.update(snap, cfg, 122000u).state);
+
+    // Music immediately wakes Sleepy -> Dancing
+    snap.musicActive = true;
+    TEST_ASSERT_EQUAL(ReactionState::Dancing, engine.update(snap, cfg, 122100u).state);
+
+    // Return to Sleepy after music stops and idle timeout elapses
+    snap.musicActive = false;
+    engine.update(snap, cfg, 123000u);
+    TEST_ASSERT_EQUAL(ReactionState::Sleepy, engine.update(snap, cfg, 245000u).state);
+
+    // Chime while parked immediately wakes Sleepy -> ChimeParked
+    snap.chimeActive = true;
+    TEST_ASSERT_EQUAL(ReactionState::ChimeParked, engine.update(snap, cfg, 245100u).state);
+
+    // Chime while driving transitions to ChimeDriving
+    snap.gpsFix = true;
+    snap.speedKmh = 35.0f;
+    TEST_ASSERT_EQUAL(ReactionState::ChimeDriving, engine.update(snap, cfg, 245200u).state);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -404,5 +433,6 @@ int main(int argc, char** argv) {
     RUN_TEST(test_surprised_cooldown_and_chime_preemption);
     RUN_TEST(test_corner_preemption_scared_and_seamless_high_g_transition);
     RUN_TEST(test_reset_reaction_hold_clears_stationary_and_nan_resilience);
+    RUN_TEST(test_sleepy_wakes_directly_to_dancing_and_chime);
     return UNITY_END();
 }
