@@ -638,7 +638,7 @@ void SensorHub::updateMic(const DottieConfig& cfg, uint32_t nowMs, bool micGated
                 const int64_t chMean = chSum / static_cast<int64_t>(frames);
                 for (size_t i = 0; i < frames; ++i) {
                     const int64_t ac = static_cast<int64_t>(latest[i * 2u + activeCh]) - chMean;
-                    const int32_t mapped = static_cast<int32_t>(ac >> 14) + 2048;
+                    const int32_t mapped = static_cast<int32_t>(ac >> 15) + 2048;
                     samples[i] = static_cast<uint16_t>(std::max<int32_t>(0, std::min<int32_t>(4095, mapped)));
                 }
                 baseSnap_.micPresent = true;

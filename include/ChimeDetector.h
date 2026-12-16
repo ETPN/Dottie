@@ -45,6 +45,10 @@ private:
     uint16_t lastOnsetFreqHz_ = 0;
     uint32_t lastToneMs_ = 0;
     bool hasTone_ = false;
+    uint8_t sustainedBlocks_ = 0;
+    uint16_t sustainFreqHz_ = 0;
+    bool currentDingCounted_ = false;
+    uint8_t onsetStreak_ = 0;
 
     bool chimeActive_ = false;
     uint32_t lastChimeMs_ = 0;

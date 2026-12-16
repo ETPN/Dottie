@@ -8,7 +8,9 @@ namespace {
 
 constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr uint32_t kLearnWindowMs = 4000u;
-constexpr uint32_t kSilenceGapMs = 80u;
+constexpr uint32_t kSilenceGapMs = 90u;
+constexpr uint32_t kSustainWindowMs = 80u;
+constexpr int kMaxPitchDriftHz = 125;
 constexpr uint32_t kMinRepeatGapMs = 180u;
 constexpr uint32_t kMaxRepeatGapMs = 2200u;
 constexpr uint32_t kChimeHoldMs = 3000u;
@@ -74,7 +76,7 @@ ChimeResult ChimeDetector::processBlock(const uint16_t* samples,
     }
 
     const float sens = clampf(sensitivity, 0.2f, 3.0f, 1.0f);
-    const float minP2P = std::max(30.0f, 60.0f / sens);
+    const float minP2P = std::max(55.0f, 110.0f / sens);
 
     bool toneMatched = false;
     size_t matchedBin = 0;
@@ -124,14 +126,15 @@ ChimeResult ChimeDetector::processBlock(const uint16_t* samples,
             const bool useTarget = (!learning_ && targetFreqHz >= kMinFreqHz && targetFreqHz <= kMaxFreqHz);
             const size_t checkIdx = useTarget ? nearestBin(targetFreqHz) : bestIdx;
             const float peakRatio = ratios[checkIdx];
-            float bandRatio = peakRatio;
-            if (checkIdx > 0) bandRatio += ratios[checkIdx - 1];
-            if (checkIdx + 1 < kNumBins) bandRatio += ratios[checkIdx + 1];
+            const float leftRatio = (checkIdx > 0) ? ratios[checkIdx - 1] : 0.0f;
+            const float rightRatio = (checkIdx + 1 < kNumBins) ? ratios[checkIdx + 1] : 0.0f;
+            const float pairRatio = peakRatio + std::max(leftRatio, rightRatio);
+            const float bandRatio = peakRatio + leftRatio + rightRatio;
 
             if (useTarget) {
-                toneMatched = (peakRatio >= 0.25f && bandRatio >= 0.42f);
+                toneMatched = (peakRatio >= 0.30f && pairRatio >= 0.55f && bandRatio >= 0.62f);
             } else {
-                toneMatched = (peakRatio >= 0.30f && bandRatio >= 0.52f);
+                toneMatched = (peakRatio >= 0.36f && pairRatio >= 0.65f && bandRatio >= 0.72f);
             }
 
             if (toneMatched) {
@@ -174,27 +177,55 @@ ChimeResult ChimeDetector::processBlock(const uint16_t* samples,
     }
 
     if (toneMatched) {
-        const bool isNewOnset = !hasTone_ || (static_cast<uint32_t>(nowMs - lastToneMs_) >= kSilenceGapMs);
-        if (isNewOnset) {
+        const bool continuesDing =
+            hasTone_ &&
+            (static_cast<uint32_t>(nowMs - lastToneMs_) <= kSustainWindowMs) &&
+            (std::abs(static_cast<int>(matchedFreqHz) - static_cast<int>(sustainFreqHz_)) <= kMaxPitchDriftHz);
+        if (continuesDing) {
+            if (sustainedBlocks_ < 255u) {
+                ++sustainedBlocks_;
+            }
+        } else {
+            sustainedBlocks_ = 1u;
+            sustainFreqHz_ = matchedFreqHz;
+            currentDingCounted_ = false;
+        }
+        hasTone_ = true;
+        lastToneMs_ = nowMs;
+
+        if (!currentDingCounted_ && sustainedBlocks_ >= 2u) {
+            currentDingCounted_ = true;
+            const bool useTarget = (targetFreqHz >= kMinFreqHz && targetFreqHz <= kMaxFreqHz);
             if (hasOnset_) {
                 const uint32_t dt = static_cast<uint32_t>(nowMs - lastOnsetMs_);
-                const int diffHz = static_cast<int>(matchedFreqHz) - static_cast<int>(lastOnsetFreqHz_);
-                if (dt >= kMinRepeatGapMs && dt <= kMaxRepeatGapMs && std::abs(diffHz) <= 250) {
-                    chimeActive_ = true;
-                    lastChimeMs_ = nowMs;
-                    activeFreqHz_ = matchedFreqHz;
+                const int diffHz = std::abs(static_cast<int>(matchedFreqHz) - static_cast<int>(lastOnsetFreqHz_));
+                if (dt >= kMinRepeatGapMs && dt <= kMaxRepeatGapMs && diffHz <= kMaxPitchDriftHz) {
+                    if (onsetStreak_ < 255u) {
+                        ++onsetStreak_;
+                    }
+                    const uint8_t requiredDings = useTarget ? 2u : 3u;
+                    if (onsetStreak_ >= requiredDings) {
+                        chimeActive_ = true;
+                        lastChimeMs_ = nowMs;
+                        activeFreqHz_ = matchedFreqHz;
+                    }
+                } else if (dt > kMaxRepeatGapMs || diffHz > kMaxPitchDriftHz) {
+                    onsetStreak_ = 1u;
                 }
+            } else {
+                onsetStreak_ = 1u;
             }
             hasOnset_ = true;
             lastOnsetMs_ = nowMs;
             lastOnsetFreqHz_ = matchedFreqHz;
-        } else if (chimeActive_) {
+        } else if (currentDingCounted_ && chimeActive_) {
             // Refresh hold while a confirmed chime tone continues
             lastChimeMs_ = nowMs;
             activeFreqHz_ = matchedFreqHz;
         }
-        hasTone_ = true;
-        lastToneMs_ = nowMs;
+    } else if (hasTone_ && static_cast<uint32_t>(nowMs - lastToneMs_) >= kSilenceGapMs) {
+        sustainedBlocks_ = 0u;
+        currentDingCounted_ = false;
     }
 
     res.chimeActive = chimeActive_;

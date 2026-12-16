@@ -197,14 +197,19 @@ void test_chime_detector_detects_repeating_tone_and_rejects_noise() {
         TEST_ASSERT_FALSE(r.chimeActive);
     }
 
-    // Single isolated ding does not trigger until repeated
-    ChimeResult first = detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 2000u);
-    TEST_ASSERT_FALSE(first.chimeActive);
+    // Three sustained dings (2 blocks 30 ms apart per ding) trigger chimeActive in Auto mode
+    auto playDing = [&](const uint16_t* tone, uint32_t t0, uint16_t target) {
+        detector.processBlock(tone, 128, 16000.0f, target, 1.0f, t0);
+        return detector.processBlock(tone, 128, 16000.0f, target, 1.0f, t0 + 30u);
+    };
 
-    // Second ding 500 ms later triggers chimeActive
-    ChimeResult second = detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 2500u);
-    TEST_ASSERT_TRUE(second.chimeActive);
-    TEST_ASSERT_EQUAL_UINT16(1000u, second.detectedFreqHz);
+    ChimeResult first = playDing(tone1000, 2000u, 0);
+    TEST_ASSERT_FALSE(first.chimeActive);
+    ChimeResult second = playDing(tone1000, 2500u, 0);
+    TEST_ASSERT_FALSE(second.chimeActive);
+    ChimeResult third = playDing(tone1000, 3000u, 0);
+    TEST_ASSERT_TRUE(third.chimeActive);
+    TEST_ASSERT_EQUAL_UINT16(1000u, third.detectedFreqHz);
 
     // Learn mode locks onto 1500 Hz tone at 8000 Hz sample rate
     ChimeDetector learner;
@@ -251,10 +256,15 @@ void test_beat_detector_two_beat_music_confirm_and_sensitivity() {
     TEST_ASSERT_TRUE(clap1.beat);
     TEST_ASSERT_FALSE(clap1.musicActive);
 
-    // Second beat within 1500 ms confirms rhythmic music
+    // Second beat within 1100 ms does NOT confirm music yet (requires 3 rhythmic beats)
     const BeatResult clap2 = detector.processBlock(samples, 64, 1.0f, 1400u);
     TEST_ASSERT_TRUE(clap2.beat);
-    TEST_ASSERT_TRUE(clap2.musicActive);
+    TEST_ASSERT_FALSE(clap2.musicActive);
+
+    // Third rhythmic beat within 1100 ms confirms music
+    const BeatResult clap3 = detector.processBlock(samples, 64, 1.0f, 1800u);
+    TEST_ASSERT_TRUE(clap3.beat);
+    TEST_ASSERT_TRUE(clap3.musicActive);
 
     // Rollover across uint32_t max clears stale music hold
     fillSquareWave(samples, 64, 2048, 12);
@@ -273,15 +283,20 @@ void test_chime_detector_target_bounds_drift_hold_and_learn_edges() {
         tone2000[i] = static_cast<uint16_t>(2048.0f + 700.0f * s2);
     }
 
-    // Frequency drift > 250 Hz between consecutive tones must NOT trigger
-    TEST_ASSERT_FALSE(detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 1000u).chimeActive);
-    TEST_ASSERT_FALSE(detector.processBlock(tone2000, 128, 16000.0f, 0, 1.0f, 1500u).chimeActive);
+    // Frequency drift > 125 Hz between consecutive sustained dings must NOT trigger
+    detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 1000u);
+    TEST_ASSERT_FALSE(detector.processBlock(tone1000, 128, 16000.0f, 0, 1.0f, 1030u).chimeActive);
+    detector.processBlock(tone2000, 128, 16000.0f, 0, 1.0f, 1500u);
+    TEST_ASSERT_FALSE(detector.processBlock(tone2000, 128, 16000.0f, 0, 1.0f, 1530u).chimeActive);
 
-    // Locked targetFreqHz=1000 ignores 2000 Hz and triggers on repeating 1000 Hz; expires after 3000 ms
+    // Locked targetFreqHz=1000 ignores 2000 Hz and triggers on 2 sustained 1000 Hz dings; expires after 3000 ms
     ChimeDetector locked;
-    TEST_ASSERT_FALSE(locked.processBlock(tone2000, 128, 16000.0f, 1000u, 1.0f, 1000u).chimeActive);
-    TEST_ASSERT_FALSE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1200u).chimeActive);
-    TEST_ASSERT_TRUE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1600u).chimeActive);
+    locked.processBlock(tone2000, 128, 16000.0f, 1000u, 1.0f, 1000u);
+    TEST_ASSERT_FALSE(locked.processBlock(tone2000, 128, 16000.0f, 1000u, 1.0f, 1030u).chimeActive);
+    locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1200u);
+    TEST_ASSERT_FALSE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1230u).chimeActive);
+    locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1600u);
+    TEST_ASSERT_TRUE(locked.processBlock(tone1000, 128, 16000.0f, 1000u, 1.0f, 1630u).chimeActive);
     TEST_ASSERT_FALSE(locked.processBlock(nullptr, 0, 0.0f, 1000u, 1.0f, 4700u).chimeActive);
 
     // Learn cancel & stale nowMs < learnStartMs safety + 4s timeout without tone
@@ -300,6 +315,102 @@ void test_chime_detector_target_bounds_drift_hold_and_learn_edges() {
     TEST_ASSERT_FALSE(timedOut.learnCompleted);
 }
 
+void test_beat_detector_rejects_ambient_noise_and_steady_hum() {
+    BeatDetector detector;
+    uint16_t samples[128]{};
+    uint32_t nowMs = 1000u;
+
+    // 1. Broadband ambient room/cabin noise (peak-to-peak ~100..180, RMS ~50)
+    for (int iter = 0; iter < 40; ++iter) {
+        for (size_t i = 0; i < 128; ++i) {
+            const uint32_t x = static_cast<uint32_t>((iter * 131u + i * 1103515245u + 12345u));
+            const int32_t n = static_cast<int32_t>((x >> 16) % 160u) - 80;
+            samples[i] = static_cast<uint16_t>(2048 + n);
+        }
+        const BeatResult r = detector.processBlock(samples, 128, 1.0f, nowMs);
+        TEST_ASSERT_FALSE(r.beat);
+        TEST_ASSERT_FALSE(r.musicActive);
+        nowMs += 40u;
+    }
+
+    // 2. Loud steady road/engine hum with minor amplitude ripple (settles and does not trigger music)
+    for (int iter = 0; iter < 15; ++iter) {
+        fillSquareWave(samples, 128, 2048, 240);
+        detector.processBlock(samples, 128, 1.0f, nowMs);
+        nowMs += 250u;
+    }
+    nowMs += 2500u;  // Expire any initial step-on beat hold, then test steady hum
+    for (int iter = 0; iter < 30; ++iter) {
+        const int16_t amp = (iter % 2 == 0) ? 240 : 275;
+        fillSquareWave(samples, 128, 2048, amp);
+        const BeatResult r = detector.processBlock(samples, 128, 1.0f, nowMs);
+        TEST_ASSERT_FALSE(r.beat);
+        TEST_ASSERT_FALSE(r.musicActive);
+        nowMs += 250u;
+    }
+}
+
+void test_chime_detector_rejects_raised_voice_and_music_beats() {
+    uint16_t voiceBlock[128]{};
+    uint16_t beatBlock[128]{};
+    uint16_t pure1000[128]{};
+    uint16_t pure1062[128]{};
+
+    for (size_t i = 0; i < 128; ++i) {
+        const float t = static_cast<float>(i) / 16000.0f;
+        // Raised voice: fundamental 220 Hz + strong formants at 880 Hz, 1100 Hz, 1760 Hz
+        const float v = 0.45f * std::sin(6.2831853f * 220.0f * t) +
+                        0.30f * std::sin(6.2831853f * 880.0f * t) +
+                        0.28f * std::sin(6.2831853f * 1100.0f * t) +
+                        0.20f * std::sin(6.2831853f * 1760.0f * t);
+        voiceBlock[i] = static_cast<uint16_t>(2048.0f + 700.0f * v);
+
+        // Music beat: heavy 120 Hz bass + 1000 Hz synth/snare overtone
+        const float m = 0.65f * std::sin(6.2831853f * 120.0f * t) +
+                        0.35f * std::sin(6.2831853f * 1000.0f * t);
+        beatBlock[i] = static_cast<uint16_t>(2048.0f + 800.0f * m);
+
+        pure1000[i] = static_cast<uint16_t>(2048.0f + 700.0f * std::sin(6.2831853f * 1000.0f * t));
+        pure1062[i] = static_cast<uint16_t>(2048.0f + 700.0f * std::sin(6.2831853f * 1062.5f * t));
+    }
+
+    // 1. Repeated raised voice bursts must NEVER trigger chime
+    ChimeDetector voiceDet;
+    for (int rep = 0; rep < 6; ++rep) {
+        const uint32_t t0 = 1000u + static_cast<uint32_t>(rep) * 400u;
+        TEST_ASSERT_FALSE(voiceDet.processBlock(voiceBlock, 128, 16000.0f, 0, 1.0f, t0).chimeActive);
+        TEST_ASSERT_FALSE(voiceDet.processBlock(voiceBlock, 128, 16000.0f, 0, 1.0f, t0 + 30u).chimeActive);
+    }
+
+    // 2. Repeated music beats with 1000 Hz overtone must NEVER trigger chime
+    ChimeDetector beatDet;
+    for (int rep = 0; rep < 6; ++rep) {
+        const uint32_t t0 = 1000u + static_cast<uint32_t>(rep) * 450u;
+        TEST_ASSERT_FALSE(beatDet.processBlock(beatBlock, 128, 16000.0f, 0, 1.0f, t0).chimeActive);
+        TEST_ASSERT_FALSE(beatDet.processBlock(beatBlock, 128, 16000.0f, 0, 1.0f, t0 + 30u).chimeActive);
+    }
+
+    // 3. Single-block pure 1000 Hz transient clicks (not sustained >= 2 blocks) must NOT trigger
+    ChimeDetector clickDet;
+    for (int rep = 0; rep < 5; ++rep) {
+        const uint32_t t0 = 1000u + static_cast<uint32_t>(rep) * 400u;
+        TEST_ASSERT_FALSE(clickDet.processBlock(pure1000, 128, 16000.0f, 0, 1.0f, t0).chimeActive);
+    }
+
+    // 4. Half-bin pure 1062.5 Hz sustained car chime (3 dings in Auto mode) DOES trigger
+    ChimeDetector halfBinDet;
+    for (int rep = 0; rep < 3; ++rep) {
+        const uint32_t t0 = 1000u + static_cast<uint32_t>(rep) * 500u;
+        halfBinDet.processBlock(pure1062, 128, 16000.0f, 0, 1.0f, t0);
+        const ChimeResult r = halfBinDet.processBlock(pure1062, 128, 16000.0f, 0, 1.0f, t0 + 30u);
+        if (rep < 2) {
+            TEST_ASSERT_FALSE(r.chimeActive);
+        } else {
+            TEST_ASSERT_TRUE(r.chimeActive);
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -313,5 +424,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_imu_upright_y_and_vertical_x_mounts);
     RUN_TEST(test_beat_detector_two_beat_music_confirm_and_sensitivity);
     RUN_TEST(test_chime_detector_target_bounds_drift_hold_and_learn_edges);
+    RUN_TEST(test_beat_detector_rejects_ambient_noise_and_steady_hum);
+    RUN_TEST(test_chime_detector_rejects_raised_voice_and_music_beats);
     return UNITY_END();
 }

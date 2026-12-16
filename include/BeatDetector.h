@@ -17,8 +17,10 @@ public:
                             uint32_t nowMs);
 
 private:
-    float rollingAvg_ = 30.0f;
+    float rollingAvg_ = 50.0f;
     uint32_t lastBeatMs_ = 0;
+    uint32_t prevBeatIntervalMs_ = 0;
+    uint8_t beatStreak_ = 0;
     bool hasBeat_ = false;
     bool musicConfirmed_ = false;
 };
