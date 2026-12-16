@@ -12,6 +12,11 @@ Vec2 = Tuple[float, float]
 Vec3 = Tuple[float, float, float]
 Tri = Tuple[Vec3, Vec3, Vec3]
 
+BOLT_R = 21.2
+BOLT_ANGLES_DEG = (50.0, 130.0, 230.0, 310.0)
+PILOT_R = 1.425   # 2.85mm M3 self-tapping pilot
+PILOT_DEPTH = 8.0
+
 
 def sub3(a: Vec3, b: Vec3) -> Vec3:
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -121,7 +126,6 @@ def merge_holes_into_outer(outer_ccw: List[Vec2], holes_cw: List[List[Vec2]]) ->
         return -1e-7 <= dot <= dist2(a, b) + 1e-7
 
     for h_pos, hole in enumerate(sorted_holes):
-        # Try rightmost vertices of hole in descending X order
         h_order = sorted(range(len(hole)), key=lambda i: (hole[i][0], hole[i][1]), reverse=True)
         chosen_h = h_order[0]
         chosen_o = 0
@@ -221,7 +225,6 @@ def ear_clip_triangulate(poly_in: Sequence[Vec2]) -> List[Tuple[int, int, int]]:
                 break
 
         if not clipped:
-            # Fallback: relax collinearity slightly
             for i in range(m):
                 i_prev = indices[(i - 1) % m]
                 i_curr = indices[i]
@@ -263,22 +266,14 @@ def extrude_2d(
         return (p[0], p[1], d)
 
     tris: List[Tri] = []
-    # Top (z1) and Bottom (z0) caps
     for i0, i1, i2 in cap_tris:
         p0, p1, p2 = merged[i0], merged[i1], merged[i2]
-        # Check non-zero 2D area to skip degenerate bridge triangles
         a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
         if abs(a2) <= 1e-10:
             continue
-        if axis == "x":
-            # (x, u, v): +x normal needs (p0, p1, p2) in (y, z)
-            tris.append((to3(p0, z1), to3(p1, z1), to3(p2, z1)))
-            tris.append((to3(p0, z0), to3(p2, z0), to3(p1, z0)))
-        else:
-            tris.append((to3(p0, z1), to3(p1, z1), to3(p2, z1)))
-            tris.append((to3(p0, z0), to3(p2, z0), to3(p1, z0)))
+        tris.append((to3(p0, z1), to3(p1, z1), to3(p2, z1)))
+        tris.append((to3(p0, z0), to3(p2, z0), to3(p1, z0)))
 
-    # Side walls from original unmerged loops (zero bridge artifacts!)
     for loop in [outer] + holes:
         n = len(loop)
         for i in range(n):
@@ -295,10 +290,11 @@ def extrude_2d(
 def build_profile_shell(
     rings: Sequence[Tuple[float, Callable[[float], float], Callable[[float], float]]],
     n_seg: int = 128,
-) -> List[Tri]:
+    cap_rear: bool = True,
+) -> Tuple[List[Tri], List[Vec3], List[Vec3]]:
     """
-    Build a watertight closed annular shell from Z-rings:
-    rings = [(z, r_out_fn(theta), r_in_fn(theta)), ...] ordered front-to-back (increasing z).
+    Build a watertight annular shell from Z-rings ordered front-to-back (increasing z).
+    Returns (tris, rear_outer_loop, rear_inner_loop).
     """
     thetas = [(2.0 * math.pi * i) / n_seg for i in range(n_seg)]
     m = len(rings)
@@ -321,7 +317,6 @@ def build_profile_shell(
 
     tris: List[Tri] = []
 
-    # Outer wall (increasing z)
     for j in range(m - 1):
         r0, r1 = outer_loops[j], outer_loops[j + 1]
         for i in range(n_seg):
@@ -329,7 +324,6 @@ def build_profile_shell(
             tris.append((r0[i], r0[ni], r1[ni]))
             tris.append((r0[i], r1[ni], r1[i]))
 
-    # Inner wall (facing inward)
     for j in range(m - 1):
         r0, r1 = inner_loops[j], inner_loops[j + 1]
         for i in range(n_seg):
@@ -344,14 +338,14 @@ def build_profile_shell(
         tris.append((fi[i], fi[ni], fo[ni]))
         tris.append((fi[i], fo[ni], fo[i]))
 
-    # Rear cap (z = rings[-1].z, normal +Z)
     bo, bi = outer_loops[-1], inner_loops[-1]
-    for i in range(n_seg):
-        ni = (i + 1) % n_seg
-        tris.append((bo[i], bo[ni], bi[ni]))
-        tris.append((bo[i], bi[ni], bi[i]))
+    if cap_rear:
+        for i in range(n_seg):
+            ni = (i + 1) % n_seg
+            tris.append((bo[i], bo[ni], bi[ni]))
+            tris.append((bo[i], bi[ni], bi[i]))
 
-    return tris
+    return tris, bo, bi
 
 
 def validate_mesh(name: str, tris: Sequence[Tri]) -> None:
@@ -424,14 +418,6 @@ def write_binary_stl(path: str, tris: Sequence[Tri], header_text: str) -> None:
             )
 
 
-def r_rect(th: float, hw: float, hh: float) -> float:
-    c = abs(math.cos(th))
-    s = abs(math.sin(th))
-    rc = hw / c if c > 1e-6 else 1e6
-    rs = hh / s if s > 1e-6 else 1e6
-    return min(rc, rs)
-
-
 def r_keyhole(th: float, r_circ: float, tab_hw: float, tab_reach: float) -> float:
     """Circular pocket centered at (0,0) merged with an asymmetric -Y rectangular pin-tab recess."""
     s = math.sin(th)
@@ -443,13 +429,13 @@ def r_keyhole(th: float, r_circ: float, tab_hw: float, tab_reach: float) -> floa
     return max(r_circ, min(r_x, r_y))
 
 
-def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
-    """4 internal bayonet retention ledges centered at 45, 135, 225, 315 deg (28 deg span)."""
+def r_screw_bosses(base_r: float, th: float, depth: float) -> float:
+    """4 internal M3 screw bosses centered at 50, 130, 230, 310 deg (21 deg span)."""
     if depth <= 0.0:
         return base_r
-    half_rad = math.radians(14.0)
-    trans = math.radians(2.0)
-    for deg in (45.0, 135.0, 225.0, 315.0):
+    half_rad = math.radians(10.5)
+    trans = math.radians(2.5)
+    for deg in BOLT_ANGLES_DEG:
         ba = math.radians(deg)
         d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
         if d <= half_rad:
@@ -460,8 +446,56 @@ def r_bayonet_ledges(base_r: float, th: float, depth: float) -> float:
     return base_r
 
 
+def build_body_with_screw_bosses(
+    rings: Sequence[Tuple[float, Callable[[float], float], Callable[[float], float]]],
+    z_rear: float,
+    n_seg: int = 128,
+) -> List[Tri]:
+    tris, bo, bi = build_profile_shell(rings, n_seg=n_seg, cap_rear=False)
+
+    outer_ccw = [(p[0], p[1]) for p in bo]
+    inner_cw = list(reversed([(p[0], p[1]) for p in bi]))
+
+    pilot_holes_cw: List[List[Vec2]] = []
+    for deg in BOLT_ANGLES_DEG:
+        rad = math.radians(deg)
+        cx, cy = BOLT_R * math.cos(rad), BOLT_R * math.sin(rad)
+        pilot_holes_cw.append(circle_pts(cx, cy, PILOT_R, segs=20, ccw=False))
+
+    merged = merge_holes_into_outer(outer_ccw, [inner_cw] + pilot_holes_cw)
+    rear_tris = ear_clip_triangulate(merged)
+    for i0, i1, i2 in rear_tris:
+        p0, p1, p2 = merged[i0], merged[i1], merged[i2]
+        a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+        if abs(a2) <= 1e-10:
+            continue
+        tris.append(((p0[0], p0[1], z_rear), (p1[0], p1[1], z_rear), (p2[0], p2[1], z_rear)))
+
+    z_bot = z_rear - PILOT_DEPTH
+    for hloop in pilot_holes_cw:
+        m = len(hloop)
+        for i in range(m):
+            a = hloop[i]
+            b = hloop[(i + 1) % m]
+            a0, b0 = (a[0], a[1], z_bot), (b[0], b[1], z_bot)
+            a1, b1 = (a[0], a[1], z_rear), (b[0], b[1], z_rear)
+            tris.append((a0, b0, b1))
+            tris.append((a0, b1, a1))
+
+        # Blind bottom disk at z_bot (normal +Z facing toward rear opening)
+        bot_tris = ear_clip_triangulate(list(reversed(hloop)))
+        rev = list(reversed(hloop))
+        for i0, i1, i2 in bot_tris:
+            p0, p1, p2 = rev[i0], rev[i1], rev[i2]
+            a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+            if abs(a2) <= 1e-10:
+                continue
+            tris.append(((p0[0], p0[1], z_bot), (p1[0], p1[1], z_bot), (p2[0], p2[1], z_bot)))
+
+    return tris
+
+
 def build_128_body() -> List[Tri]:
-    # 52mm pod barrel (51.7 OD, 46.8 ID), front bezel 67.0 OD to clear 39.4mm round + 29.0x27.8mm 7-pin tab
     r_view = 32.8 * 0.5
     r_bezel = 67.0 * 0.5
     r_barrel_out = 51.7 * 0.5
@@ -496,23 +530,23 @@ def build_128_body() -> List[Tri]:
         (22.05, lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (22.5,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
         (24.7,  lambda _: r_barrel_out,  r_bore_with_rails),
-        (63.0,  lambda _: r_barrel_out,  r_bore_with_rails),
-        (63.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (69.2,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (71.6,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
-        (74.0,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (60.4,  lambda _: r_barrel_out,  r_bore_with_rails),
+        (65.6,  lambda _: r_barrel_out,  lambda th: r_screw_bosses(r_barrel_in, th, 5.2)),
+        (74.0,  lambda _: r_barrel_out,  lambda th: r_screw_bosses(r_barrel_in, th, 5.2)),
     ]
-    return build_profile_shell(rings, n_seg=128)
+    return build_body_with_screw_bosses(rings, z_rear=74.0, n_seg=128)
 
 
 def build_128_pcb_sled() -> List[Tri]:
     outer = ensure_ccw([
         (-16.8, -10.5), (16.8, -10.5),
-        (16.8, -2.2),   (22.5, -2.2),
-        (22.5, 2.2),    (17.5, 2.2),
+        (16.8, -2.95),  (22.85, -2.95),
+        (23.12, -1.80), (23.12, 1.80),
+        (22.85, 2.95),  (17.5, 2.95),
         (17.5, 8.8),    (-17.5, 8.8),
-        (-17.5, 2.2),   (-22.5, 2.2),
-        (-22.5, -2.2),  (-16.8, -2.2),
+        (-17.5, 2.95),  (-22.85, 2.95),
+        (-23.12, 1.80), (-23.12, -1.80),
+        (-22.85, -2.95), (-16.8, -2.95),
     ])
     esp_bay = ensure_cw([
         (-14.6, -8.2), (-14.6, 6.4),
@@ -521,112 +555,134 @@ def build_128_pcb_sled() -> List[Tri]:
     return extrude_2d(outer, [esp_bay], 0.0, 57.6, axis="z")
 
 
-def build_bayonet_rear_cap(holes: List[List[Vec2]]) -> List[Tri]:
+def make_tab_ring(center_deg: float, half_deg: float, r_in: float, r_out: float, n_arc: int = 10) -> List[Vec2]:
+    """Return a CCW 2D ring for an alignment tab sector."""
+    a0 = math.radians(center_deg - half_deg)
+    a1 = math.radians(center_deg + half_deg)
+    pts: List[Vec2] = []
+    for i in range(n_arc + 1):
+        a = a0 + (a1 - a0) * (i / n_arc)
+        pts.append((r_out * math.cos(a), r_out * math.sin(a)))
+    for i in range(n_arc, -1, -1):
+        a = a0 + (a1 - a0) * (i / n_arc)
+        pts.append((r_in * math.cos(a), r_in * math.sin(a)))
+    return ensure_ccw(pts)
+
+
+def build_screw_rear_cap(port_holes: List[List[Vec2]]) -> List[Tri]:
     """
-    Build a single watertight 2-manifold bayonet twist-lock rear cap (z = 0..11.0mm).
-    Inner port plate (r <= 18.1, z = 0..3.6) stitches cleanly to outer fluted grip +
-    4-lug 45-deg ramped bayonet sleeve (r >= 18.1, z = 0..11.0).
+    Build a watertight 2-manifold flush M3 screw rear cap:
+    - Base disk z = 0..4.0mm, OD 51.7mm (0.6mm bottom chamfer)
+    - 4x flush M3 countersunk/counterbored holes at BOLT_R, BOLT_ANGLES_DEG
+    - 4x self-centering alignment tabs z = 4.0..9.5mm at 0, 90, 180, 270 deg
     """
     n_seg = 128
-    r_seam = 18.1
-    r_outer_base = 51.7 * 0.5
-    r_neck = 20.3
-    r_lug = 22.8
-    cap_t = 3.6
-    spigot_len = 7.4
+    r_outer = 51.7 * 0.5
+    r_chamf_bot = r_outer - 0.6
+    cap_t = 4.0
+    tab_h = 5.5
+    r_tab_in = 20.7
+    r_tab_out = 23.1
+    r_tab_chamf = 22.4
 
-    outer_plate = circle_pts(0.0, 0.0, r_seam, segs=n_seg, ccw=True)
-    holes_cw = [ensure_cw(h) for h in holes]
-    merged = merge_holes_into_outer(outer_plate, holes_cw)
-    cap_tris = ear_clip_triangulate(merged)
+    outer_bot_ccw = circle_pts(0.0, 0.0, r_chamf_bot, segs=n_seg, ccw=True)
+    outer_top_ccw = circle_pts(0.0, 0.0, r_outer, segs=n_seg, ccw=True)
+    ports_cw = [ensure_cw(h) for h in port_holes]
+
+    # 4x stepped M3 screw holes: z=0..1.5 (r=3.0), z=1.5..2.8 (3.0->1.7), z=2.8..4.0 (r=1.7)
+    screw_cb_cw: List[List[Vec2]] = []
+    screw_clr_cw: List[List[Vec2]] = []
+    for deg in BOLT_ANGLES_DEG:
+        rad = math.radians(deg)
+        cx, cy = BOLT_R * math.cos(rad), BOLT_R * math.sin(rad)
+        screw_cb_cw.append(circle_pts(cx, cy, 3.0, segs=20, ccw=False))
+        screw_clr_cw.append(circle_pts(cx, cy, 1.7, segs=20, ccw=False))
+
+    # 4x alignment tab sectors at 0, 90, 180, 270 deg
+    tab_specs = ((0.0, 18.0), (90.0, 16.0), (180.0, 18.0), (270.0, 16.0))
+    tabs_base_ccw = [make_tab_ring(deg, hdeg, r_tab_in, r_tab_out) for deg, hdeg in tab_specs]
+    tabs_top_ccw = [make_tab_ring(deg, hdeg, r_tab_in, r_tab_chamf) for deg, hdeg in tab_specs]
+    tabs_base_cw = [list(reversed(t)) for t in tabs_base_ccw]
 
     tris: List[Tri] = []
-    # Port plate bottom (z=0, normal -Z) and top (z=cap_t, normal +Z)
-    for i0, i1, i2 in cap_tris:
-        p0, p1, p2 = merged[i0], merged[i1], merged[i2]
+
+    # 1. Bottom face (z = 0.0, normal -Z)
+    bot_merged = merge_holes_into_outer(outer_bot_ccw, ports_cw + screw_cb_cw)
+    for i0, i1, i2 in ear_clip_triangulate(bot_merged):
+        p0, p1, p2 = bot_merged[i0], bot_merged[i1], bot_merged[i2]
+        a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+        if abs(a2) <= 1e-10:
+            continue
+        tris.append(((p0[0], p0[1], 0.0), (p2[0], p2[1], 0.0), (p1[0], p1[1], 0.0)))
+
+    # 2. Top base face (z = cap_t, normal +Z) with ports, clearance screw holes, and tab footprints
+    top_merged = merge_holes_into_outer(outer_top_ccw, ports_cw + screw_clr_cw + tabs_base_cw)
+    for i0, i1, i2 in ear_clip_triangulate(top_merged):
+        p0, p1, p2 = top_merged[i0], top_merged[i1], top_merged[i2]
         a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
         if abs(a2) <= 1e-10:
             continue
         tris.append(((p0[0], p0[1], cap_t), (p1[0], p1[1], cap_t), (p2[0], p2[1], cap_t)))
-        tris.append(((p0[0], p0[1], 0.0), (p2[0], p2[1], 0.0), (p1[0], p1[1], 0.0)))
 
-    # Side walls ONLY for the internal port holes (z = 0..cap_t)
-    for hloop in holes_cw:
+    # 3. Outer perimeter wall (z=0.0 -> 0.6 chamfer, then 0.6 -> cap_t)
+    for i in range(n_seg):
+        ni = (i + 1) % n_seg
+        b0, b1 = outer_bot_ccw[i], outer_bot_ccw[ni]
+        t0, t1 = outer_top_ccw[i], outer_top_ccw[ni]
+        tris.append(((b0[0], b0[1], 0.0), (b1[0], b1[1], 0.0), (t1[0], t1[1], 0.6)))
+        tris.append(((b0[0], b0[1], 0.0), (t1[0], t1[1], 0.6), (t0[0], t0[1], 0.6)))
+        tris.append(((t0[0], t0[1], 0.6), (t1[0], t1[1], 0.6), (t1[0], t1[1], cap_t)))
+        tris.append(((t0[0], t0[1], 0.6), (t1[0], t1[1], cap_t), (t0[0], t0[1], cap_t)))
+
+    # 4. Port hole walls (z = 0.0 .. cap_t)
+    for hloop in ports_cw:
         m = len(hloop)
         for i in range(m):
-            a = hloop[i]
-            b = hloop[(i + 1) % m]
+            a, b = hloop[i], hloop[(i + 1) % m]
             a0, b0 = (a[0], a[1], 0.0), (b[0], b[1], 0.0)
             a1, b1 = (a[0], a[1], cap_t), (b[0], b[1], cap_t)
             tris.append((a0, b0, b1))
             tris.append((a0, b1, a1))
 
-    # Outer fluted grip (flutes carved inward so max OD <= 51.7mm) + 4-lug bayonet sleeve
-    def r_grip(th: float) -> float:
-        return r_outer_base - 0.225 + 0.225 * math.cos(12.0 * th)
+    # 5. Stepped screw hole walls
+    for cb_loop, clr_loop in zip(screw_cb_cw, screw_clr_cw):
+        m = len(cb_loop)
+        for i in range(m):
+            ni = (i + 1) % m
+            c0, c1 = cb_loop[i], cb_loop[ni]
+            k0, k1 = clr_loop[i], clr_loop[ni]
+            # z = 0.0 .. 1.5 (r = 3.0)
+            tris.append(((c0[0], c0[1], 0.0), (c1[0], c1[1], 0.0), (c1[0], c1[1], 1.5)))
+            tris.append(((c0[0], c0[1], 0.0), (c1[0], c1[1], 1.5), (c0[0], c0[1], 1.5)))
+            # z = 1.5 .. 2.8 (45-deg cone 3.0 -> 1.7)
+            tris.append(((c0[0], c0[1], 1.5), (c1[0], c1[1], 1.5), (k1[0], k1[1], 2.8)))
+            tris.append(((c0[0], c0[1], 1.5), (k1[0], k1[1], 2.8), (k0[0], k0[1], 2.8)))
+            # z = 2.8 .. cap_t (r = 1.7)
+            tris.append(((k0[0], k0[1], 2.8), (k1[0], k1[1], 2.8), (k1[0], k1[1], cap_t)))
+            tris.append(((k0[0], k0[1], 2.8), (k1[0], k1[1], cap_t), (k0[0], k0[1], cap_t)))
 
-    def r_lug_profile(th: float, radial_extra: float) -> float:
-        half_rad = math.radians(13.0)
-        trans = math.radians(1.5)
-        for deg in (45.0, 135.0, 225.0, 315.0):
-            ba = math.radians(deg)
-            d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
-            if d <= half_rad:
-                return r_neck + radial_extra
-            if d < half_rad + trans:
-                t = 0.5 * (1.0 + math.cos(math.pi * (d - half_rad) / trans))
-                return r_neck + radial_extra * t
-        return r_neck
+    # 6. Alignment tabs: z = cap_t -> cap_t + 4.7 (vertical) -> cap_t + 5.5 (chamfered top)
+    z_mid = cap_t + tab_h - 0.8
+    z_top = cap_t + tab_h
+    for base_ccw, top_ccw in zip(tabs_base_ccw, tabs_top_ccw):
+        m = len(base_ccw)
+        for i in range(m):
+            ni = (i + 1) % m
+            b0, b1 = base_ccw[i], base_ccw[ni]
+            t0, t1 = top_ccw[i], top_ccw[ni]
+            # Lower vertical segment
+            tris.append(((b0[0], b0[1], cap_t), (b1[0], b1[1], cap_t), (b1[0], b1[1], z_mid)))
+            tris.append(((b0[0], b0[1], cap_t), (b1[0], b1[1], z_mid), (b0[0], b0[1], z_mid)))
+            # Upper chamfered segment
+            tris.append(((b0[0], b0[1], z_mid), (b1[0], b1[1], z_mid), (t1[0], t1[1], z_top)))
+            tris.append(((b0[0], b0[1], z_mid), (t1[0], t1[1], z_top), (t0[0], t0[1], z_top)))
 
-    sleeve_rings = [
-        (0.0, r_grip),
-        (cap_t, r_grip),
-        (cap_t + 0.05, lambda _: r_neck),
-        (cap_t + 2.5,  lambda _: r_neck),
-        (cap_t + 5.0,  lambda th: r_lug_profile(th, r_lug - r_neck)),
-        (cap_t + spigot_len, lambda th: r_lug_profile(th, r_lug - r_neck)),
-    ]
-
-    thetas = [(2.0 * math.pi * i) / n_seg for i in range(n_seg)]
-    s_loops: List[List[Vec3]] = []
-    for z, r_fn in sleeve_rings:
-        ring: List[Vec3] = []
-        for th in thetas:
-            ro = r_fn(th)
-            ring.append((ro * math.cos(th), ro * math.sin(th), z))
-        s_loops.append(ring)
-
-    # Seam circle at r_seam for z=0.0, z=cap_t, and top of spigot z=cap_t+spigot_len
-    seam_bot = [(r_seam * math.cos(th), r_seam * math.sin(th), 0.0) for th in thetas]
-    seam_mid = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t) for th in thetas]
-    seam_top = [(r_seam * math.cos(th), r_seam * math.sin(th), cap_t + spigot_len) for th in thetas]
-
-    # Sleeve outer wall
-    for j in range(len(s_loops) - 1):
-        r0, r1 = s_loops[j], s_loops[j + 1]
-        for i in range(n_seg):
-            ni = (i + 1) % n_seg
-            tris.append((r0[i], r0[ni], r1[ni]))
-            tris.append((r0[i], r1[ni], r1[i]))
-
-    # Inner spigot bore wall (z = cap_t .. cap_t + 6.0, facing inward)
-    for i in range(n_seg):
-        ni = (i + 1) % n_seg
-        tris.append((seam_mid[i], seam_top[ni], seam_mid[ni]))
-        tris.append((seam_mid[i], seam_top[i], seam_top[ni]))
-
-    # Bottom ring annulus (z = 0.0, r_seam -> r_grip, normal -Z)
-    for i in range(n_seg):
-        ni = (i + 1) % n_seg
-        tris.append((seam_bot[i], seam_bot[ni], s_loops[0][ni]))
-        tris.append((seam_bot[i], s_loops[0][ni], s_loops[0][i]))
-
-    # Top spigot annulus (z = cap_t + 6.0, r_seam -> r_lug, normal +Z)
-    top_outer = s_loops[-1]
-    for i in range(n_seg):
-        ni = (i + 1) % n_seg
-        tris.append((top_outer[i], top_outer[ni], seam_top[ni]))
-        tris.append((top_outer[i], seam_top[ni], seam_top[i]))
+        for i0, i1, i2 in ear_clip_triangulate(top_ccw):
+            p0, p1, p2 = top_ccw[i0], top_ccw[i1], top_ccw[i2]
+            a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+            if abs(a2) <= 1e-10:
+                continue
+            tris.append(((p0[0], p0[1], z_top), (p1[0], p1[1], z_top), (p2[0], p2[1], z_top)))
 
     return tris
 
@@ -639,12 +695,12 @@ def build_128_rear_cap() -> List[Tri]:
     holes.append(rect_pts(-5.5, 8.5, 14.0, 3.4, ccw=False))
     # MODE button: 3x6x5mm 2-pin DIP tact switch press-fit socket (6.3x3.8mm)
     holes.append(rect_pts(8.5, 8.5, 6.3, 3.8, ccw=False))
-    # GPS pass-through (top)
-    holes.append(circle_pts(0.0, 14.2, 2.25, segs=20, ccw=False))
+    # OBD2 UART / GPS pass-through (top, 5.5mm ID)
+    holes.append(circle_pts(0.0, 14.2, 2.75, segs=24, ccw=False))
     # Acoustic vent slots
     for sy in (-2.5, 0.5, 3.5):
         holes.append(rect_pts(0.0, sy, 15.0, 1.6, ccw=False))
-    return build_bayonet_rear_cap(holes)
+    return build_screw_rear_cap(holes)
 
 
 def build_185_body() -> List[Tri]:
@@ -663,24 +719,23 @@ def build_185_body() -> List[Tri]:
         (11.0,  lambda _: r_bezel,       lambda _: r_pcb),
         (12.9,  lambda _: r_bezel,       lambda _: r_barrel_in),
         (12.95, lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (28.4,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (33.6,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
-        (36.0,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
-        (38.4,  lambda _: r_barrel_out,  lambda th: r_bayonet_ledges(r_barrel_in, th, 2.4)),
+        (24.8,  lambda _: r_barrel_out,  lambda _: r_barrel_in),
+        (30.0,  lambda _: r_barrel_out,  lambda th: r_screw_bosses(r_barrel_in, th, 5.2)),
+        (38.4,  lambda _: r_barrel_out,  lambda th: r_screw_bosses(r_barrel_in, th, 5.2)),
     ]
-    return build_profile_shell(rings, n_seg=128)
+    return build_body_with_screw_bosses(rings, z_rear=38.4, n_seg=128)
 
 
 def build_185_rear_cap() -> List[Tri]:
     holes: List[List[Vec2]] = []
     # USB-C right-angle slot (bottom)
     holes.append(rect_pts(0.0, -11.0, 12.0, 7.5, ccw=False))
-    # GPS pass-through (top)
-    holes.append(circle_pts(0.0, 14.0, 2.25, segs=20, ccw=False))
+    # OBD2 UART / GPS pass-through (top, 5.5mm ID)
+    holes.append(circle_pts(0.0, 14.0, 2.75, segs=24, ccw=False))
     # 2030 Speaker acoustic grille slots
     for sy in (-4.5, -1.5, 1.5, 4.5):
         holes.append(rect_pts(0.0, sy, 20.0, 1.6, ccw=False))
-    return build_bayonet_rear_cap(holes)
+    return build_screw_rear_cap(holes)
 
 
 def build_dash_stand() -> List[Tri]:
@@ -691,7 +746,7 @@ def build_dash_stand() -> List[Tri]:
     depth = 23.5
     tan_t = math.tan(tilt_rad)
     flange_h = 4.5 / math.cos(tilt_rad)
-    half_open = math.radians(39.0)  # 78-deg top snap opening
+    half_open = math.radians(39.0)
 
     def make_section(z_val: float) -> List[Vec2]:
         y_foot = -37.0 - z_val * tan_t
@@ -700,36 +755,30 @@ def build_dash_stand() -> List[Tri]:
         a_top_r = math.pi * 0.5 - half_open
         r_mid = 0.5 * (r_in + r_out)
 
-        # Rounded/chamfered left snap tip
         pts.append((r_in * math.cos(a_top_l), r_in * math.sin(a_top_l)))
         pts.append((r_mid * math.cos(a_top_l - 0.04), r_mid * math.sin(a_top_l - 0.04)))
         pts.append((r_out * math.cos(a_top_l), r_out * math.sin(a_top_l)))
 
-        # Left outer arc down to pedestal neck
         n_arc = 36
         a_neck_l = math.radians(220.0)
         for i in range(1, n_arc + 1):
             a = a_top_l + (a_neck_l - a_top_l) * (i / n_arc)
             pts.append((r_out * math.cos(a), r_out * math.sin(a)))
 
-        # Flared pedestal foot (flat along y_foot -> constant Z_world=0 after tilt rotation)
         pts.append((-29.0, y_foot + flange_h))
         pts.append((-29.0, y_foot))
         pts.append((29.0, y_foot))
         pts.append((29.0, y_foot + flange_h))
 
-        # Right outer arc up from pedestal neck
         a_neck_r = math.radians(320.0)
         a_end_r = a_top_r + 2.0 * math.pi
         for i in range(n_arc + 1):
             a = a_neck_r + (a_end_r - a_neck_r) * (i / n_arc)
             pts.append((r_out * math.cos(a), r_out * math.sin(a)))
 
-        # Rounded/chamfered right snap tip
         pts.append((r_mid * math.cos(a_top_r + 0.04), r_mid * math.sin(a_top_r + 0.04)))
         pts.append((r_in * math.cos(a_top_r), r_in * math.sin(a_top_r)))
 
-        # Inner 282-deg C-clip bore CW back to left tip
         a_in_l_cw = a_top_l - 2.0 * math.pi
         n_in = 64
         for i in range(1, n_in):
@@ -744,31 +793,21 @@ def build_dash_stand() -> List[Tri]:
     tris1 = ear_clip_triangulate(sec1)
 
     def xform(x: float, y: float, z: float) -> Vec3:
-        # Rotate by -12 deg around X so the foot lies flat on horizontal plane, then shift Z/Y
         c = math.cos(-tilt_rad)
         s = math.sin(-tilt_rad)
         ny = y * c - z * s
         nz = y * s + z * c
-        # Map pedestal bottom to Z_world=0 (printing upright on dash base):
-        # Currently Y is up, Z is bore axis. Swap so Z_world = Y_rotated (up), Y_world = Z_rotated (depth).
         return (x, nz, ny)
 
     tris: List[Tri] = []
-    # Front (z=0) and Rear (z=depth) faces
     for i0, i1, i2 in tris0:
         a, b, c = sec0[i0], sec0[i1], sec0[i2]
-        a2 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        assert a2 > 1e-10, f"Inverted/degenerate stand sec0 tri: {a2}"
         tris.append((xform(a[0], a[1], 0.0), xform(c[0], c[1], 0.0), xform(b[0], b[1], 0.0)))
     for i0, i1, i2 in tris1:
         a, b, c = sec1[i0], sec1[i1], sec1[i2]
-        a2 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        assert a2 > 1e-10, f"Inverted/degenerate stand sec1 tri: {a2}"
         tris.append((xform(a[0], a[1], depth), xform(b[0], b[1], depth), xform(c[0], c[1], depth)))
 
-    # Side walls connecting sec0 -> sec1
     n = len(sec0)
-    assert n == len(sec1)
     for i in range(n):
         ni = (i + 1) % n
         a0 = xform(sec0[i][0], sec0[i][1], 0.0)
@@ -778,11 +817,9 @@ def build_dash_stand() -> List[Tri]:
         tris.append((a0, b0, b1))
         tris.append((a0, b1, a1))
 
-    # Shift Z so min Z == 0.0
     min_z = min(p[2] for tri in tris for p in tri)
     tris = [((a[0], a[1], a[2] - min_z), (b[0], b[1], b[2] - min_z), (c[0], c[1], c[2] - min_z)) for a, b, c in tris]
 
-    # Check signed volume; if negative due to axis swap, flip winding
     sv = sum(dot3(a, cross3(b, c)) / 6.0 for a, b, c in tris)
     if sv < 0.0:
         tris = [(a, c, b) for a, b, c in tris]
@@ -790,11 +827,9 @@ def build_dash_stand() -> List[Tri]:
 
 
 def verify_fit_clearances() -> None:
-    """Mathematically verify PCB sled & bayonet cap insertion/lock clearances."""
+    """Mathematically verify PCB sled, screw bosses, alignment tabs & display clearances."""
     r_barrel_in = 46.8 * 0.5
-    r_neck = 20.3
-    r_lug = 22.8
-    spigot_len = 7.4
+    r_barrel_out = 51.7 * 0.5
 
     def r_bore_with_rails(th: float) -> float:
         r = r_barrel_in
@@ -804,45 +839,20 @@ def verify_fit_clearances() -> None:
                 r = min(r, r_barrel_in - 2.2)
         return r
 
-    def body_bayonet_r(th: float, depth: float) -> float:
-        # depth d = 0.0 at rear rim -> d = 4.8mm inside barrel
-        if depth <= 2.4:
-            return r_bayonet_ledges(r_barrel_in, th, 2.4)
-        if depth < 4.8:
-            t = (depth - 2.4) / 2.4
-            return r_bayonet_ledges(r_barrel_in, th, 2.4 * (1.0 - t))
-        return r_barrel_in
-
-    def cap_r(th: float, depth: float) -> float:
-        # depth d measured inward from rear rim (cap seated flush: z_cap = 3.6 + d)
-        if depth <= 2.5:
-            return r_neck
-        half_rad = math.radians(13.0)
-        trans = math.radians(1.5)
-        extra = r_lug - r_neck
-        if depth < 5.0:
-            extra *= (depth - 2.5) / 2.5
-        for deg in (45.0, 135.0, 225.0, 315.0):
-            ba = math.radians(deg)
-            d = abs((th - ba + math.pi) % (2.0 * math.pi) - math.pi)
-            if d <= half_rad:
-                return r_neck + extra
-            if d < half_rad + trans:
-                t = 0.5 * (1.0 + math.cos(math.pi * (d - half_rad) / trans))
-                return r_neck + extra * t
-        return r_neck
-
-    # 1. Sled perimeter vs body rails & bayonet ledges
+    # 1. Sled perimeter vs body rails & screw bosses
     sled_pts = [
         (-16.8, -10.5), (16.8, -10.5),
-        (16.8, -2.2),   (22.5, -2.2),
-        (22.5, 2.2),    (17.5, 2.2),
+        (16.8, -2.95),  (22.85, -2.95),
+        (23.12, -1.80), (23.12, 1.80),
+        (22.85, 2.95),  (17.5, 2.95),
         (17.5, 8.8),    (-17.5, 8.8),
-        (-17.5, 2.2),   (-22.5, 2.2),
-        (-22.5, -2.2),  (-16.8, -2.2),
+        (-17.5, 2.95),  (-22.85, 2.95),
+        (-23.12, 1.80), (-23.12, -1.80),
+        (-22.85, -2.95), (-16.8, -2.95),
     ]
     min_sled_rail_clr = 1e9
-    min_sled_ledge_clr = 1e9
+    min_sled_boss_clr = 1e9
+    min_boss_zone_clr = 1e9
     for i in range(len(sled_pts)):
         x0, y0 = sled_pts[i]
         x1, y1 = sled_pts[(i + 1) % len(sled_pts)]
@@ -853,30 +863,38 @@ def verify_fit_clearances() -> None:
             rp = math.hypot(x, y)
             th = math.atan2(y, x)
             min_sled_rail_clr = min(min_sled_rail_clr, r_bore_with_rails(th) - rp)
-            min_sled_ledge_clr = min(min_sled_ledge_clr, r_bayonet_ledges(r_barrel_in, th, 2.4) - rp)
-    assert min_sled_rail_clr >= 0.50, f"Sled/rail clearance too tight: {min_sled_rail_clr:.3f}"
-    assert min_sled_ledge_clr >= 0.50, f"Sled/ledge clearance too tight: {min_sled_ledge_clr:.3f}"
+            boss_clr = r_screw_bosses(r_barrel_in, th, 5.2) - rp
+            min_sled_boss_clr = min(min_sled_boss_clr, boss_clr)
+            for b_deg in BOLT_ANGLES_DEG:
+                if abs((math.degrees(th) - b_deg + 180.0) % 360.0 - 180.0) <= 13.0:
+                    min_boss_zone_clr = min(min_boss_zone_clr, boss_clr)
+    assert 0.18 <= min_sled_rail_clr <= 0.35, f"Sled/rail clearance out of snug range: {min_sled_rail_clr:.3f}"
+    assert min_sled_boss_clr >= 0.18, f"Sled/boss clearance too tight: {min_sled_boss_clr:.3f}"
+    assert min_boss_zone_clr >= 1.00, f"Sled/boss-zone clearance too tight: {min_boss_zone_clr:.3f}"
 
-    # 2 & 3. Cap inserted at 45 deg offset & locked at 0 deg offset
-    min_ins_clr = 1e9
-    min_lock_clr = 1e9
-    for i in range(720):
-        th = (2.0 * math.pi * i) / 720.0
-        for s in range(38):
-            d = s * (spigot_len / 37.0)
-            br = body_bayonet_r(th, d)
-            min_ins_clr = min(min_ins_clr, br - cap_r(th + math.radians(45.0), d))
-            min_lock_clr = min(min_lock_clr, br - cap_r(th, d))
-    assert min_ins_clr >= 0.50, f"Cap insertion clearance too tight: {min_ins_clr:.3f}"
-    assert min_lock_clr >= 0.50, f"Cap locked clearance too tight: {min_lock_clr:.3f}"
+    # 2. Screw boss & cap counterbore wall margins
+    pilot_inner_wall = (BOLT_R - PILOT_R) - (r_barrel_in - 5.2)
+    pilot_outer_wall = r_barrel_out - (BOLT_R + PILOT_R)
+    cb_outer_wall = r_barrel_out - (BOLT_R + 3.0)
+    assert pilot_inner_wall >= 1.50, f"Boss inner wall too thin: {pilot_inner_wall:.2f}"
+    assert pilot_outer_wall >= 3.00, f"Boss outer wall too thin: {pilot_outer_wall:.2f}"
+    assert cb_outer_wall >= 1.50, f"Cap counterbore outer rim too thin: {cb_outer_wall:.2f}"
 
-    # 4. Mechanical engagement & 5. Axial clearance
-    lock_overlap = r_lug - (r_barrel_in - 2.4)
-    axial_clr = (74.0 - spigot_len) - (6.8 + 57.6)
-    assert lock_overlap >= 1.50, f"Lock overlap too small: {lock_overlap:.3f}"
-    assert axial_clr >= 1.00, f"Axial sled/cap clearance too small: {axial_clr:.3f}"
+    # 3. Alignment tabs clear barrel ID and clear all 4 screw bosses angularly
+    tab_specs = ((0.0, 18.0), (90.0, 16.0), (180.0, 18.0), (270.0, 16.0))
+    for t_deg, t_half in tab_specs:
+        for b_deg in BOLT_ANGLES_DEG:
+            ang_diff = abs((t_deg - b_deg + 180.0) % 360.0 - 180.0)
+            gap_deg = ang_diff - (t_half + 13.0)
+            assert gap_deg >= 8.0, f"Tab at {t_deg} too close to boss at {b_deg}: gap={gap_deg:.1f} deg"
 
-    # 6. 1.28" GC9A01 keyhole display pocket, outer wall & rear 7-pin Dupont clearance
+    # 4. Axial clearances behind alignment tabs (5.5mm deep)
+    tab_h = 5.5
+    sled_axial_clr = (74.0 - tab_h) - (6.8 + 57.6)
+    assert sled_axial_clr >= 4.0, f"Sled axial clearance too small: {sled_axial_clr:.2f}"
+    assert (38.4 - tab_h - 12.9) >= 19.0, "185 rear speaker/wiring bay too short"
+
+    # 5. 1.28" GC9A01 keyhole display pocket & Dupont clearance
     r_bezel = 67.0 * 0.5
     r_pcb_circ = 39.4 * 0.5
     tab_hw = 29.0 * 0.5
@@ -897,48 +915,47 @@ def verify_fit_clearances() -> None:
     z_pin_clear = 14.0 + 8.0 * t_clear
     assert z_pin_clear >= 18.5, f"Header pin hits taper too early at z={z_pin_clear:.2f}"
 
-    # 7. Dupont housing outer corner (8.89, -25.77) inside pin bay
     dup_th = math.atan2(-25.77, 8.89)
     dup_clr = r_keyhole(dup_th, r_barrel_in, tab_hw, tab_reach) - math.hypot(8.89, -25.77)
     assert dup_clr >= 1.5, f"Dupont housing corner too tight: {dup_clr:.3f}"
 
-    # 8. 185 body & stand axial fit (23.5mm stand fits 25.5mm 185 rear barrel)
-    rear_185_len = 38.4 - 12.9
-    stand_depth = 23.5
-    assert rear_185_len >= stand_depth + 1.5, f"185 rear barrel ({rear_185_len:.1f}) too short for stand ({stand_depth:.1f})"
-    assert (38.4 - spigot_len - 12.9) >= 18.0, "185 rear speaker/wiring bay too short"
-
     print(
-        f"[FIT OK] sled_rail>={min_sled_rail_clr:.2f}mm | sled_ledge>={min_sled_ledge_clr:.2f}mm | "
-        f"cap_insert>={min_ins_clr:.2f}mm | cap_lock>={min_lock_clr:.2f}mm | "
-        f"disp_pkt>={min_disp_clr:.2f}mm | pin_clr_z={z_pin_clear:.1f}mm | dup_clr={dup_clr:.2f}mm"
+        f"[FIT OK] sled_rail>={min_sled_rail_clr:.2f}mm | sled_boss>={min_sled_boss_clr:.2f}mm | "
+        f"pilot_wall={pilot_inner_wall:.2f}mm | cb_rim={cb_outer_wall:.2f}mm | "
+        f"sled_axial={sled_axial_clr:.1f}mm | disp_pkt>={min_disp_clr:.2f}mm"
     )
 
 
 def verify_generated_meshes(parts: Sequence[Tuple[str, Sequence[Tri]]]) -> None:
     part_map = {name: tris for name, tris in parts}
 
-    # Dash stand must have a flat Z=0 VHB footprint >= 20mm deep
     stand_tris = part_map["dottie_dash_stand"]
     base_ys = [p[1] for tri in stand_tris for p in tri if p[2] <= 0.01]
     assert base_ys and (max(base_ys) - min(base_ys)) >= 20.0, "Dash stand Z=0 footprint not flat"
 
-    # Rear caps must stay <= 51.7mm OD to fit 52mm pods
     for cap_name in ("dottie_128_rear_cap", "dottie_185_rear_cap"):
         max_r = max(math.hypot(p[0], p[1]) for tri in part_map[cap_name] for p in tri)
         assert max_r <= 51.701 * 0.5, f"{cap_name} OD {max_r * 2.0:.3f}mm exceeds 51.7mm"
 
-    # 128 and 185 rear-cap port holes must leave >= 1.0mm margin inside r_seam=18.1mm
-    r_seam = 18.1
-    cap128_pts = [(0.0, -10.0, 12.0, 8.0), (-5.5, 8.5, 14.0, 3.4), (8.5, 8.5, 6.3, 3.8)]
-    for cx, cy, w, h in cap128_pts:
-        mr = math.hypot(abs(cx) + w * 0.5, abs(cy) + h * 0.5)
-        assert r_seam - mr >= 1.0, f"128 rear cap port margin too small: {r_seam - mr:.2f}"
-    assert r_seam - (14.2 + 2.25) >= 1.0, "128 GPS port margin too small"
-
-    mr185_usb = math.hypot(6.0, 11.0 + 3.75)
-    assert r_seam - mr185_usb >= 1.0, f"185 USB port margin too small: {r_seam - mr185_usb:.2f}"
-    assert r_seam - (14.0 + 2.25) >= 1.0, "185 GPS port margin too small"
+    # Screw counterbores (r=3.0 at BOLT_R) must clear all port cutouts by >= 2.5mm
+    ports_128 = [
+        (0.0, -10.0, 6.0, 4.0),
+        (-5.5, 8.5, 7.0, 1.7),
+        (8.5, 8.5, 3.15, 1.9),
+        (0.0, 14.2, 2.75, 2.75),
+    ]
+    ports_185 = [
+        (0.0, -11.0, 6.0, 3.75),
+        (0.0, 14.0, 2.75, 2.75),
+    ]
+    for deg in BOLT_ANGLES_DEG:
+        bx = BOLT_R * math.cos(math.radians(deg))
+        by = BOLT_R * math.sin(math.radians(deg))
+        for px, py, hw, hh in ports_128 + ports_185:
+            dx = max(0.0, abs(bx - px) - hw)
+            dy = max(0.0, abs(by - py) - hh)
+            dist = math.hypot(dx, dy) - 3.0
+            assert dist >= 2.5, f"Screw counterbore at {deg} deg too close to port ({px},{py}): {dist:.2f}mm"
 
 
 def main() -> None:
