@@ -538,21 +538,244 @@ def build_128_body() -> List[Tri]:
 
 
 def build_128_pcb_sled() -> List[Tri]:
-    outer = ensure_ccw([
-        (-16.8, -10.5), (16.8, -10.5),
-        (16.8, -2.95),  (22.85, -2.95),
-        (23.12, -1.80), (23.12, 1.80),
-        (22.85, 2.95),  (17.5, 2.95),
-        (17.5, 8.8),    (-17.5, 8.8),
-        (-17.5, 2.95),  (-22.85, 2.95),
-        (-23.12, 1.80), (-23.12, -1.80),
-        (-22.85, -2.95), (-16.8, -2.95),
+    """Build dual-deck slotted sled with underside ESP32 cradle, 8 side routing windows & 2x MPU-6050 standoffs."""
+    z0, z1, z2, z3, z4, z5 = 0.0, 3.3, 27.0, 30.6, 54.3, 57.6
+    bx_in, tx_in, sx_out = 9.8, 10.8, 14.4
+    y_bot, y_fl_bot, y_fl_top, y_top_in, y_top_out = -10.5, -9.5, -7.3, 6.8, 8.8
+
+    bl_corner = ensure_ccw([
+        (-16.8, y_bot), (-sx_out, y_bot), (-sx_out, y_fl_bot), (-sx_out, y_fl_top), (-16.8, y_fl_top),
     ])
-    esp_bay = ensure_cw([
-        (-14.6, -8.2), (-14.6, 6.4),
-        (14.6, 6.4),   (14.6, -8.2),
+    br_corner = ensure_ccw([
+        (sx_out, y_bot), (16.8, y_bot), (16.8, y_fl_top), (sx_out, y_fl_top), (sx_out, y_fl_bot),
     ])
-    return extrude_2d(outer, [esp_bay], 0.0, 57.6, axis="z")
+    bl_side_rect = ensure_ccw([
+        (-16.8, y_fl_top), (-sx_out, y_fl_top), (-sx_out, -2.95), (-16.8, -2.95),
+    ])
+    br_side_rect = ensure_ccw([
+        (sx_out, y_fl_top), (16.8, y_fl_top), (16.8, -2.95), (sx_out, -2.95),
+    ])
+    l_rail = ensure_ccw([
+        (-16.8, -2.95), (-sx_out, -2.95), (-sx_out, 2.95), (-17.5, 2.95),
+        (-22.85, 2.95), (-23.12, 1.80), (-23.12, -1.80), (-22.85, -2.95),
+    ])
+    r_rail = ensure_ccw([
+        (sx_out, -2.95), (16.8, -2.95), (22.85, -2.95), (23.12, -1.80),
+        (23.12, 1.80), (22.85, 2.95), (17.5, 2.95), (sx_out, 2.95),
+    ])
+    tl_side_rect = ensure_ccw([
+        (-17.5, 2.95), (-sx_out, 2.95), (-sx_out, y_top_in), (-17.5, y_top_in),
+    ])
+    tr_side_rect = ensure_ccw([
+        (sx_out, 2.95), (17.5, 2.95), (17.5, y_top_in), (sx_out, y_top_in),
+    ])
+    tl_corner = ensure_ccw([
+        (-17.5, y_top_in), (-sx_out, y_top_in), (-sx_out, y_top_out), (-17.5, y_top_out),
+    ])
+    tr_corner = ensure_ccw([
+        (sx_out, y_top_in), (17.5, y_top_in), (17.5, y_top_out), (sx_out, y_top_out),
+    ])
+
+    poly_left = ensure_ccw([
+        (-16.8, y_bot), (-sx_out, y_bot), (-sx_out, y_fl_bot), (-sx_out, y_fl_top),
+        (-sx_out, -2.95), (-sx_out, 2.95), (-sx_out, y_top_in), (-sx_out, y_top_out),
+        (-17.5, y_top_out), (-17.5, y_top_in), (-17.5, 2.95), (-22.85, 2.95),
+        (-23.12, 1.80), (-23.12, -1.80), (-22.85, -2.95), (-16.8, -2.95),
+        (-16.8, y_fl_top),
+    ])
+    poly_right = ensure_ccw([
+        (sx_out, y_bot), (16.8, y_bot), (16.8, y_fl_top), (16.8, -2.95),
+        (22.85, -2.95), (23.12, -1.80), (23.12, 1.80), (22.85, 2.95),
+        (17.5, 2.95), (17.5, y_top_in), (17.5, y_top_out), (sx_out, y_top_out),
+        (sx_out, y_top_in), (sx_out, 2.95), (sx_out, -2.95), (sx_out, y_fl_top),
+        (sx_out, y_fl_bot),
+    ])
+
+    bot_l_bridge = ensure_ccw([
+        (-sx_out, y_fl_bot), (-bx_in, y_fl_bot), (-bx_in, y_fl_top), (-sx_out, y_fl_top),
+    ])
+    poly_bot_spine = ensure_ccw([
+        (-bx_in, y_fl_bot), (bx_in, y_fl_bot), (bx_in, y_fl_top), (-bx_in, y_fl_top),
+    ])
+    bot_r_bridge = ensure_ccw([
+        (bx_in, y_fl_bot), (sx_out, y_fl_bot), (sx_out, y_fl_top), (bx_in, y_fl_top),
+    ])
+    top_l_bridge = ensure_ccw([
+        (-sx_out, y_top_in), (-tx_in, y_top_in), (-tx_in, y_top_out), (-sx_out, y_top_out),
+    ])
+    poly_top_spine = ensure_ccw([
+        (-tx_in, y_top_in), (tx_in, y_top_in), (tx_in, y_top_out), (-tx_in, y_top_out),
+    ])
+    top_r_bridge = ensure_ccw([
+        (tx_in, y_top_in), (sx_out, y_top_in), (sx_out, y_top_out), (tx_in, y_top_out),
+    ])
+
+    poly_outer = ensure_ccw([
+        (-16.8, y_bot), (-sx_out, y_bot), (-sx_out, y_fl_bot), (-bx_in, y_fl_bot),
+        (bx_in, y_fl_bot), (sx_out, y_fl_bot), (sx_out, y_bot), (16.8, y_bot),
+        (16.8, y_fl_top), (16.8, -2.95), (22.85, -2.95), (23.12, -1.80),
+        (23.12, 1.80), (22.85, 2.95), (17.5, 2.95), (17.5, y_top_in),
+        (17.5, y_top_out), (sx_out, y_top_out), (tx_in, y_top_out), (-tx_in, y_top_out),
+        (-sx_out, y_top_out), (-17.5, y_top_out), (-17.5, y_top_in), (-17.5, 2.95),
+        (-22.85, 2.95), (-23.12, 1.80), (-23.12, -1.80), (-22.85, -2.95),
+        (-16.8, -2.95), (-16.8, y_fl_top),
+    ])
+    poly_inner_cw = ensure_cw([
+        (-sx_out, y_fl_top), (-bx_in, y_fl_top), (bx_in, y_fl_top), (sx_out, y_fl_top),
+        (sx_out, -2.95), (sx_out, 2.95), (sx_out, y_top_in), (tx_in, y_top_in),
+        (-tx_in, y_top_in), (-sx_out, y_top_in), (-sx_out, 2.95), (-sx_out, -2.95),
+    ])
+
+    tris: List[Tri] = []
+
+    def add_cap_regions(z: float, flip_normal: bool) -> None:
+        regions = (
+            bl_corner, bl_side_rect, l_rail, tl_side_rect, tl_corner,
+            bot_l_bridge, poly_bot_spine, bot_r_bridge,
+            top_l_bridge, poly_top_spine, top_r_bridge,
+            br_corner, br_side_rect, r_rail, tr_side_rect, tr_corner,
+        )
+        for reg in regions:
+            for i0, i1, i2 in ear_clip_triangulate(reg):
+                p0, p1, p2 = reg[i0], reg[i1], reg[i2]
+                a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+                if abs(a2) <= 1e-10:
+                    continue
+                v0, v1, v2 = (p0[0], p0[1], z), (p1[0], p1[1], z), (p2[0], p2[1], z)
+                tris.append((v0, v2, v1) if flip_normal else (v0, v1, v2))
+
+    def add_walls(poly: List[Vec2], za: float, zb: float, skip_edge_idx: int = -1) -> None:
+        n = len(poly)
+        for i in range(n):
+            if i == skip_edge_idx:
+                continue
+            a = poly[i]
+            b = poly[(i + 1) % n]
+            a0, b0 = (a[0], a[1], za), (b[0], b[1], za)
+            a1, b1 = (a[0], a[1], zb), (b[0], b[1], zb)
+            tris.append((a0, b0, b1))
+            tris.append((a0, b1, a1))
+
+    def add_rect_z(x0: float, x1: float, y0: float, y1: float, z: float, normal_plus_z: bool) -> None:
+        v00, v10, v11, v01 = (x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)
+        if normal_plus_z:
+            tris.append((v00, v10, v11))
+            tris.append((v00, v11, v01))
+        else:
+            tris.append((v00, v11, v10))
+            tris.append((v00, v01, v11))
+
+    # End caps at z0 and z5
+    add_cap_regions(z0, flip_normal=True)
+    add_cap_regions(z5, flip_normal=False)
+
+    # Front & rear bridge walls
+    for za, zb in ((z0, z1), (z4, z5)):
+        add_walls(poly_outer, za, zb)
+        add_walls(poly_inner_cw, za, zb)
+
+    # Open side-window sections (z1..z2 and z3..z4): 6 separate corner/rail beams
+    for za, zb in ((z1, z2), (z3, z4)):
+        for beam in (bl_corner, br_corner, l_rail, r_rail, tl_corner, tr_corner):
+            add_walls(beam, za, zb)
+
+    # Center side stiffness rib (z2..z3): solid side walls
+    add_walls(poly_left, z2, z3)
+    add_walls(poly_right, z2, z3)
+
+    # Continuous center spines (z1..z4)
+    add_walls(poly_bot_spine, z1, z4)
+    add_walls(poly_top_spine, z1, z4, skip_edge_idx=2)
+
+    # Bottom/top slot-end caps at z1 (+Z) and z4 (-Z)
+    for za, plus_z in ((z1, True), (z4, False)):
+        add_rect_z(-sx_out, -bx_in, y_fl_bot, y_fl_top, za, plus_z)
+        add_rect_z(bx_in, sx_out, y_fl_bot, y_fl_top, za, plus_z)
+        add_rect_z(-sx_out, -tx_in, y_top_in, y_top_out, za, plus_z)
+        add_rect_z(tx_in, sx_out, y_top_in, y_top_out, za, plus_z)
+
+    # 8 side-window end caps at z1 (+Z), z2 (-Z), z3 (+Z), z4 (-Z)
+    for za, plus_z in ((z1, True), (z2, False), (z3, True), (z4, False)):
+        add_rect_z(-16.8, -sx_out, y_fl_top, -2.95, za, plus_z)
+        add_rect_z(sx_out, 16.8, y_fl_top, -2.95, za, plus_z)
+        add_rect_z(-17.5, -sx_out, 2.95, y_top_in, za, plus_z)
+        add_rect_z(sx_out, 17.5, 2.95, y_top_in, za, plus_z)
+
+    # Top deck outer surface (y = y_top_out, z = z1..z4) with 2x MPU-6050 boss cutouts
+    z_r0, z_t0, z_t1 = 34.7, 37.2, 42.8
+    z_c = 40.0
+    y_pad, y_hole_bot = 11.3, 7.3
+    hole_r = 1.375  # 2.75mm M3 pilot
+    boss_xs = (-7.62, 7.62)
+
+    top_outer_xz = ensure_ccw([(-tx_in, z1), (tx_in, z1), (tx_in, z4), (-tx_in, z4)])
+    boss_holes_xz = [
+        ensure_cw([(bx - 2.8, z_r0), (bx + 2.8, z_r0), (bx + 2.8, z_t1), (bx - 2.8, z_t1)])
+        for bx in boss_xs
+    ]
+    top_merged_xz = merge_holes_into_outer(top_outer_xz, boss_holes_xz)
+    for i0, i1, i2 in ear_clip_triangulate(top_merged_xz):
+        p0, p1, p2 = top_merged_xz[i0], top_merged_xz[i1], top_merged_xz[i2]
+        a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+        if abs(a2) <= 1e-10:
+            continue
+        tris.append(((p0[0], y_top_out, p0[1]), (p2[0], y_top_out, p2[1]), (p1[0], y_top_out, p1[1])))
+
+    # 2x ramped M3 standoff bosses for GY-521 MPU-6050
+    for bx in boss_xs:
+        bx0, bx1 = bx - 2.8, bx + 2.8
+
+        # Top pad face (y = y_pad, +Y normal) with blind M3 pilot hole
+        pad_outer_xz = ensure_ccw([(bx0, z_t0), (bx1, z_t0), (bx1, z_t1), (bx0, z_t1)])
+        hole_cw_xz = circle_pts(bx, z_c, hole_r, segs=16, ccw=False)
+        pad_merged_xz = merge_holes_into_outer(pad_outer_xz, [hole_cw_xz])
+        for i0, i1, i2 in ear_clip_triangulate(pad_merged_xz):
+            p0, p1, p2 = pad_merged_xz[i0], pad_merged_xz[i1], pad_merged_xz[i2]
+            a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+            if abs(a2) <= 1e-10:
+                continue
+            tris.append(((p0[0], y_pad, p0[1]), (p2[0], y_pad, p2[1]), (p1[0], y_pad, p1[1])))
+
+        # 45-deg support-free -Z ramp
+        ra, rb = (bx0, y_top_out, z_r0), (bx1, y_top_out, z_r0)
+        rc, rd = (bx1, y_pad, z_t0), (bx0, y_pad, z_t0)
+        tris.append((ra, rc, rb))
+        tris.append((ra, rd, rc))
+
+        # Back vertical face (+Z normal)
+        ba, bb = (bx0, y_top_out, z_t1), (bx1, y_top_out, z_t1)
+        bc, bd = (bx1, y_pad, z_t1), (bx0, y_pad, z_t1)
+        tris.append((ba, bb, bc))
+        tris.append((ba, bc, bd))
+
+        # Left (-X) & right (+X) trapezoidal side walls
+        la0, la1, la2, la3 = (bx0, y_top_out, z_r0), (bx0, y_top_out, z_t1), (bx0, y_pad, z_t1), (bx0, y_pad, z_t0)
+        tris.append((la0, la1, la2))
+        tris.append((la0, la2, la3))
+
+        ra0, ra1, ra2, ra3 = (bx1, y_top_out, z_r0), (bx1, y_top_out, z_t1), (bx1, y_pad, z_t1), (bx1, y_pad, z_t0)
+        tris.append((ra0, ra2, ra1))
+        tris.append((ra0, ra3, ra2))
+
+        # Cylindrical hole wall & blind bottom disk (y = y_hole_bot)
+        m = len(hole_cw_xz)
+        for i in range(m):
+            a = hole_cw_xz[i]
+            b = hole_cw_xz[(i + 1) % m]
+            a0, b0 = (a[0], y_hole_bot, a[1]), (b[0], y_hole_bot, b[1])
+            a1, b1 = (a[0], y_pad, a[1]), (b[0], y_pad, b[1])
+            tris.append((a0, a1, b1))
+            tris.append((a0, b1, b0))
+
+        hole_ccw_xz = list(reversed(hole_cw_xz))
+        for i0, i1, i2 in ear_clip_triangulate(hole_ccw_xz):
+            p0, p1, p2 = hole_ccw_xz[i0], hole_ccw_xz[i1], hole_ccw_xz[i2]
+            a2 = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])
+            if abs(a2) <= 1e-10:
+                continue
+            tris.append(((p0[0], y_hole_bot, p0[1]), (p2[0], y_hole_bot, p2[1]), (p1[0], y_hole_bot, p1[1])))
+
+    return tris
 
 
 def make_tab_ring(center_deg: float, half_deg: float, r_in: float, r_out: float, n_arc: int = 10) -> List[Vec2]:
@@ -689,14 +912,8 @@ def build_screw_rear_cap(port_holes: List[List[Vec2]]) -> List[Tri]:
 
 def build_128_rear_cap() -> List[Tri]:
     holes: List[List[Vec2]] = []
-    # USB cable slot (bottom)
-    holes.append(rect_pts(0.0, -10.0, 12.0, 8.0, ccw=False))
-    # MicroSD slot access (upper-left)
-    holes.append(rect_pts(-5.5, 8.5, 14.0, 3.4, ccw=False))
-    # MODE button: 3x6x5mm 2-pin DIP tact switch press-fit socket (6.3x3.8mm)
-    holes.append(rect_pts(8.5, 8.5, 6.3, 3.8, ccw=False))
-    # OBD2 UART / GPS pass-through (top, 5.5mm ID)
-    holes.append(circle_pts(0.0, 14.2, 2.75, segs=24, ccw=False))
+    # USB-C cable slot (bottom, aligned to underside-mounted ESP32 USB-C port)
+    holes.append(rect_pts(0.0, -12.5, 13.0, 8.5, ccw=False))
     # Acoustic vent slots
     for sy in (-2.5, 0.5, 3.5):
         holes.append(rect_pts(0.0, sy, 15.0, 1.6, ccw=False))
@@ -872,6 +1089,34 @@ def verify_fit_clearances() -> None:
     assert min_sled_boss_clr >= 0.18, f"Sled/boss clearance too tight: {min_sled_boss_clr:.3f}"
     assert min_boss_zone_clr >= 1.00, f"Sled/boss-zone clearance too tight: {min_boss_zone_clr:.3f}"
 
+    # 1b. DuPont pass-through slots & underside-mounted ESP32 clearances
+    slot_in, slot_out = 9.8, 14.4
+    dupont_half_w = 1.3  # 2.6mm female housing width
+    for row_x in (11.43, 12.70):  # 0.9" narrow & 1.0" wide ESP32 DevKit header rows
+        inner_clr = (row_x - dupont_half_w) - slot_in
+        outer_clr = slot_out - (row_x + dupont_half_w)
+        assert inner_clr >= 0.30 and outer_clr >= 0.30, (
+            f"DuPont slot too tight for row x={row_x}: inner={inner_clr:.2f}, outer={outer_clr:.2f}"
+        )
+
+    # Mounted ESP32 PCB (28.0x1.6mm at y=-9.5..-11.1) & WROOM shield (18.0x3.2mm at y=-11.1..-14.3)
+    esp_corners = ((14.0, -11.1), (-14.0, -11.1), (9.0, -14.3), (-9.0, -14.3))
+    for ex, ey in esp_corners:
+        boss_r = r_screw_bosses(r_barrel_in, math.atan2(ey, ex), 5.2)
+        assert boss_r - math.hypot(ex, ey) >= 0.25, f"ESP32 corner ({ex},{ey}) too close to boss"
+        assert r_barrel_in - math.hypot(ex, ey) >= 4.50, f"ESP32 corner ({ex},{ey}) too close to barrel"
+
+    # GY-521 MPU-6050 top-deck standoffs (15.24mm pitch at y=+11.3) & top wire-relief slots
+    assert 7.62 + 2.8 <= 10.8, "MPU-6050 standoff overlaps top wire-relief slot"
+    for mx, my in ((10.25, 12.9), (-10.25, 12.9)):
+        boss_r = r_screw_bosses(r_barrel_in, math.atan2(my, mx), 5.2)
+        assert boss_r - math.hypot(mx, my) >= 1.50, f"MPU-6050 corner ({mx},{my}) too close to boss"
+        assert r_barrel_in - math.hypot(mx, my) >= 6.50, f"MPU-6050 corner ({mx},{my}) too close to barrel"
+
+    # Side jumper-routing windows above & below guide rails (4.35mm lower, 3.85mm upper)
+    assert (-2.95 - (-7.3)) >= 3.50, "Lower side routing window too narrow for DuPont"
+    assert (6.8 - 2.95) >= 3.50, "Upper side routing window too narrow for DuPont"
+
     # 2. Screw boss & cap counterbore wall margins
     pilot_inner_wall = (BOLT_R - PILOT_R) - (r_barrel_in - 5.2)
     pilot_outer_wall = r_barrel_out - (BOLT_R + PILOT_R)
@@ -939,10 +1184,7 @@ def verify_generated_meshes(parts: Sequence[Tuple[str, Sequence[Tri]]]) -> None:
 
     # Screw counterbores (r=3.0 at BOLT_R) must clear all port cutouts by >= 2.5mm
     ports_128 = [
-        (0.0, -10.0, 6.0, 4.0),
-        (-5.5, 8.5, 7.0, 1.7),
-        (8.5, 8.5, 3.15, 1.9),
-        (0.0, 14.2, 2.75, 2.75),
+        (0.0, -12.5, 6.5, 4.25),
     ]
     ports_185 = [
         (0.0, -11.0, 6.0, 3.75),

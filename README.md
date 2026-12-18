@@ -4,6 +4,12 @@ Dottie is a plug-and-play automotive companion gauge supporting **either** an **
 
 > **Plug-and-Play Startup:** Dottie boots and runs smoothly at 60 FPS with **only** your chosen ESP32 + display. Missing IMU, microphone, GPS, SD card, or button hardware is detected automatically without hanging or crashing.
 
+<p align="center">
+  <img src="docs/images/dottie_v1_front.jpg" alt="Dottie v1 Front — Cyber Mika on 1.28-inch Round Display" width="31%" />
+  <img src="docs/images/dottie_v1_side.jpg" alt="Dottie v1 Side Profile — 52mm Gauge Shell" width="31%" />
+  <img src="docs/images/dottie_v1_rear.jpg" alt="Dottie v1 Rear Cap — Flush M3 Screws, Acoustic Vents & USB-C" width="31%" />
+</p>
+
 ---
 
 ## Key Features
@@ -40,7 +46,7 @@ You only need **ONE** of the two hardware setups below:
 ### Option A — DIY 1.28" Build (`esp32dev`)
 | Part | Qty | Required? | Notes |
 | :--- | :---: | :---: | :--- |
-| **ESP-WROOM-32 Dev Board** (30-pin or 38-pin, 4 MB Flash) | 1 | **Required** | Dual-core 240 MHz + 2.4 GHz Wi-Fi; fits `dottie_128_pcb_sled` |
+| **ESP-WROOM-32 Dev Board** (30-pin or 38-pin, 4 MB Flash) | 1 | **Required** | Dual-core 240 MHz + 2.4 GHz Wi-Fi; fits inside `dottie_128_body` (optional `dottie_128_pcb_sled`) |
 | **1.28" Round 240×240 GC9A01 IPS TFT LCD** (4-wire SPI, 7-pin) | 1 | **Required** | e.g., Teyleten Robot (`38.0 × 45.5 mm` round PCB + 7-pin tab) |
 | **GY-521 MPU6050** 6-Axis IMU (I2C, 3.3V) | 1 | Optional | Braking, accel, cornering, scared & auto-wake reactions |
 | **INMP441** I2S MEMS Mic *(recommended; MAX4466/9814 analog fallback also supported)* | 1 | Optional | Music Dance mode & Car Chime detection |
@@ -64,7 +70,7 @@ You only need **ONE** of the two hardware setups below:
 | **Car 12V → 5V USB Power Adapter** (or 12V-to-5V buck converter) | Auto Screen-Off safely handles always-on cigarette lighter / USB ports |
 | **Female-to-Female Dupont Jumper Wires** (10 cm ideal) or 26–28 AWG silicone wire | Connects display & optional sensors inside the 1.28" shell |
 | **3D-Printed Gauge Shell** ([`enclosure/stl/`](enclosure/stl/)) | Print in **ASA** or **ABS** (or **PETG** for shaded dash; avoid PLA in hot cars) |
-| **3M VHB Automotive Double-Sided Tape** + thin foam/Kapton tape | Mounts the dash stand and secures optional sensors onto the 1.28" sled |
+| **3M VHB Automotive Double-Sided Tape** + thin foam/Kapton tape | Mounts the dash stand and secures sensors inside the 1.28" barrel (or onto the optional sled) |
 
 ---
 
@@ -133,9 +139,9 @@ python -m platformio run -e esp32s3_185 -t upload
 
 ## 3D-Printable Gauge Enclosures
 
-Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`enclosure/`](enclosure/README.md) — **100% tool-free assembly** (4-lug 45° bayonet twist-lock rear caps + snap-in C-clip stand). Print the shell for your chosen board (Option A **or** Option B) plus the shared stand:
-- **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, an axial dual-deck PCB sled for the ESP-WROOM-32 + GY-521 MPU6050 + WWZMDiB MicroSD + INMP441 / MAX4466 mic + 12 mm buzzer, and bayonet rear cap.
-- **Option B — 1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board, rear 20×30 mm 8Ω 2W speaker, and bayonet rear cap (also supports `60mm` JDM pod mode in OpenSCAD).
+Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`enclosure/`](enclosure/README.md) — **flush 4× M3 screw-secured rear caps** + **snap-in C-clip stand**. Print the shell for your chosen board (Option A **or** Option B) plus the shared stand:
+- **Option A — 1.28" ESP32 Deep 52 mm Gauge (`dottie_128_*`):** Houses the GC9A01 display, ESP-WROOM-32, and optional sensors (GY-521 MPU6050, INMP441 mic, etc.) with a USB-C + acoustic-vent rear cap. *Note: `dottie_128_pcb_sled.stl` is **optional** — it works cleanly for ESP32 + screen only (or tightly optimized wiring), while skipping the sled is recommended for full DuPont-jumper builds with extra sensors.*
+- **Option B — 1.85" Waveshare S3 Compact 52 mm Gauge (`dottie_185_*`):** Stepped 52 mm housing for the all-in-one 1.85" board, rear 20×30 mm 8Ω 2W speaker, and flush M3 rear cap (also supports `60mm` JDM pod mode in OpenSCAD).
 - **Shared Dash Stand (`dottie_dash_stand.stl`):** Snap-in C-clip 52 mm pedestal with 12° driver tilt (or slip either barrel into a standard 52 mm in-dash pod).
 
 ---
@@ -147,7 +153,7 @@ Ready-to-slice binary `.stl` files and parametric OpenSCAD sources are in [`encl
 ├── test/                  # 48 host Unity unit tests (pio test -e native)
 ├── packs/                 # 14 downloadable animated GIF packs (10 procedural 10-slot + 4 anime 12-slot)
 ├── certs/ & scripts/      # Trusted root CA PEMs, binary CA bundle & Web UI gzip builders
-├── enclosure/             # Tool-free 52mm OpenSCAD sources, watertight STLs & print guide
+├── enclosure/             # 52mm OpenSCAD sources, watertight STLs & print guide
 ├── docs/                  # Waveshare 1.85" ESP32-S3 hardware & architecture reference
 └── .github/workflows/     # CI (native tests, packs, STLs, builds) & tagged OTA releases
 ```

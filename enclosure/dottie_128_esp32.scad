@@ -122,23 +122,64 @@ module dottie_128_body() {
 }
 
 module dottie_128_pcb_sled() {
-    linear_extrude(height = sled_len)
-        difference() {
-            polygon([
-                [-16.8, -10.5], [16.8, -10.5],
-                [16.8, -2.95],  [22.85, -2.95],
-                [23.12, -1.80], [23.12, 1.80],
-                [22.85, 2.95],  [17.5, 2.95],
-                [17.5, 8.8],    [-17.5, 8.8],
-                [-17.5, 2.95],  [-22.85, 2.95],
-                [-23.12, 1.80], [-23.12, -1.80],
-                [-22.85, -2.95], [-16.8, -2.95]
-            ]);
-            polygon([
-                [-14.6, -8.2], [-14.6, 6.4],
-                [14.6, 6.4],   [14.6, -8.2]
-            ]);
+    difference() {
+        union() {
+            linear_extrude(height = sled_len)
+                difference() {
+                    polygon([
+                        [-16.8, -10.5], [16.8, -10.5],
+                        [16.8, -2.95],  [22.85, -2.95],
+                        [23.12, -1.80], [23.12, 1.80],
+                        [22.85, 2.95],  [17.5, 2.95],
+                        [17.5, 8.8],    [-17.5, 8.8],
+                        [-17.5, 2.95],  [-22.85, 2.95],
+                        [-23.12, 1.80], [-23.12, -1.80],
+                        [-22.85, -2.95], [-16.8, -2.95]
+                    ]);
+                    // Inner bay (-14.4..+14.4 x -7.3..+6.8) + 1.0mm underside ESP32 cradle
+                    polygon([
+                        [-14.4, -7.3], [14.4, -7.3],
+                        [14.4, 6.8],   [-14.4, 6.8]
+                    ]);
+                    translate([-14.4, -10.6])
+                        square([28.8, 1.1]);
+                }
+
+            // 2x raised M3 standoffs for GY-521 MPU-6050 (15.24mm pitch, support-free 45-deg ramp)
+            for (bx = [-7.62, 7.62]) {
+                hull() {
+                    translate([bx - 2.8, 8.8, 34.7]) cube([5.6, 0.1, 8.1]);
+                    translate([bx - 2.8, 8.8, 37.2]) cube([5.6, 2.5, 5.6]);
+                }
+            }
         }
+
+        // Dual 4.6 x 51.0 mm bottom DuPont pass-through slots (0.9" & 1.0" ESP32 headers)
+        for (sx = [-1, 1]) {
+            translate([sx * 12.1 - 2.3, -9.7, 3.3])
+                cube([4.6, 2.6, sled_len - 6.6]);
+            // Dual 3.6 x 51.0 mm top wire-relief slots
+            translate([sx * 12.6 - 1.8, 6.6, 3.3])
+                cube([3.6, 2.4, sled_len - 6.6]);
+        }
+
+        // 8 side jumper-routing windows (4 per side, above & below guide rails; 3.6mm center rib)
+        for (z_win = [3.3, 30.6]) {
+            for (sx = [-1, 1]) {
+                translate([sx * 15.6 - 1.4, -7.3, z_win])
+                    cube([2.8, 4.35, 23.7]);
+                translate([sx * 15.95 - 1.75, 2.95, z_win])
+                    cube([3.5, 3.85, 23.7]);
+            }
+        }
+
+        // 2x blind M3 pilot holes (2.75mm x 4.0mm) centered at (+/-7.62, z=40.0)
+        for (bx = [-7.62, 7.62]) {
+            translate([bx, 7.3, 40.0])
+                rotate([-90, 0, 0])
+                    cylinder(d = 2.75, h = 4.2);
+        }
+    }
 }
 
 module dottie_128_rear_cap() {
@@ -177,21 +218,9 @@ module dottie_128_rear_cap() {
             }
         }
 
-        // USB cable cutout (bottom)
-        translate([-6.0, -14.0, -1])
-            cube([12.0, 8.0, cap_t + 2]);
-
-        // MicroSD card slot access (upper-left)
-        translate([-12.5, 6.8, -1])
-            cube([14.0, 3.4, cap_t + 2]);
-
-        // MODE button socket (3x6x5mm 2-pin DIP tact switch, 6.3x3.8mm press-fit)
-        translate([8.5 - 3.15, 8.5 - 1.9, -1])
-            cube([6.3, 3.8, cap_t + 2]);
-
-        // OBD2 UART / GPS cable pass-through (top, 5.5mm ID)
-        translate([0, 14.2, -1])
-            cylinder(d = 5.5, h = cap_t + 2);
+        // USB-C cable cutout (bottom, aligned to underside-mounted ESP32 USB-C port)
+        translate([-6.5, -16.75, -1])
+            cube([13.0, 8.5, cap_t + 2]);
 
         // Acoustic vent slots for mic & buzzer
         for (sy = [-2.5, 0.5, 3.5]) {
